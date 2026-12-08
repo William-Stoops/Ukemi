@@ -16,7 +16,7 @@ from ukemi.contracts.run_report import (
 from ukemi.domain.errors import CheckFailedError, UkemiError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 
 class RunReportBuilder:
@@ -38,6 +38,7 @@ class RunReportBuilder:
         candidate: int | None = None,
         check: str | None = None,
         reason: str | None = None,
+        cost_eur: float = 0.0,
     ) -> None:
         """Append one stage."""
         self._stages.append(
@@ -45,6 +46,7 @@ class RunReportBuilder:
                 name=name,
                 status=status,
                 duration_s=round(duration_s, 3),
+                cost_eur=round(max(0.0, cost_eur), 6),
                 candidate=candidate,
                 check=check,
                 reason=reason[:500] if reason else None,
@@ -52,9 +54,25 @@ class RunReportBuilder:
         )
 
     @contextmanager
-    def stage(self, name: str, candidate: int | None = None) -> Iterator[None]:
-        """Time a stage; a ``UkemiError`` is recorded as rejected or failed, then re-raised."""
+    def stage(
+        self,
+        name: str,
+        candidate: int | None = None,
+        spent: Callable[[], float] | None = None,
+    ) -> Iterator[None]:
+        """Time a stage; a ``UkemiError`` is recorded as rejected or failed, then re-raised.
+
+        Args:
+            name: Stage name.
+            candidate: Candidate number, for stages of the candidate loop.
+            spent: Reads the money spent so far; the stage records what it added (H7).
+        """
         started = time.monotonic()
+        spent_before = spent() if spent else 0.0
+
+        def cost() -> float:
+            return spent() - spent_before if spent else 0.0
+
         try:
             yield
         except CheckFailedError as err:
@@ -65,6 +83,7 @@ class RunReportBuilder:
                 candidate=candidate,
                 check=err.check,
                 reason=err.detail,
+                cost_eur=cost(),
             )
             raise
         except UkemiError as err:
@@ -74,9 +93,12 @@ class RunReportBuilder:
                 time.monotonic() - started,
                 candidate=candidate,
                 reason=str(err),
+                cost_eur=cost(),
             )
             raise
-        self.add(name, StageStatus.OK, time.monotonic() - started, candidate=candidate)
+        self.add(
+            name, StageStatus.OK, time.monotonic() - started, candidate=candidate, cost_eur=cost()
+        )
 
     def count_candidate(self) -> int:
         """Register one more candidate and return its 1-based number."""

@@ -1,0 +1,229 @@
+"""Generate a change-request exercise with the AI (spec 7.2, candidate loop of spec 5.5).
+
+build_context, then for each candidate: propose (P1, reused until its ideas run out), filter,
+write_tests (P2, checks C2 and C7), write_reference (P3, checks C1 and C6), validate in the
+sandbox (C2 to C5, C8). The first candidate that passes every check wins. A provider error or
+a failed check discards the candidate; the budget running out ends the loop. Nothing here runs
+generated code: validation goes through the Sandbox port only (SEC-07).
+
+The ticket, review, blind solve and debrief (P4 to P7) are the next step of M1.
+"""
+
+from __future__ import annotations
+
+import shutil
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from pydantic import BaseModel
+
+from ukemi.application.generate import clean_copy
+from ukemi.domain import change_request, selection
+from ukemi.domain.checks import diff_stats, difficulty_for
+from ukemi.domain.errors import CheckFailedError, GenerationFailedError, ProviderError
+from ukemi.domain.models import Difficulty, HiddenSuite, ReferenceChange
+from ukemi.prompts import PROMPTS, render
+from ukemi.prompts.schema import ChangeIdea, HiddenTests, ProposedChanges, ReferenceEdits
+
+if TYPE_CHECKING:
+    from contextlib import AbstractContextManager
+
+    from ukemi.application.ai import BudgetedLlm
+    from ukemi.application.analyze import Analysis
+    from ukemi.application.context import BuildContextPack
+    from ukemi.application.run_report import RunReportBuilder
+    from ukemi.application.validate import ValidateCandidate
+    from ukemi.config import UkemiConfig
+
+
+@dataclass(frozen=True, slots=True)
+class ValidatedChange:
+    """A change request that passed every automatic check so far."""
+
+    exercise_id: str
+    module: str
+    idea: ChangeIdea
+    tree: Path
+    hidden: HiddenSuite
+    reference: ReferenceChange
+    difficulty: Difficulty
+    prompt_versions: dict[str, int]
+
+
+@dataclass(frozen=True, slots=True)
+class ChangeRequestRun:
+    """Inputs of one generation run."""
+
+    analysis: Analysis
+    config: UkemiConfig
+    iso_year: int
+    iso_week: int
+    past_titles: tuple[str, ...]
+    nonce: str
+
+
+class GenerateChangeRequest:
+    """Use case running the candidate loop for one module."""
+
+    def __init__(
+        self,
+        llm: BudgetedLlm,
+        context: BuildContextPack,
+        validator: ValidateCandidate,
+        work_root: Path,
+    ) -> None:
+        """Inject the budgeted AI, the context builder and the sandbox validator."""
+        self._llm = llm
+        self._context = context
+        self._validator = validator
+        self._work_root = work_root
+
+    def execute(self, run: ChangeRequestRun, report: RunReportBuilder) -> ValidatedChange:
+        """Return the first candidate that passes every check.
+
+        Raises:
+            GenerationFailedError: No module was drawn, or no candidate survived.
+            BudgetExceededError: The AI budget ran out; nothing is published.
+            SecurityViolationError: The context pack holds a secret.
+        """
+        chosen = run.analysis.chosen
+        if chosen is None:
+            raise GenerationFailedError("select", "no eligible module")
+        with report.stage("build_context"):
+            _, wrapped = self._context.execute(run.analysis, run.config, chosen.path, run.nonce)
+        tree = Path(tempfile.mkdtemp(prefix="change-", dir=self._work_root))
+        clean_copy(run.analysis.tree, run.analysis.tracked_files, tree, run.config.exclude)
+        loop = _Loop(self._llm, self._validator, run, report, chosen.path, wrapped, tree)
+        try:
+            return loop.run()
+        except BaseException:
+            shutil.rmtree(tree, ignore_errors=True)
+            raise
+
+
+class _Loop:
+    """State of one candidate loop: ideas waiting, titles tried."""
+
+    def __init__(
+        self,
+        llm: BudgetedLlm,
+        validator: ValidateCandidate,
+        run: ChangeRequestRun,
+        report: RunReportBuilder,
+        module: str,
+        context: str,
+        tree: Path,
+    ) -> None:
+        self.llm = llm
+        self.validator = validator
+        self.run_ = run
+        self.report = report
+        self.module = module
+        self.context = context
+        self.tree = tree
+        self.queue: list[ChangeIdea] = []
+        self.tried: list[str] = []
+
+    def stage(self, name: str, candidate: int) -> AbstractContextManager[None]:
+        return self.report.stage(name, candidate, spent=lambda: self.llm.spent_eur)
+
+    def ask[T: BaseModel](self, prompt_id: str, output: type[T], **variables: object) -> T:
+        spec = PROMPTS[prompt_id]
+        prompt = render(prompt_id, context=self.context, nonce=self.run_.nonce, **variables)
+        completion = self.llm.complete(
+            prompt, output, temperature=spec.temperature, max_output_tokens=spec.max_output_tokens
+        )
+        return completion.output
+
+    def next_idea(self, candidate: int) -> ChangeIdea | None:
+        if not self.queue:
+            with self.stage("propose", candidate):
+                proposed = self.ask(
+                    "P1",
+                    ProposedChanges,
+                    module=self.module,
+                    past_titles=[*self.run_.past_titles, *self.tried],
+                )
+            self.queue = list(proposed.ideas)
+        past = (*self.run_.past_titles, *self.tried)
+        while self.queue:
+            idea = self.queue.pop(0)
+            if change_request.idea_rejection(_facts(idea), past) is None:
+                self.tried.append(idea.title)
+                return idea
+        return None
+
+    def run(self) -> ValidatedChange:
+        config = self.run_.config
+        for _ in range(config.generation.max_candidates):
+            candidate = self.report.count_candidate()
+            try:
+                idea = self.next_idea(candidate)
+                if idea is None:
+                    continue
+                return self.candidate(idea, candidate)
+            except (CheckFailedError, ProviderError):
+                continue
+        raise GenerationFailedError(
+            "validate",
+            f"no valid change request after {config.generation.max_candidates} candidates",
+        )
+
+    def candidate(self, idea: ChangeIdea, candidate: int) -> ValidatedChange:
+        config = self.run_.config
+        with self.stage("write_tests", candidate):
+            hidden = self.ask("P2", HiddenTests, idea=idea.model_dump())
+            files = tuple((f.path, f.content) for f in hidden.files)
+            change_request.check_hidden_layout(files, hidden.fail_to_pass)
+            change_request.check_public_interface(files)
+        with self.stage("write_reference", candidate):
+            edits = self.ask(
+                "P3", ReferenceEdits, idea=idea.model_dump(), hidden=hidden,
+                sources=list(config.sources),
+            )  # fmt: skip
+            diff = self._reference_diff(edits)
+            change_request.check_reference_scope(diff, config.sources, config.tests.paths)
+            change_request.check_reference_size(diff)
+        with self.stage("validate", candidate):
+            suite = self.validator.execute_change(
+                self.tree, files, hidden.fail_to_pass, diff, config,
+                self.run_.analysis.inventory.flaky,
+            )  # fmt: skip
+        touched, lines = diff_stats(diff)
+        exercise_id = selection.exercise_id(
+            self.run_.analysis.seed, self.module, self.run_.iso_year, self.run_.iso_week
+        )
+        return ValidatedChange(
+            exercise_id=exercise_id,
+            module=self.module,
+            idea=idea,
+            tree=self.tree,
+            hidden=suite,
+            reference=ReferenceChange(diff, touched, lines),
+            difficulty=difficulty_for(len(touched), lines),
+            prompt_versions={p: PROMPTS[p].version for p in ("P1", "P2", "P3")},
+        )
+
+    def _reference_diff(self, answer: ReferenceEdits) -> str:
+        edits = [change_request.Edit(e.path, e.old_text, e.new_text) for e in answer.edits]
+        originals: dict[str, str | None] = {}
+        for edit in edits:
+            target = self.tree / edit.path
+            inside = target.resolve().is_relative_to(self.tree.resolve())
+            originals[edit.path] = (
+                target.read_text(encoding="utf-8") if inside and target.is_file() else None
+            )
+        return change_request.apply_edits(originals, edits)
+
+
+def _facts(idea: ChangeIdea) -> change_request.IdeaFacts:
+    return change_request.IdeaFacts(
+        title=idea.title,
+        entry_points=tuple(idea.entry_points),
+        estimated_lines=idea.estimated_lines,
+        needs_new_dependency=idea.needs_new_dependency,
+        needs_network=idea.needs_network,
+        needs_file_io=idea.needs_file_io,
+    )

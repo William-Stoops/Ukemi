@@ -36,7 +36,7 @@ def test_import_linter_contracts_hold():
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("module", ["validate.py", "judge.py"])
+@pytest.mark.parametrize("module", ["validate.py", "judge.py", "generate_change.py"])
 def test_generated_and_participant_code_runs_only_through_the_sandbox_port(module):
     """SEC-07: the use cases that run untrusted code cannot reach the runner's test port."""
     imports = imports_of(SRC / "application" / module)

@@ -184,7 +184,7 @@ class GenerateInjectedBug:
         exercise_id: str,
     ) -> ExerciseBundle:
         tree = Path(tempfile.mkdtemp(prefix="exercise-", dir=self._work_root))
-        _clean_copy(analysis.tree, analysis.tracked_files, tree, config.exclude)
+        clean_copy(analysis.tree, analysis.tracked_files, tree, config.exclude)
         original = (analysis.tree / chosen.path).read_text(encoding="utf-8")
         (tree / chosen.path).write_text(mutant.mutated_source, encoding="utf-8")
         locations = [nodeids.parse_test_id(test_id) for test_id in mutant.detecting]
@@ -262,7 +262,7 @@ def _with_hidden(bundle: ExerciseBundle, hidden: HiddenSuite) -> ExerciseBundle:
     )  # fmt: skip
 
 
-def _clean_copy(
+def clean_copy(
     source: Path, tracked: tuple[str, ...], dest: Path, exclude: tuple[str, ...]
 ) -> None:
     """Copy the tracked files of the product, minus the cleaning list (spec 7.4, step 3)."""
