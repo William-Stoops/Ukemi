@@ -56,15 +56,18 @@ class BudgetExceededError(UkemiError):
 class ProviderError(UkemiError):
     """The AI provider failed."""
 
-    def __init__(self, message: str, *, retryable: bool) -> None:
-        """Record whether a retry could help.
+    def __init__(self, message: str, *, retryable: bool, cost_eur: float = 0.0) -> None:
+        """Record whether a retry could help and what the failed attempt cost.
 
         Args:
-            message: Explanation of the failure.
+            message: Explanation of the failure, free of prompt and completion content.
             retryable: True for timeouts, HTTP 429 and 5xx.
+            cost_eur: Money already spent by the failed call (an answer that did not
+                validate is still billed), so the budget stays exact.
         """
         super().__init__(message)
         self.retryable = retryable
+        self.cost_eur = cost_eur
 
 
 class ForgeError(UkemiError):

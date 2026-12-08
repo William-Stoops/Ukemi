@@ -15,9 +15,9 @@ classifiers = [
     "Topic :: Software Development :: Testing",
 ]
 # Runtime dependency budget: spec section 5.7. Adding one needs a written justification (ADR).
-# httpx is part of the budget but only arrives with the first adapter that needs it (M1/M2).
 dependencies = [
     "defusedxml>=0.7.1",
+    "httpx>=0.28",
     "jinja2>=3.1.4",
     "libcst>=1.5.0",
     "pydantic>=2.9",

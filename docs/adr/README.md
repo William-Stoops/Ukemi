@@ -18,3 +18,4 @@ the old one; records are never renumbered.
 - [ADR-012](0012-english-only.md): English only
 - [ADR-013](0013-results-branch.md): Results as JSON Lines on a results branch; only GitHub-verified bot commits count
 - [ADR-014](0014-product-name-ukemi.md): The product is named Ukemi
+- [ADR-015](0015-server-side-fallback.md): Server-side fallback on the Claude models that support it
