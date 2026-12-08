@@ -214,6 +214,19 @@ def check_public_interface(files: Sequence[tuple[str, str]]) -> None:
         raise CheckFailedError("C7", f"hidden tests reach internals: {', '.join(sorted(found))}")
 
 
+# --------------------------------------------------------------------------- C10
+
+MIN_REVIEW_SCORE: Final = 2
+
+
+def check_review(scores: Mapping[str, int], verdict: str) -> None:
+    """C10: the reviewer accepts and every rubric criterion scores at least 2 (spec 9.4)."""
+    low = sorted(criterion for criterion, score in scores.items() if score < MIN_REVIEW_SCORE)
+    if verdict != "accept" or low:
+        detail = f"low scores: {', '.join(low)}" if low else "the reviewer rejected it"
+        raise CheckFailedError("C10", detail)
+
+
 # --------------------------------------------------------------------------- C9
 
 

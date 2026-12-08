@@ -91,6 +91,38 @@ EDITS = {
 }
 
 
+TICKET = {
+    "title": "Let partners refund up to three units",
+    "body": "Partners asked for a higher cap. Amounts up to three must go through unchanged; "
+    "negative amounts are rejected with ValueError. Keep the public interface.",
+}
+LEAKY_TICKET = {
+    "title": "Let partners refund up to three units",
+    "body": "Make test_a pass by raising the cap; negative amounts raise ValueError now.",
+}
+REVIEW_OK = {
+    "r1_complete_specification": 3,
+    "r2_not_too_narrow": 3,
+    "r3_not_too_wide": 3,
+    "r4_realism": 3,
+    "r5_size": 2,
+    "r6_no_leak": 3,
+    "verdict": "accept",
+    "reasons": [],
+}
+REVIEW_KO = {
+    **REVIEW_OK,
+    "r1_complete_specification": 1,
+    "verdict": "reject",
+    "reasons": ["the ticket does not say what happens below zero"],
+}
+DEBRIEF = {
+    "body": "The reference raises the cap by one and rejects negative amounts before capping, "
+    "because partners settle in batches of three."
+}
+FULL = [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
+
+
 class ScriptedSandbox:
     """Hidden tests pass once the reference is applied; the existing test always passes."""
 
@@ -139,9 +171,9 @@ def make_analysis(tmp_path):
     )
 
 
-def generate(tmp_path, answers, budget=1.0):
+def generate(tmp_path, answers, budget=1.0, blind_solve=True):
     work = tmp_path / "work"
-    work.mkdir()
+    work.mkdir(parents=True)
     scripted = ScriptedLlm(answers, cost_eur=0.01)
     llm = BudgetedLlm(scripted, budget, Prices(3.0, 15.0), "m")
     sandbox = ScriptedSandbox()
@@ -156,12 +188,13 @@ def generate(tmp_path, answers, budget=1.0):
         51,
         ("Old exercise",),
         "f00dfeedcafe1234beef",
+        blind_solve=blind_solve,
     )
     return use_case.execute(run, report), report, scripted, sandbox
 
 
 def test_first_valid_candidate_wins(tmp_path):
-    change, report, scripted, sandbox = generate(tmp_path, [IDEAS, TESTS, EDITS])
+    change, report, scripted, sandbox = generate(tmp_path, list(FULL))
     assert change.idea.title == "Raise the cap to three"  # the network idea was filtered out
     assert change.hidden.fail_to_pass == tuple(F2P)
     assert change.hidden.test_ids == tuple(F2P)
@@ -169,11 +202,17 @@ def test_first_valid_candidate_wins(tmp_path):
     assert "+    return min(n, LIMIT + 1)" in change.reference.diff
     assert change.reference.lines_changed == 5  # one line removed, four added
     assert change.exercise_id.startswith("2026-W51-")
-    assert change.prompt_versions == {"P1": 1, "P2": 1, "P3": 1}
-    assert [p.id for p in scripted.prompts] == ["P1", "P2", "P3"]
-    assert scripted.temperatures == [0.7, 0.2, 0.2]
+    assert change.prompt_versions == {f"P{i}": 1 for i in range(1, 8)}
+    assert change.ticket.title == TICKET["title"]
+    assert change.review_scores == {"R1": 3, "R2": 3, "R3": 3, "R4": 3, "R5": 2, "R6": 3}
+    assert change.blind_solve == "passed"
+    assert change.debrief.startswith("The reference raises")
+    assert [p.id for p in scripted.prompts] == ["P1", "P2", "P3", "P4", "P6", "P7", "P5"]
+    assert scripted.temperatures == [0.7, 0.2, 0.2, 0.2, 0.0, 0.2, 0.2]
     assert all("f00dfeedcafe1234beef" in p.context for p in scripted.prompts)
-    assert len(sandbox.runs) == 4  # base, reference, then the hidden tests twice more
+    review_prompt = scripted.prompts[4]
+    assert "README" not in review_prompt.context  # P6 sees the module alone
+    assert len(sandbox.runs) == 5  # base, reference, hidden tests twice more, blind solve
     stages = report.build(RunOutcome.VALIDATED, None).stages
     assert [s.name for s in stages] == [
         "build_context",
@@ -181,15 +220,20 @@ def test_first_valid_candidate_wins(tmp_path):
         "write_tests",
         "write_reference",
         "validate",
+        "write_ticket",
+        "review",
+        "blind_solve",
+        "write_debrief",
     ]
     assert stages[1].cost_eur == pytest.approx(0.01)
     assert all(s.status is StageStatus.OK for s in stages)
 
 
 def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp_path):
-    change, report, scripted, _ = generate(tmp_path, [IDEAS, PRIVATE_TESTS, TESTS, EDITS])
+    answers = [IDEAS, PRIVATE_TESTS, TESTS, EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
+    change, report, scripted, _ = generate(tmp_path, answers)
     assert change.idea.title == "Reject negative amounts in cap"
-    assert [p.id for p in scripted.prompts] == ["P1", "P2", "P2", "P3"]
+    assert [p.id for p in scripted.prompts][:4] == ["P1", "P2", "P2", "P3"]
     rejected = [
         s
         for s in report.build(RunOutcome.VALIDATED, None).stages
@@ -198,9 +242,43 @@ def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp
     assert [(s.name, s.check) for s in rejected] == [("write_tests", "C7")]
 
 
+@pytest.mark.parametrize(
+    ("bad_answers", "stage", "check"),
+    [
+        ([LEAKY_TICKET], "write_ticket", "C9"),
+        ([TICKET, REVIEW_KO], "review", "C10"),
+    ],
+)
+def test_ticket_leaks_and_review_rejections_discard_the_candidate(
+    tmp_path, bad_answers, stage, check
+):
+    answers = [IDEAS, TESTS, EDITS, *bad_answers, TESTS, EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
+    change, report, _, _ = generate(tmp_path, answers)
+    assert change.idea.title == "Reject negative amounts in cap"
+    rejected = [
+        s
+        for s in report.build(RunOutcome.VALIDATED, None).stages
+        if s.status is StageStatus.REJECTED
+    ]
+    assert [(s.name, s.check) for s in rejected] == [(stage, check)]
+
+
+def test_the_blind_solve_can_be_skipped_and_its_failure_is_only_a_signal(tmp_path):
+    change, _, scripted, _ = generate(
+        tmp_path, [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, DEBRIEF], blind_solve=False
+    )
+    assert change.blind_solve == "skipped"
+    assert "P7" not in [p.id for p in scripted.prompts]
+    wrong = {"edits": [{"path": MODULE, "old_text": "LIMIT = 2", "new_text": "LIMIT = 2  # todo"}]}
+    change, _, _, _ = generate(
+        tmp_path / "again", [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, wrong, DEBRIEF]
+    )
+    assert change.blind_solve == "failed"
+
+
 def test_provider_errors_discard_the_candidate(tmp_path):
     declined = ProviderError("declined", retryable=False, cost_eur=0.02)
-    change, _, _, _ = generate(tmp_path, [IDEAS, declined, TESTS, EDITS])
+    change, _, _, _ = generate(tmp_path, [IDEAS, declined, *FULL[1:]])
     assert change.idea.title == "Reject negative amounts in cap"
 
 
@@ -211,4 +289,4 @@ def test_no_survivor_publishes_nothing(tmp_path):
 
 def test_the_budget_ends_the_loop(tmp_path):
     with pytest.raises(BudgetExceededError):
-        generate(tmp_path, [IDEAS, TESTS, EDITS], budget=0.001)
+        generate(tmp_path, list(FULL), budget=0.001)
