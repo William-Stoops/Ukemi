@@ -11,7 +11,11 @@ make setup
 ```
 
 This installs the locked environment with [uv](https://docs.astral.sh/uv/) and the pre-commit
-hooks. The Docker tests need a running Docker engine.
+hooks. The Docker tests need a running Docker engine, and the publication tests need gitleaks:
+
+```bash
+sudo scripts/install-gitleaks.sh /usr/local/bin
+```
 
 ## Before every commit
 

@@ -8,9 +8,9 @@ Coding agents now write a large share of production code. The code keeps growing
 mental model of it does not. Ukemi measures that gap, which we call *cognitive debt*, with
 exercises judged by hidden tests, the way real work is done: with AI tools allowed.
 
-> **Status: milestone M0 (walking skeleton), pre-alpha.** The local cycle works end to end on
+> **Status: milestone M1 in progress, pre-alpha.** The local cycle works end to end on
 > injected-bug exercises: `ukemi analyze` and `ukemi try`. AI-generated change requests (M1)
-> and GitHub delivery (M2) are not built yet. See [What works today](#what-works-today).
+> are being built; GitHub delivery (M2) is not built yet. See [What works today](#what-works-today).
 
 ## How it works
 
@@ -38,6 +38,9 @@ exercises judged by hidden tests, the way real work is done: with AI tools allow
 - Linux or macOS with **git** and a running **Docker** engine
 - **Python 3.12** or newer for the tool, plus the Python version your project uses
 - [**uv**](https://docs.astral.sh/uv/)
+- [**gitleaks**](https://github.com/gitleaks/gitleaks) 8.30 or newer, which scans every exercise
+  copy before publication (`scripts/install-gitleaks.sh` installs the pinned release on Linux;
+  `UKEMI_GITLEAKS` can point to another binary)
 
 Ukemi is not on PyPI yet: install it from this repository.
 
@@ -167,6 +170,10 @@ Exit codes: `0` success, `1` nothing to publish (no eligible module, no valid ca
   object database; nothing is checked out or built from a submission. Only source files under
   `sources` are accepted. Tests, test configuration, packaging files, `sitecustomize.py`,
   `*.pth`, `.github/` and `.ukemi/` are refused before any code runs.
+- **No secret leaves.** CI files, `.env*`, private keys and excluded paths are removed from the
+  exercise copy, then gitleaks scans it with Ukemi's own configuration (a repository cannot
+  allow-list its way past it). A finding aborts publication with exit code 3 and names paths
+  only.
 - **Hidden tests stay hidden.** They are sealed with age; container output is discarded; the
   JUnit report is parsed for outcomes only. Verdicts carry counts, never test names or content.
   A canary test checks that hidden-test content reaches no output.
@@ -193,7 +200,9 @@ the drill.
 | Injected-bug generation with LibCST (spec 7.3) | Done |
 | Validation in the Docker sandbox (C3, C4, C5) | Done |
 | Sealing, publication, `/start`, judging, recording on a local forge | Done |
-| AI change requests, review, agent-alone baseline, `ukemi bench` (M1) | Not started |
+| Secret scan of every exercise copy before publication (gitleaks) | Done |
+| AI port, per-run budget, Anthropic and OpenAI-compatible adapters (M1) | Done |
+| AI change requests, review, agent-alone baseline, `ukemi bench` (M1) | In progress |
 | GitHub delivery: `install`, `doctor`, workflows, mastery map (M2) | Not started |
 
 ### Known limitations
