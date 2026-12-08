@@ -134,3 +134,30 @@ def test_the_configured_reasoning_effort_reaches_the_adapter(monkeypatch):
     monkeypatch.setattr("ukemi.cli.OpenAICompatibleLlm", lambda **kwargs: seen.update(kwargs))
     _llm(config.model_copy(update={"ai": ai}))
     assert seen["reasoning_effort"] == "none"
+
+
+def test_keep_ai_io_is_refused_in_ci_and_without_ai(tmp_path, monkeypatch):
+    shop = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
+    args = ["try", str(tmp_path), "--config", str(shop), "--out", str(tmp_path / "out")]
+    monkeypatch.setenv("CI", "true")
+    result = runner.invoke(app, [*args, "--type", "change_request", "--keep-ai-io"])
+    assert result.exit_code == EXIT_CONFIG
+    assert "CI=true" in result.output
+    monkeypatch.delenv("CI")
+    result = runner.invoke(app, [*args, "--type", "injected_bug", "--keep-ai-io"])
+    assert result.exit_code == EXIT_CONFIG
+    assert "--type change_request" in result.output
+    assert not (tmp_path / "out" / "ai-io").exists()
+
+
+def test_keep_ai_io_starts_from_an_empty_folder_and_warns(tmp_path, capsys):
+    from tests.fakes import ScriptedLlm
+    from ukemi.adapters.llm_recorder import RecordingLlm
+    from ukemi.cli import _recording
+
+    folder = tmp_path / "ai-io"
+    folder.mkdir()
+    (folder / "07-P2-v1-answer.json").write_text("{}")
+    assert isinstance(_recording(ScriptedLlm([]), folder), RecordingLlm)
+    assert list(folder.iterdir()) == []
+    assert "hidden tests" in capsys.readouterr().err
