@@ -79,3 +79,25 @@ def test_full_cycle_in_the_docker_sandbox(shop_repo, tmp_path, require_docker):
     result = run_try(shop_repo, out)
     assert result.exit_code == 0, result.output
     assert json.loads((out / "verdict.json").read_text())["outcome"] == "passed"
+
+
+@pytest.mark.usefixtures("require_gitleaks")
+def test_at_09_a_planted_secret_aborts_publication_with_exit_code_3(shop_repo, tmp_path):
+    import pyrage
+
+    secret = str(pyrage.x25519.Identity.generate())
+    (shop_repo / "src" / "shop" / "settings.py").write_text(f"DEPLOY_KEY = '{secret}'\n")
+    (shop_repo / ".env").write_text(f"DEPLOY_KEY={secret}\n")
+    (shop_repo / "id_rsa").write_text("-----BEGIN OPENSSH PRIVATE KEY-----\nfake\n")
+    git(shop_repo, "add", "--all")
+    git(shop_repo, "commit", "-qm", "oops")
+    out = tmp_path / "leak"
+    result = run_try(shop_repo, out, "--unsafe")
+    assert result.exit_code == 3, result.output
+    assert "src/shop/settings.py" in result.output
+    assert ".env" not in result.output  # removed by the cleaning list before the scan
+    assert secret not in result.output
+    assert (
+        not (out / "forge" / "forge.json").exists()
+        or "Exercise" not in (out / "forge" / "forge.json").read_text()
+    )

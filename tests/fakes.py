@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from ukemi.domain.costs import TokenUsage
 from ukemi.domain.errors import ProviderError
 from ukemi.ports.llm import Completion, RenderedPrompt
+from ukemi.ports.scanner import SecretFinding
 
 
 @dataclass
@@ -33,3 +34,19 @@ class ScriptedLlm:
             output = output_model.model_validate(answer)
         assert isinstance(output, BaseModel)
         return Completion(output, TokenUsage(100, 50), self.cost_eur, self.model, 0.1)
+
+
+@dataclass
+class ScriptedScanner:
+    """Reports the given findings for every scan; none by default."""
+
+    findings: tuple[SecretFinding, ...] = ()
+    scanned: list[str] = field(default_factory=list)
+
+    def scan_tree(self, root):
+        self.scanned.append(str(root))
+        return self.findings
+
+    def scan_text(self, text):
+        self.scanned.append("<text>")
+        return self.findings
