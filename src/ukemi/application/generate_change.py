@@ -21,12 +21,19 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
-from ukemi.application.generate import clean_copy
+from ukemi.application.generate import ExerciseBundle, clean_copy
+from ukemi.contracts.seal import GenerationInfo
 from ukemi.domain import change_request, selection
 from ukemi.domain.checks import diff_stats, difficulty_for
 from ukemi.domain.context_pack import SourceFile, assemble, wrap
 from ukemi.domain.errors import CheckFailedError, GenerationFailedError, ProviderError
-from ukemi.domain.models import Difficulty, HiddenSuite, ReferenceChange
+from ukemi.domain.models import (
+    Difficulty,
+    ExerciseSpec,
+    ExerciseType,
+    HiddenSuite,
+    ReferenceChange,
+)
 from ukemi.prompts import PROMPTS, render
 from ukemi.prompts.schema import (
     ChangeIdea,
@@ -310,4 +317,39 @@ def _facts(idea: ChangeIdea) -> change_request.IdeaFacts:
         needs_new_dependency=idea.needs_new_dependency,
         needs_network=idea.needs_network,
         needs_file_io=idea.needs_file_io,
+    )
+
+
+def to_bundle(change: ValidatedChange, run: ChangeRequestRun, llm: BudgetedLlm) -> ExerciseBundle:
+    """Turn a validated change request into what publication needs, seal metadata included."""
+    config = run.config
+    models = sorted({call.model for call in llm.calls if call.ok})
+    spec = ExerciseSpec(
+        id=change.exercise_id,
+        type=ExerciseType.CHANGE_REQUEST,
+        module=change.module,
+        title=change.ticket.title,
+        ticket=change.ticket.body,
+        difficulty=change.difficulty,
+        target_minutes=config.exercises.target_minutes,
+        max_attempts=config.exercises.max_attempts,
+    )
+    generation = GenerationInfo(
+        provider=config.ai.provider,
+        model=", ".join(models) or config.ai.model,
+        prompt_versions=change.prompt_versions,
+        seed=run.analysis.seed,
+        cost_eur=round(llm.spent_eur, 4),
+        review_scores=change.review_scores,
+        blind_solve=change.blind_solve,
+    )
+    return ExerciseBundle(
+        spec=spec,
+        tree=change.tree,
+        hidden=change.hidden,
+        reference=change.reference,
+        debrief=change.debrief,
+        seed=run.analysis.seed,
+        flaky=run.analysis.inventory.flaky,
+        generation=generation,
     )

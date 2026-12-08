@@ -290,3 +290,48 @@ def test_no_survivor_publishes_nothing(tmp_path):
 def test_the_budget_ends_the_loop(tmp_path):
     with pytest.raises(BudgetExceededError):
         generate(tmp_path, list(FULL), budget=0.001)
+
+
+def test_a_validated_change_publishes_with_its_generation_metadata(tmp_path):
+    import json
+
+    from ukemi.adapters.age_crypto import AgeCrypto
+    from ukemi.adapters.local_forge import LocalForge
+    from ukemi.adapters.system_clock import SystemClock
+    from ukemi.application.generate_change import to_bundle
+    from ukemi.application.publish import SEAL_FILE, PublishExercise
+    from ukemi.domain.models import ExerciseType
+
+    work = tmp_path / "work"
+    work.mkdir()
+    scripted = ScriptedLlm(list(FULL), cost_eur=0.01)
+    llm = BudgetedLlm(scripted, 1.0, Prices(3.0, 15.0), "m")
+    use_case = GenerateChangeRequest(
+        llm,
+        BuildContextPack(ScriptedScanner()),
+        ValidateCandidate(ScriptedSandbox(), GitCli(), work),
+        work,
+    )
+    run = ChangeRequestRun(
+        make_analysis(tmp_path / "repo"), CONFIG, 2026, 51, (), "f00dfeedcafe1234beef"
+    )
+    bundle = to_bundle(use_case.execute(run, RunReportBuilder("r")), run, llm)
+    assert bundle.spec.type is ExerciseType.CHANGE_REQUEST
+    assert bundle.spec.title == TICKET["title"]
+    assert not (bundle.tree / HIDDEN_PATH).exists()  # hidden tests stay out of the copy
+    crypto, clock = AgeCrypto(), SystemClock()
+    keys = crypto.generate()
+    forge = LocalForge(tmp_path / "forge", clock)
+    publication = PublishExercise(forge, crypto, clock, ScriptedScanner()).execute(
+        bundle, CONFIG, keys.public
+    )
+    sealed = GitCli().read_file(
+        forge.repository_path, forge.branch(publication.branch).sha, SEAL_FILE
+    )
+    seal = json.loads(crypto.unseal(sealed, keys.secret))
+    assert seal["generation"]["provider"] == "anthropic"
+    assert seal["generation"]["model"] == "scripted-model"
+    assert seal["generation"]["prompt_versions"] == {f"P{i}": 1 for i in range(1, 8)}
+    assert seal["generation"]["blind_solve"] == "passed"
+    assert seal["generation"]["cost_eur"] == pytest.approx(0.07)
+    assert seal["hidden_tests"] == {HIDDEN_PATH: HIDDEN}

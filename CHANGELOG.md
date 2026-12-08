@@ -34,6 +34,10 @@ All notable changes to this project are documented here. The format follows
   context) and P7 (blind solve) version 1 in the candidate loop: checks C9 and C10 discard a
   leaking ticket or a rejected exercise; the blind solve is judged in the sandbox and recorded
   as a signal of agent solvability (H6).
+- `ukemi try --type change_request`: the AI-generated exercise end to end on the local forge,
+  with the adapter chosen by `ai.provider`, the key read once from `UKEMI_LLM_API_KEY` and
+  removed from the environment, the `ai.budget_eur` cap, and the generation metadata (provider,
+  model, prompt versions, cost, review scores, blind solve) in the seal.
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.

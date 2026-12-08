@@ -95,7 +95,7 @@ class PublishExercise:
             reference_diff=bundle.reference.diff,
             debrief=bundle.debrief,
             existing_test_fingerprints=fingerprints(bundle.tree, config.tests.paths),
-            generation=GenerationInfo(
+            generation=bundle.generation or GenerationInfo(
                 provider=None, model=None, prompt_versions={}, seed=bundle.seed, cost_eur=0.0,
                 review_scores=None, blind_solve=None,
             ),

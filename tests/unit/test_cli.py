@@ -52,3 +52,44 @@ def test_errors_map_to_their_exit_codes():
     with pytest.raises(typer.Exit) as raised, _errors_to_exit_codes():
         raise SecurityViolationError("public exercise repository")
     assert raised.value.exit_code == EXIT_SECURITY
+
+
+def test_change_requests_need_their_type_enabled_and_an_ai_key(tmp_path, monkeypatch):
+    shop = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
+    no_cr = tmp_path / "no-cr.yml"
+    no_cr.write_text(
+        shop.read_text().replace("types: [change_request, injected_bug]", "types: [injected_bug]")
+    )
+    result = runner.invoke(
+        app, ["try", str(tmp_path), "--config", str(no_cr), "--type", "change_request"]
+    )
+    assert result.exit_code == EXIT_CONFIG
+    assert "exercises.types" in result.output
+    monkeypatch.delenv("UKEMI_LLM_API_KEY", raising=False)
+    result = runner.invoke(
+        app,
+        [
+            "try",
+            str(tmp_path),
+            "--config",
+            str(shop),
+            "--type",
+            "change_request",
+            "--out",
+            str(tmp_path / "out"),
+        ],
+    )
+    assert result.exit_code == EXIT_CONFIG
+    assert "UKEMI_LLM_API_KEY" in result.output
+
+
+def test_the_ai_key_is_removed_from_the_environment_once_read(monkeypatch):
+    import os
+
+    from ukemi.cli import _llm
+    from ukemi.config import load_config
+
+    shop = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
+    monkeypatch.setenv("UKEMI_LLM_API_KEY", "sk-test-key")
+    _llm(load_config(shop))
+    assert "UKEMI_LLM_API_KEY" not in os.environ
