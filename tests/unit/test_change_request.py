@@ -199,3 +199,14 @@ def test_edits_become_a_unified_diff():
 def test_bad_edits_fail_check_c1(edits, message):
     with pytest.raises(CheckFailedError, match=message):
         apply_edits({"src/a.py": "x = 1\nx = 2\n", "src/b.py": None}, edits)
+
+
+def test_review_needs_accept_and_every_score_at_least_two():
+    from ukemi.domain.change_request import check_review
+
+    scores = {"R1": 3, "R2": 2, "R3": 3, "R4": 2, "R5": 3, "R6": 3}
+    check_review(scores, "accept")
+    with pytest.raises(CheckFailedError, match="low scores: R2"):
+        check_review({**scores, "R2": 1}, "accept")
+    with pytest.raises(CheckFailedError, match="rejected"):
+        check_review(scores, "reject")

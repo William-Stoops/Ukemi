@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Final
 
 from ukemi.application._text import render
 from ukemi.application.validate import ValidateCandidate
+from ukemi.contracts.seal import GenerationInfo
 from ukemi.domain import checks, mutation, nodeids, profiling, selection
 from ukemi.domain.diffs import unified_diff
 from ukemi.domain.errors import CheckFailedError, GenerationFailedError
@@ -66,6 +67,7 @@ class ExerciseBundle:
     debrief: str
     seed: str
     flaky: frozenset[str]
+    generation: GenerationInfo | None = None
 
 
 class GenerateInjectedBug:

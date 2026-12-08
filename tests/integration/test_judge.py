@@ -313,12 +313,12 @@ def test_existing_test_fingerprints_are_verified(tmp_path):
         _verify_fingerprints(tmp_path, {"tests/test_a.py": "sha256:00"})
 
 
-def test_publication_with_a_secret_is_aborted_before_any_push(tmp_path):
+def test_publication_with_a_secret_is_aborted_before_any_push(world, tmp_path):
     from ukemi.ports.scanner import SecretFinding
 
     clock = Clock()
     crypto = AgeCrypto()
-    forge = LocalForge(tmp_path / "forge", clock)
+    forge = LocalForge(tmp_path / "other-forge", clock)
     scanner = ScriptedScanner((SecretFinding("src/pkg/settings.py", 3, "github-pat"),))
     bundle = world_bundle()
     with pytest.raises(

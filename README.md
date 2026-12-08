@@ -131,6 +131,20 @@ ukemi analyze . --out analysis.json
 ukemi try . --out ukemi-try
 ```
 
+### Generate a change request with AI
+
+Injected bugs need no AI. Change requests, the core exercise type, are written by the AI provider
+configured under `ai` in `.ukemi.yml` (Anthropic, or any OpenAI-compatible endpoint): the key is
+read once from `UKEMI_LLM_API_KEY` and removed from the environment, and `ai.budget_eur` caps the
+spend of the run.
+
+```bash
+UKEMI_LLM_API_KEY=... ukemi try . --type change_request --out ukemi-try
+```
+
+The run report (`ukemi-try/run-report.json`) gives the duration and AI cost of every stage and
+the check that rejected each discarded candidate.
+
 Your project must meet the prerequisites of the specification: Python 3.10 to 3.13, a green
 pytest suite under 10 minutes that needs no network, an editable install command, and at most
 about 5,000 tests (the judge caps its report at 5 MB).
@@ -146,7 +160,7 @@ export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bund
 | Command | What it does |
 |---|---|
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
-| `ukemi try [REPO]` | Runs the whole cycle locally on an injected bug, without GitHub |
+| `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
 | `ukemi --version` | Prints the version |
 
 Useful options: `--config`, `--week 2026-W51` and `--run-index` (reproduce a draw),

@@ -11,17 +11,17 @@ import shutil
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from ukemi.application.judge import EvaluateRequest
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import answer_branch
 from ukemi.contracts.run_report import RunOutcome, RunReport, StageStatus
-from ukemi.domain.errors import GenerationFailedError, NotEligibleError
+from ukemi.domain.errors import BudgetExceededError, GenerationFailedError, NotEligibleError
 
 if TYPE_CHECKING:
     from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
-    from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
+    from ukemi.application.generate import ExerciseBundle
     from ukemi.application.judge import EvaluateSubmission, Evaluation
     from ukemi.application.publish import Publication, PublishExercise
     from ukemi.application.record import RecordResult
@@ -59,12 +59,20 @@ class TryResult:
     reason: str | None = None
 
 
+class ExerciseGenerator(Protocol):
+    """Produces a publishable exercise from an analysis: an injected bug or a change request."""
+
+    def __call__(self, analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
+        """Generate, validate and return the exercise, or raise to publish nothing."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class LocalCycleUseCases:
     """The use cases ``ukemi try`` chains."""
 
     analyze: AnalyzeRepository
-    generate: GenerateInjectedBug
+    generate: ExerciseGenerator
     publish: PublishExercise
     start: StartAttempt
     evaluate: EvaluateSubmission
@@ -96,11 +104,14 @@ class RunLocalCycle:
             )
         report.set_environment(analysis.environment.python_version, analysis.environment.packages)
         try:
-            bundle = self._uc.generate.execute(
-                analysis, config, request.analyze.iso_year, request.analyze.iso_week, report
-            )
+            bundle = self._uc.generate(analysis, report)
         except GenerationFailedError as err:
             report.add(err.stage, StageStatus.FAILED, 0.0, reason=err.reason)
+            return TryResult(
+                report.build(RunOutcome.NOTHING_PUBLISHED, None), analysis, None, None, str(err)
+            )
+        except BudgetExceededError as err:
+            report.add("budget", StageStatus.FAILED, 0.0, reason=str(err))
             return TryResult(
                 report.build(RunOutcome.NOTHING_PUBLISHED, None), analysis, None, None, str(err)
             )

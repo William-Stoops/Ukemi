@@ -28,19 +28,35 @@ from ukemi.adapters.docker_sandbox import DockerSandbox
 from ukemi.adapters.git_cli import GitCli
 from ukemi.adapters.gitleaks import GitleaksScanner
 from ukemi.adapters.jsonl_store import JsonlStore
+from ukemi.adapters.llm_anthropic import AnthropicLlm
+from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm
 from ukemi.adapters.local_forge import LocalForge
 from ukemi.adapters.local_sandbox import UnsafeLocalSandbox
 from ukemi.adapters.pytest_runner import PytestEnvironmentFactory, PytestRunner
 from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
-from ukemi.application.analyze import AnalyzeRepository, AnalyzeRequest
-from ukemi.application.generate import GenerateInjectedBug
+from ukemi.application.ai import BudgetedLlm
+from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
+from ukemi.application.context import BuildContextPack
+from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
+from ukemi.application.generate_change import (
+    ChangeRequestRun,
+    GenerateChangeRequest,
+    to_bundle,
+)
 from ukemi.application.judge import EvaluateSubmission
-from ukemi.application.local_cycle import LocalCycleUseCases, RunLocalCycle, TryRequest
+from ukemi.application.local_cycle import (
+    ExerciseGenerator,
+    LocalCycleUseCases,
+    RunLocalCycle,
+    TryRequest,
+)
 from ukemi.application.publish import PublishExercise
 from ukemi.application.record import RecordResult
+from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import StartAttempt
 from ukemi.application.validate import ValidateCandidate
 from ukemi.config import CONFIG_FILE_NAME, UkemiConfig, load_config
+from ukemi.domain.costs import Prices
 from ukemi.domain.errors import (
     BudgetExceededError,
     ConfigError,
@@ -55,6 +71,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from ukemi.application.local_cycle import TryResult
+    from ukemi.ports.llm import Llm
     from ukemi.ports.sandbox import Sandbox
 
 log = logging.getLogger("ukemi")
@@ -282,6 +299,25 @@ def analyze(
         typer.echo(f"wrote {out}")
 
 
+TypeOpt = Annotated[
+    ExerciseType,
+    typer.Option("--type", help="injected_bug (no AI) or change_request (AI, needs a key)."),
+]
+
+
+def _llm(config: UkemiConfig) -> Llm:
+    """The AI adapter of ``ai.provider``; the key is read once and removed from the environment."""
+    key = os.environ.pop("UKEMI_LLM_API_KEY", "")
+    if _State.redaction is not None and key:
+        _State.redaction.add(key)
+    prices = _prices(config)
+    if config.ai.provider == "anthropic":
+        return AnthropicLlm(api_key=key, model=config.ai.model, prices=prices)
+    return OpenAICompatibleLlm(
+        base_url=str(config.ai.base_url), model=config.ai.model, prices=prices, api_key=key
+    )
+
+
 @app.command(name="try")
 def try_(
     repo: RepoArg = Path(),
@@ -294,21 +330,23 @@ def try_(
     repository: RepositoryOpt = None,
     week: WeekOpt = None,
     run_index: RunIndexOpt = 0,
+    exercise_type: TypeOpt = ExerciseType.INJECTED_BUG,
     unsafe: Annotated[
         bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
     ] = False,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Run the whole cycle locally on an injected bug, without GitHub (milestone M0)."""
+    """Run the whole cycle locally, without GitHub: generate, publish, start, submit, judge."""
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
         loaded = _config_for(repo, config)
-        if ExerciseType.INJECTED_BUG not in loaded.exercises.types:
-            raise ConfigError("ukemi try needs 'injected_bug' in exercises.types")
+        if exercise_type not in loaded.exercises.types:
+            raise ConfigError(f"ukemi try --type {exercise_type} needs it in exercises.types")
         patch = submission.read_text(encoding="utf-8") if submission else None
         out.mkdir(parents=True, exist_ok=True)
         forge_dir = out / "forge"
         shutil.rmtree(forge_dir, ignore_errors=True)
         vcs, clock, crypto = GitCli(), SystemClock(), AgeCrypto()
+        scanner = GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
         factory, runner = PytestEnvironmentFactory(work), PytestRunner(work)
         sandbox: Sandbox
         if unsafe:
@@ -320,23 +358,36 @@ def try_(
             sandbox = _docker_sandbox(loaded.python, work)
         forge = LocalForge(forge_dir, clock, vcs)
         randomness = SeededRandomSource()
-        use_cases = LocalCycleUseCases(
-            analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
-            generate=GenerateInjectedBug(
-                runner, ValidateCandidate(sandbox, vcs, work), randomness, work
-            ),
-            publish=PublishExercise(
-                forge, crypto, clock, GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
-            ),
-            start=StartAttempt(forge),
-            evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
-            record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
-        )
+        validator = ValidateCandidate(sandbox, vcs, work)
         request = TryRequest(
             analyze=_analyze_request(repo, loaded, repository, week, run_index, vcs, clock),
             submission=patch,
             login=login,
             run_id=f"local-{clock.now():%Y%m%dT%H%M%SZ}",
+        )
+        year, iso_week = request.analyze.iso_year, request.analyze.iso_week
+        generate: ExerciseGenerator
+        if exercise_type is ExerciseType.CHANGE_REQUEST:
+            llm = BudgetedLlm(_llm(loaded), loaded.ai.budget_eur, _prices(loaded), loaded.ai.model)
+            changes = GenerateChangeRequest(llm, BuildContextPack(scanner), validator, work)
+
+            def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
+                run = ChangeRequestRun(analysis, loaded, year, iso_week, (), secrets.token_hex(16))
+                return to_bundle(changes.execute(run, report), run, llm)
+
+        else:
+            bugs = GenerateInjectedBug(runner, validator, randomness, work)
+
+            def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
+                return bugs.execute(analysis, loaded, year, iso_week, report)
+
+        use_cases = LocalCycleUseCases(
+            analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
+            generate=generate,
+            publish=PublishExercise(forge, crypto, clock, scanner),
+            start=StartAttempt(forge),
+            evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
+            record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
         )
         keys, salt = crypto.generate(), secrets.token_bytes(32)
         if _State.redaction is not None:
@@ -347,6 +398,10 @@ def try_(
         _print_try(result, out, forge_dir)
         if result.evaluation is None:
             raise typer.Exit(EXIT_NOTHING)
+
+
+def _prices(config: UkemiConfig) -> Prices:
+    return Prices(config.ai.price_eur_per_mtok.input, config.ai.price_eur_per_mtok.output)
 
 
 def _write_try_outputs(out: Path, result: TryResult) -> None:

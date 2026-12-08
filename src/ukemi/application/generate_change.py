@@ -2,11 +2,13 @@
 
 build_context, then for each candidate: propose (P1, reused until its ideas run out), filter,
 write_tests (P2, checks C2 and C7), write_reference (P3, checks C1 and C6), validate in the
-sandbox (C2 to C5, C8). The first candidate that passes every check wins. A provider error or
-a failed check discards the candidate; the budget running out ends the loop. Nothing here runs
-generated code: validation goes through the Sandbox port only (SEC-07).
+sandbox (C2 to C5, C8), then the ticket (P4, check C9), the review in a fresh context (P6,
+check C10), the blind solve (P7, a signal of agent solvability recorded in the seal) and the
+debrief (P5).
 
-The ticket, review, blind solve and debrief (P4 to P7) are the next step of M1.
+The first candidate that passes every check wins. A provider error or a failed check discards
+the candidate; the budget running out ends the loop. Nothing here runs generated code:
+validation and the blind solve go through the Sandbox port only (SEC-07).
 """
 
 from __future__ import annotations
@@ -19,13 +21,29 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
-from ukemi.application.generate import clean_copy
+from ukemi.application.generate import ExerciseBundle, clean_copy
+from ukemi.contracts.seal import GenerationInfo
 from ukemi.domain import change_request, selection
 from ukemi.domain.checks import diff_stats, difficulty_for
+from ukemi.domain.context_pack import SourceFile, assemble, wrap
 from ukemi.domain.errors import CheckFailedError, GenerationFailedError, ProviderError
-from ukemi.domain.models import Difficulty, HiddenSuite, ReferenceChange
+from ukemi.domain.models import (
+    Difficulty,
+    ExerciseSpec,
+    ExerciseType,
+    HiddenSuite,
+    ReferenceChange,
+)
 from ukemi.prompts import PROMPTS, render
-from ukemi.prompts.schema import ChangeIdea, HiddenTests, ProposedChanges, ReferenceEdits
+from ukemi.prompts.schema import (
+    ChangeIdea,
+    Debrief,
+    HiddenTests,
+    ProposedChanges,
+    ReferenceEdits,
+    Review,
+    Ticket,
+)
 
 if TYPE_CHECKING:
     from contextlib import AbstractContextManager
@@ -50,6 +68,10 @@ class ValidatedChange:
     reference: ReferenceChange
     difficulty: Difficulty
     prompt_versions: dict[str, int]
+    ticket: Ticket
+    debrief: str
+    review_scores: dict[str, int]
+    blind_solve: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,6 +84,7 @@ class ChangeRequestRun:
     iso_week: int
     past_titles: tuple[str, ...]
     nonce: str
+    blind_solve: bool = True
 
 
 class GenerateChangeRequest:
@@ -192,9 +215,17 @@ class _Loop:
                 self.run_.analysis.inventory.flaky,
             )  # fmt: skip
         touched, lines = diff_stats(diff)
+        ticket = self._ticket(idea, files, diff, touched, lines, candidate)
+        review = self._review(ticket, files, diff, candidate)
+        blind = self._blind_solve(ticket, suite, candidate)
+        with self.stage("write_debrief", candidate):
+            debrief = self.ask(
+                "P5", Debrief, module=self.module, idea=idea.model_dump(), reference_diff=diff
+            )
         exercise_id = selection.exercise_id(
             self.run_.analysis.seed, self.module, self.run_.iso_year, self.run_.iso_week
         )
+        used = ("P1", "P2", "P3", "P4", "P5", "P6") + (("P7",) if self.run_.blind_solve else ())
         return ValidatedChange(
             exercise_id=exercise_id,
             module=self.module,
@@ -203,8 +234,64 @@ class _Loop:
             hidden=suite,
             reference=ReferenceChange(diff, touched, lines),
             difficulty=difficulty_for(len(touched), lines),
-            prompt_versions={p: PROMPTS[p].version for p in ("P1", "P2", "P3")},
+            prompt_versions={p: PROMPTS[p].version for p in used},
+            ticket=ticket,
+            debrief=debrief.body,
+            review_scores=review.scores(),
+            blind_solve=blind,
         )
+
+    def _ticket(
+        self,
+        idea: ChangeIdea,
+        files: tuple[tuple[str, str], ...],
+        diff: str,
+        touched: tuple[str, ...],
+        lines: int,
+        candidate: int,
+    ) -> Ticket:
+        summary = f"{lines} changed lines in {len(touched)} file(s)"
+        with self.stage("write_ticket", candidate):
+            ticket = self.ask(
+                "P4", Ticket, idea=idea.model_dump(), reference_summary=summary,
+                hidden_files=files,
+            )  # fmt: skip
+            change_request.check_ticket_leak(f"{ticket.title}\n{ticket.body}", files, diff)
+        return ticket
+
+    def _review(
+        self, ticket: Ticket, files: tuple[tuple[str, str], ...], diff: str, candidate: int
+    ) -> Review:
+        """P6 in a fresh context: the module alone, not the context pack of the run."""
+        target = SourceFile(self.module, (self.tree / self.module).read_text(encoding="utf-8"))
+        fresh = wrap(assemble(target, [], [], None, []), self.run_.nonce)
+        spec = PROMPTS["P6"]
+        with self.stage("review", candidate):
+            prompt = render(
+                "P6", context=fresh, nonce=self.run_.nonce, ticket=_ticket_text(ticket),
+                hidden_files=files, reference_diff=diff,
+            )  # fmt: skip
+            review = self.llm.complete(
+                prompt, Review, temperature=spec.temperature,
+                max_output_tokens=spec.max_output_tokens,
+            ).output  # fmt: skip
+            change_request.check_review(review.scores(), review.verdict)
+        return review
+
+    def _blind_solve(self, ticket: Ticket, suite: HiddenSuite, candidate: int) -> str:
+        """P7: an early estimate of agent solvability (a signal, not a gate, in M1)."""
+        if not self.run_.blind_solve:
+            return "skipped"
+        with self.stage("blind_solve", candidate):
+            edits = self.ask(
+                "P7", ReferenceEdits, ticket=_ticket_text(ticket),
+                sources=list(self.run_.config.sources),
+            )  # fmt: skip
+            try:
+                diff = self._reference_diff(edits)
+            except CheckFailedError:
+                return "failed"
+            return str(self.validator.judge_patch(self.tree, suite, diff, self.run_.config).value)
 
     def _reference_diff(self, answer: ReferenceEdits) -> str:
         edits = [change_request.Edit(e.path, e.old_text, e.new_text) for e in answer.edits]
@@ -218,6 +305,10 @@ class _Loop:
         return change_request.apply_edits(originals, edits)
 
 
+def _ticket_text(ticket: Ticket) -> str:
+    return f"# {ticket.title}\n\n{ticket.body}"
+
+
 def _facts(idea: ChangeIdea) -> change_request.IdeaFacts:
     return change_request.IdeaFacts(
         title=idea.title,
@@ -226,4 +317,39 @@ def _facts(idea: ChangeIdea) -> change_request.IdeaFacts:
         needs_new_dependency=idea.needs_new_dependency,
         needs_network=idea.needs_network,
         needs_file_io=idea.needs_file_io,
+    )
+
+
+def to_bundle(change: ValidatedChange, run: ChangeRequestRun, llm: BudgetedLlm) -> ExerciseBundle:
+    """Turn a validated change request into what publication needs, seal metadata included."""
+    config = run.config
+    models = sorted({call.model for call in llm.calls if call.ok})
+    spec = ExerciseSpec(
+        id=change.exercise_id,
+        type=ExerciseType.CHANGE_REQUEST,
+        module=change.module,
+        title=change.ticket.title,
+        ticket=change.ticket.body,
+        difficulty=change.difficulty,
+        target_minutes=config.exercises.target_minutes,
+        max_attempts=config.exercises.max_attempts,
+    )
+    generation = GenerationInfo(
+        provider=config.ai.provider,
+        model=", ".join(models) or config.ai.model,
+        prompt_versions=change.prompt_versions,
+        seed=run.analysis.seed,
+        cost_eur=round(llm.spent_eur, 4),
+        review_scores=change.review_scores,
+        blind_solve=change.blind_solve,
+    )
+    return ExerciseBundle(
+        spec=spec,
+        tree=change.tree,
+        hidden=change.hidden,
+        reference=change.reference,
+        debrief=change.debrief,
+        seed=run.analysis.seed,
+        flaky=run.analysis.inventory.flaky,
+        generation=generation,
     )

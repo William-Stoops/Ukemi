@@ -73,3 +73,30 @@ def test_p1_needs_exactly_five_ideas():
     with pytest.raises(ValidationError):
         ProposedChanges.model_validate({"ideas": [IDEA] * 4})
     assert len(ProposedChanges.model_validate({"ideas": [IDEA] * 5}).ideas) == 5
+
+
+def test_p4_to_p7_render_and_have_the_spec_settings():
+    files = [("tests/_ukemi/test_cap.py", "def test_a(): pass")]
+    p4 = render(
+        "P4",
+        context="c",
+        nonce=NONCE,
+        idea=IDEA,
+        reference_summary="5 changed lines in 1 file(s)",
+        hidden_files=files,
+    )
+    assert "never file paths" in p4.system
+    assert "5 changed lines" in p4.user
+    p5 = render(
+        "P5", context="c", nonce=NONCE, module="src/pay/refunds.py", idea=IDEA, reference_diff="+x"
+    )
+    assert "```diff\n+x\n```" in p5.user
+    p6 = render(
+        "P6", context="c", nonce=NONCE, ticket="# T", hidden_files=files, reference_diff="+x"
+    )
+    assert "R6 no leak" in p6.system
+    p7 = render("P7", context="c", nonce=NONCE, ticket="# Ticket body", sources=["src"])
+    assert p7.user == "# Ticket body"
+    assert "hidden" not in p7.user.lower()
+    assert PROMPTS["P6"].temperature == 0.0
+    assert {PROMPTS[p].version for p in PROMPTS} == {1}

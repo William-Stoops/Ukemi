@@ -30,6 +30,14 @@ All notable changes to this project are documented here. The format follows
   and P3 with their static checks, then validation in the sandbox (C2 to C5 and C8: the hidden
   tests fail before, pass three runs in a row after, under 60 seconds, without regression),
   within the run budget; the run report records the AI cost of every stage.
+- Prompts P4 (ticket), P5 (debrief), P6 (review against the rubric of spec 9.4, in a fresh
+  context) and P7 (blind solve) version 1 in the candidate loop: checks C9 and C10 discard a
+  leaking ticket or a rejected exercise; the blind solve is judged in the sandbox and recorded
+  as a signal of agent solvability (H6).
+- `ukemi try --type change_request`: the AI-generated exercise end to end on the local forge,
+  with the adapter chosen by `ai.provider`, the key read once from `UKEMI_LLM_API_KEY` and
+  removed from the environment, the `ai.budget_eur` cap, and the generation metadata (provider,
+  model, prompt versions, cost, review scores, blind solve) in the seal.
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.

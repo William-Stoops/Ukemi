@@ -6,6 +6,8 @@ by pydantic after parsing.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -59,3 +61,40 @@ class ReferenceEdits(_Answer):
     """P3: the reference change as exact edits; Ukemi turns them into a unified diff."""
 
     edits: list[SourceEdit] = Field(min_length=1, max_length=20)
+
+
+class Ticket(_Answer):
+    """P4: the ticket a participant reads."""
+
+    title: str = Field(min_length=5, max_length=120)
+    body: str = Field(min_length=50, max_length=6_000)
+
+
+class Debrief(_Answer):
+    """P5: what the reference change does and why, posted when the exercise closes."""
+
+    body: str = Field(min_length=50, max_length=8_000)
+
+
+class Review(_Answer):
+    """P6: rubric scores from 1 (bad) to 3 (good), a verdict and short reasons (spec 9.4)."""
+
+    r1_complete_specification: int = Field(ge=1, le=3)
+    r2_not_too_narrow: int = Field(ge=1, le=3)
+    r3_not_too_wide: int = Field(ge=1, le=3)
+    r4_realism: int = Field(ge=1, le=3)
+    r5_size: int = Field(ge=1, le=3)
+    r6_no_leak: int = Field(ge=1, le=3)
+    verdict: Literal["accept", "reject"]
+    reasons: list[str] = Field(max_length=10)
+
+    def scores(self) -> dict[str, int]:
+        """Scores keyed R1 to R6, as stored in the seal."""
+        return {
+            "R1": self.r1_complete_specification,
+            "R2": self.r2_not_too_narrow,
+            "R3": self.r3_not_too_wide,
+            "R4": self.r4_realism,
+            "R5": self.r5_size,
+            "R6": self.r6_no_leak,
+        }
