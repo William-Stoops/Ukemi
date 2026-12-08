@@ -35,7 +35,7 @@ from ukemi.ports.sandbox import SandboxEnvironment
 pytestmark = pytest.mark.git
 
 CANARY = "CANARY_7f3a9c"
-KEY = "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
+RECIPIENT = "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
 CONFIG = parse_config(f"""
 version: 1
 python: "3.12"
@@ -43,7 +43,7 @@ install: pip install -e .
 sources: [src]
 exercises: {{types: [injected_bug], max_attempts: 2}}
 exercise_repository: local/x
-seal: {{public_key: "{KEY}"}}
+seal: {{public_key: "{RECIPIENT}"}}
 ai: {{provider: anthropic, model: m, price_eur_per_mtok: {{input: 3, output: 15}}}}
 """)
 HIDDEN = ("tests/test_hidden.py::test_h1", "tests/test_hidden.py::test_h2")

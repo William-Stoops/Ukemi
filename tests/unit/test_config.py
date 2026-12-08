@@ -7,14 +7,14 @@ from ukemi.domain.errors import ConfigError
 from ukemi.domain.models import ExerciseType
 
 FIXTURE = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
-KEY = "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
+RECIPIENT = "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
 MINIMAL = f"""
 version: 1
 python: "3.12"
 install: pip install -e ".[test]"
 sources: [src]
 exercise_repository: acme/billing-exercises
-seal: {{public_key: "{KEY}"}}
+seal: {{public_key: "{RECIPIENT}"}}
 ai: {{provider: anthropic, model: m, price_eur_per_mtok: {{input: 3, output: 15}}}}
 """
 
