@@ -1,0 +1,311 @@
+{
+  "$defs": {
+    "AiConfig": {
+      "additionalProperties": false,
+      "description": "The AI provider the client approved.",
+      "properties": {
+        "base_url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Base Url"
+        },
+        "budget_eur": {
+          "default": 1.0,
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "Budget Eur",
+          "type": "number"
+        },
+        "model": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Model",
+          "type": "string"
+        },
+        "price_eur_per_mtok": {
+          "$ref": "#/$defs/Prices"
+        },
+        "provider": {
+          "enum": [
+            "anthropic",
+            "openai_compatible"
+          ],
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "price_eur_per_mtok"
+      ],
+      "title": "AiConfig",
+      "type": "object"
+    },
+    "ExerciseType": {
+      "description": "Kind of exercise (spec 3.1).",
+      "enum": [
+        "change_request",
+        "injected_bug"
+      ],
+      "title": "ExerciseType",
+      "type": "string"
+    },
+    "ExercisesConfig": {
+      "additionalProperties": false,
+      "description": "Cadence and rules of exercises.",
+      "properties": {
+        "max_attempts": {
+          "default": 2,
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Max Attempts",
+          "type": "integer"
+        },
+        "module_cooldown_weeks": {
+          "default": 4,
+          "maximum": 52,
+          "minimum": 0,
+          "title": "Module Cooldown Weeks",
+          "type": "integer"
+        },
+        "open_days": {
+          "default": 7,
+          "maximum": 30,
+          "minimum": 1,
+          "title": "Open Days",
+          "type": "integer"
+        },
+        "target_minutes": {
+          "default": 30,
+          "maximum": 240,
+          "minimum": 5,
+          "title": "Target Minutes",
+          "type": "integer"
+        },
+        "types": {
+          "default": [
+            "change_request"
+          ],
+          "items": {
+            "$ref": "#/$defs/ExerciseType"
+          },
+          "title": "Types",
+          "type": "array"
+        }
+      },
+      "title": "ExercisesConfig",
+      "type": "object"
+    },
+    "GenerationConfig": {
+      "additionalProperties": false,
+      "description": "Candidate loop.",
+      "properties": {
+        "max_candidates": {
+          "default": 5,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Max Candidates",
+          "type": "integer"
+        }
+      },
+      "title": "GenerationConfig",
+      "type": "object"
+    },
+    "Prices": {
+      "additionalProperties": false,
+      "description": "Prices used for cost accounting, in EUR per million tokens.",
+      "properties": {
+        "input": {
+          "minimum": 0,
+          "title": "Input",
+          "type": "number"
+        },
+        "output": {
+          "minimum": 0,
+          "title": "Output",
+          "type": "number"
+        }
+      },
+      "required": [
+        "input",
+        "output"
+      ],
+      "title": "Prices",
+      "type": "object"
+    },
+    "PrivacyConfig": {
+      "additionalProperties": false,
+      "description": "k-anonymity of the mastery map.",
+      "properties": {
+        "min_group_size": {
+          "default": 3,
+          "maximum": 50,
+          "minimum": 3,
+          "title": "Min Group Size",
+          "type": "integer"
+        }
+      },
+      "title": "PrivacyConfig",
+      "type": "object"
+    },
+    "SealConfig": {
+      "additionalProperties": false,
+      "description": "The age recipient hidden tests are sealed for.",
+      "properties": {
+        "public_key": {
+          "pattern": "^age1[02-9ac-hj-np-z]{58}$",
+          "title": "Public Key",
+          "type": "string"
+        }
+      },
+      "required": [
+        "public_key"
+      ],
+      "title": "SealConfig",
+      "type": "object"
+    },
+    "TestsConfig": {
+      "additionalProperties": false,
+      "description": "How the product's suite runs.",
+      "properties": {
+        "command": {
+          "default": "pytest -q",
+          "title": "Command",
+          "type": "string"
+        },
+        "paths": {
+          "default": [
+            "tests"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "title": "Paths",
+          "type": "array"
+        },
+        "timeout_minutes": {
+          "default": 10,
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Timeout Minutes",
+          "type": "integer"
+        }
+      },
+      "title": "TestsConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``.ukemi.yml``.",
+  "properties": {
+    "ai": {
+      "$ref": "#/$defs/AiConfig"
+    },
+    "critical_paths": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Critical Paths",
+      "type": "array"
+    },
+    "exclude": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Exclude",
+      "type": "array"
+    },
+    "exercise_repository": {
+      "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
+      "title": "Exercise Repository",
+      "type": "string"
+    },
+    "exercises": {
+      "$ref": "#/$defs/ExercisesConfig"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationConfig"
+    },
+    "install": {
+      "title": "Install",
+      "type": "string"
+    },
+    "known_agents": {
+      "default": [
+        "Claude",
+        "Copilot",
+        "Cursor",
+        "Codex",
+        "Devin"
+      ],
+      "items": {
+        "minLength": 2,
+        "type": "string"
+      },
+      "title": "Known Agents",
+      "type": "array"
+    },
+    "language": {
+      "const": "python",
+      "default": "python",
+      "title": "Language",
+      "type": "string"
+    },
+    "privacy": {
+      "$ref": "#/$defs/PrivacyConfig"
+    },
+    "python": {
+      "enum": [
+        "3.10",
+        "3.11",
+        "3.12",
+        "3.13"
+      ],
+      "title": "Python",
+      "type": "string"
+    },
+    "seal": {
+      "$ref": "#/$defs/SealConfig"
+    },
+    "sources": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Sources",
+      "type": "array"
+    },
+    "tests": {
+      "$ref": "#/$defs/TestsConfig"
+    },
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "version",
+    "python",
+    "install",
+    "sources",
+    "exercise_repository",
+    "seal",
+    "ai"
+  ],
+  "title": "UkemiConfig",
+  "type": "object"
+}

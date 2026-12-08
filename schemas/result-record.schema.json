@@ -1,0 +1,175 @@
+{
+  "$defs": {
+    "Difficulty": {
+      "description": "Difficulty derived from the size of the reference change (spec 7.2).",
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "ExerciseType": {
+      "description": "Kind of exercise (spec 3.1).",
+      "enum": [
+        "change_request",
+        "injected_bug"
+      ],
+      "title": "ExerciseType",
+      "type": "string"
+    },
+    "VerdictFlag": {
+      "description": "Extra facts attached to a verdict.",
+      "enum": [
+        "unstable"
+      ],
+      "title": "VerdictFlag",
+      "type": "string"
+    },
+    "VerdictOutcome": {
+      "description": "Outcome of a judged attempt (spec 8.5).",
+      "enum": [
+        "passed",
+        "partial",
+        "failed",
+        "not_judged"
+      ],
+      "title": "VerdictOutcome",
+      "type": "string"
+    },
+    "VerdictReason": {
+      "description": "Why a verdict is what it is, when the counts alone do not say it.",
+      "enum": [
+        "timeout",
+        "output_too_large",
+        "draft",
+        "forbidden_file",
+        "suspicious_code",
+        "no_start_commit",
+        "exercise_archived",
+        "no_attempts_left",
+        "infrastructure_error"
+      ],
+      "title": "VerdictReason",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "One judged (or not judged) attempt.\n\n``reason`` is not in spec 11.4 v0.2: it says why an attempt was not judged or failed\nwithout counts (timeout, output too large). It is an enum, never free text.",
+  "properties": {
+    "attempt": {
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "difficulty": {
+      "$ref": "#/$defs/Difficulty"
+    },
+    "duration_min": {
+      "maximum": 10080,
+      "minimum": 0,
+      "title": "Duration Min",
+      "type": "integer"
+    },
+    "exercise_id": {
+      "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+      "title": "Exercise Id",
+      "type": "string"
+    },
+    "flags": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/VerdictFlag"
+      },
+      "title": "Flags",
+      "type": "array"
+    },
+    "head_sha": {
+      "pattern": "^[0-9a-f]{7,64}$",
+      "title": "Head Sha",
+      "type": "string"
+    },
+    "hidden_passed": {
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Hidden Passed",
+      "type": "integer"
+    },
+    "hidden_total": {
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Hidden Total",
+      "type": "integer"
+    },
+    "judged_at": {
+      "format": "date-time",
+      "title": "Judged At",
+      "type": "string"
+    },
+    "kind": {
+      "const": "result",
+      "default": "result",
+      "title": "Kind",
+      "type": "string"
+    },
+    "module": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Module",
+      "type": "string"
+    },
+    "outcome": {
+      "$ref": "#/$defs/VerdictOutcome"
+    },
+    "participant": {
+      "pattern": "^hmac:[0-9a-f]{16}$",
+      "title": "Participant",
+      "type": "string"
+    },
+    "reason": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/VerdictReason"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "regressions": {
+      "maximum": 10000,
+      "minimum": 0,
+      "title": "Regressions",
+      "type": "integer"
+    },
+    "type": {
+      "$ref": "#/$defs/ExerciseType"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "exercise_id",
+    "module",
+    "type",
+    "difficulty",
+    "participant",
+    "attempt",
+    "head_sha",
+    "outcome",
+    "hidden_passed",
+    "hidden_total",
+    "regressions",
+    "duration_min",
+    "judged_at"
+  ],
+  "title": "ResultRecord",
+  "type": "object"
+}

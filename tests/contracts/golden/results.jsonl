@@ -1,0 +1,4 @@
+{"version":1,"kind":"result","exercise_id":"2026-W51-a1b2","module":"src/payments/refunds.py","type":"change_request","difficulty":"medium","participant":"hmac:3be1c0a95f2d7e41","attempt":1,"head_sha":"4c1d9e2","outcome":"partial","reason":null,"hidden_passed":4,"hidden_total":6,"regressions":0,"duration_min":37,"flags":["unstable"],"judged_at":"2026-12-16T14:20:05Z"}
+{"version":1,"kind":"dispute","exercise_id":"2026-W51-a1b2","participant":"hmac:3be1c0a95f2d7e41","attempt":1,"reason_code":"tests_too_narrow","opened_at":"2026-12-16T15:02:00Z"}
+{"version":1,"kind":"resolution","exercise_id":"2026-W51-a1b2","participant":"hmac:3be1c0a95f2d7e41","attempt":1,"decision":"overturned","resolved_at":"2026-12-17T09:00:00Z"}
+{"version":1,"kind":"tombstone","participant":"hmac:3be1c0a95f2d7e41","created_at":"2027-01-10T09:00:00Z"}

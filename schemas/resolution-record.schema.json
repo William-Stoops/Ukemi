@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "description": "An admin resolves a dispute.",
+  "properties": {
+    "attempt": {
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "decision": {
+      "enum": [
+        "upheld",
+        "overturned"
+      ],
+      "title": "Decision",
+      "type": "string"
+    },
+    "exercise_id": {
+      "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+      "title": "Exercise Id",
+      "type": "string"
+    },
+    "kind": {
+      "const": "resolution",
+      "default": "resolution",
+      "title": "Kind",
+      "type": "string"
+    },
+    "participant": {
+      "pattern": "^hmac:[0-9a-f]{16}$",
+      "title": "Participant",
+      "type": "string"
+    },
+    "resolved_at": {
+      "format": "date-time",
+      "title": "Resolved At",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "exercise_id",
+    "participant",
+    "attempt",
+    "decision",
+    "resolved_at"
+  ],
+  "title": "ResolutionRecord",
+  "type": "object"
+}

@@ -1,0 +1,183 @@
+{
+  "$defs": {
+    "RunEnvironment": {
+      "additionalProperties": false,
+      "description": "Python version and installed packages of the analysis environment (spec 7.1, step 1).\n\nNot in spec 11.5 v0.2, which asks for them in prose (see docs/spec-questions.md, Q-03).",
+      "properties": {
+        "packages": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Packages",
+          "type": "array"
+        },
+        "python": {
+          "title": "Python",
+          "type": "string"
+        }
+      },
+      "required": [
+        "python",
+        "packages"
+      ],
+      "title": "RunEnvironment",
+      "type": "object"
+    },
+    "RunOutcome": {
+      "description": "How the whole run ended.",
+      "enum": [
+        "published",
+        "validated",
+        "nothing_published"
+      ],
+      "title": "RunOutcome",
+      "type": "string"
+    },
+    "StageReport": {
+      "additionalProperties": false,
+      "description": "One stage of the pipeline.",
+      "properties": {
+        "candidate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Candidate"
+        },
+        "check": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Check"
+        },
+        "cost_eur": {
+          "default": 0.0,
+          "minimum": 0,
+          "title": "Cost Eur",
+          "type": "number"
+        },
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "status": {
+          "$ref": "#/$defs/StageStatus"
+        }
+      },
+      "required": [
+        "name",
+        "status",
+        "duration_s"
+      ],
+      "title": "StageReport",
+      "type": "object"
+    },
+    "StageStatus": {
+      "description": "How a stage ended.",
+      "enum": [
+        "ok",
+        "rejected",
+        "failed",
+        "skipped"
+      ],
+      "title": "StageStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``run-report.json``.",
+  "properties": {
+    "candidates_tried": {
+      "minimum": 0,
+      "title": "Candidates Tried",
+      "type": "integer"
+    },
+    "environment": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunEnvironment"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "exercise_id": {
+      "anyOf": [
+        {
+          "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Exercise Id"
+    },
+    "outcome": {
+      "$ref": "#/$defs/RunOutcome"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "stages": {
+      "items": {
+        "$ref": "#/$defs/StageReport"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "total_cost_eur": {
+      "minimum": 0,
+      "title": "Total Cost Eur",
+      "type": "number"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "run_id",
+    "outcome",
+    "exercise_id",
+    "stages",
+    "candidates_tried",
+    "total_cost_eur"
+  ],
+  "title": "RunReport",
+  "type": "object"
+}

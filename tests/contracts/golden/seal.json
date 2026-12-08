@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "exercise_id": "2026-W51-a1b2",
+  "hidden_tests": {
+    "tests/_ukemi/test_refund_cap.py": "<file content>"
+  },
+  "hidden_test_ids": [
+    "tests/_ukemi/test_refund_cap.py::test_fourth_partial_refund_is_rejected"
+  ],
+  "fail_to_pass": [
+    "tests/_ukemi/test_refund_cap.py::test_fourth_partial_refund_is_rejected"
+  ],
+  "pass_to_pass": [
+    "tests/test_refunds.py::test_full_refund"
+  ],
+  "reference_diff": "<unified diff>",
+  "debrief": "<Markdown>",
+  "existing_test_fingerprints": {
+    "tests/test_refunds.py": "sha256:0d1f"
+  },
+  "generation": {
+    "provider": "anthropic",
+    "model": "<model id>",
+    "prompt_versions": {
+      "P1": 3,
+      "P2": 5,
+      "P3": 2,
+      "P4": 4,
+      "P5": 1,
+      "P6": 2,
+      "P7": 1
+    },
+    "seed": "acme/billing:2026-W51:0",
+    "cost_eur": 0.42,
+    "review_scores": {
+      "R1": 3,
+      "R2": 2,
+      "R3": 3,
+      "R4": 3,
+      "R5": 2,
+      "R6": 3
+    },
+    "blind_solve": "failed"
+  }
+}

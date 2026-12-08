@@ -1,0 +1,198 @@
+{
+  "$defs": {
+    "Draw": {
+      "additionalProperties": false,
+      "description": "The seeded draw of the module of the week; ``module`` is None if nothing is eligible.",
+      "properties": {
+        "module": {
+          "anyOf": [
+            {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Module"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "seed",
+        "module"
+      ],
+      "title": "Draw",
+      "type": "object"
+    },
+    "ModuleEntry": {
+      "additionalProperties": false,
+      "description": "Profile of one source module.",
+      "properties": {
+        "agent_share": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Agent Share",
+          "type": "number"
+        },
+        "churn_90d": {
+          "minimum": 0,
+          "title": "Churn 90D",
+          "type": "integer"
+        },
+        "coverage": {
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Coverage",
+          "type": "number"
+        },
+        "covering_tests": {
+          "minimum": 0,
+          "title": "Covering Tests",
+          "type": "integer"
+        },
+        "critical": {
+          "title": "Critical",
+          "type": "boolean"
+        },
+        "eligible": {
+          "title": "Eligible",
+          "type": "boolean"
+        },
+        "fan_in": {
+          "minimum": 0,
+          "title": "Fan In",
+          "type": "integer"
+        },
+        "human_touch_30d": {
+          "title": "Human Touch 30D",
+          "type": "boolean"
+        },
+        "ineligibility_reasons": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Ineligibility Reasons",
+          "type": "array"
+        },
+        "lines": {
+          "minimum": 0,
+          "title": "Lines",
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "score": {
+          "minimum": 0,
+          "title": "Score",
+          "type": "number"
+        }
+      },
+      "required": [
+        "path",
+        "lines",
+        "coverage",
+        "covering_tests",
+        "fan_in",
+        "churn_90d",
+        "agent_share",
+        "human_touch_30d",
+        "critical",
+        "eligible",
+        "ineligibility_reasons",
+        "score"
+      ],
+      "title": "ModuleEntry",
+      "type": "object"
+    },
+    "SuiteSummary": {
+      "additionalProperties": false,
+      "description": "What the two full runs said about the suite.",
+      "properties": {
+        "duration_s": {
+          "minimum": 0,
+          "title": "Duration S",
+          "type": "number"
+        },
+        "flaky": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Flaky",
+          "type": "array"
+        },
+        "tests": {
+          "minimum": 0,
+          "title": "Tests",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tests",
+        "duration_s",
+        "flaky"
+      ],
+      "title": "SuiteSummary",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``analysis.json``.",
+  "properties": {
+    "commit": {
+      "title": "Commit",
+      "type": "string"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "draw": {
+      "$ref": "#/$defs/Draw"
+    },
+    "modules": {
+      "items": {
+        "$ref": "#/$defs/ModuleEntry"
+      },
+      "title": "Modules",
+      "type": "array"
+    },
+    "python": {
+      "title": "Python",
+      "type": "string"
+    },
+    "repository": {
+      "title": "Repository",
+      "type": "string"
+    },
+    "suite": {
+      "$ref": "#/$defs/SuiteSummary"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "repository",
+    "commit",
+    "created_at",
+    "python",
+    "suite",
+    "modules",
+    "draw"
+  ],
+  "title": "AnalysisFile",
+  "type": "object"
+}

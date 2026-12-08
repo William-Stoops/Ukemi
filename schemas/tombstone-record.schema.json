@@ -1,0 +1,34 @@
+{
+  "additionalProperties": false,
+  "description": "Erasure: every record with this pseudonym is ignored, then removed at compaction.",
+  "properties": {
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "kind": {
+      "const": "tombstone",
+      "default": "tombstone",
+      "title": "Kind",
+      "type": "string"
+    },
+    "participant": {
+      "pattern": "^hmac:[0-9a-f]{16}$",
+      "title": "Participant",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "participant",
+    "created_at"
+  ],
+  "title": "TombstoneRecord",
+  "type": "object"
+}

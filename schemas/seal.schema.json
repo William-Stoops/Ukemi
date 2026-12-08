@@ -1,0 +1,168 @@
+{
+  "$defs": {
+    "GenerationInfo": {
+      "additionalProperties": false,
+      "description": "How the exercise was generated; enough to regenerate it.\n\n``provider``, ``model``, ``review_scores`` and ``blind_solve`` are None when no AI was used\n(injected bugs in milestone M0).",
+      "properties": {
+        "blind_solve": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Blind Solve"
+        },
+        "cost_eur": {
+          "minimum": 0,
+          "title": "Cost Eur",
+          "type": "number"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        },
+        "prompt_versions": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "title": "Prompt Versions",
+          "type": "object"
+        },
+        "provider": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Provider"
+        },
+        "review_scores": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "integer"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Review Scores"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "prompt_versions",
+        "seed",
+        "cost_eur",
+        "review_scores",
+        "blind_solve"
+      ],
+      "title": "GenerationInfo",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Everything the participant must not see before the exercise closes.\n\n``hidden_test_ids`` and ``pass_to_pass`` are not in spec 11.3 v0.2; the judge needs them to\ncount hidden tests and regressions (see docs/spec-questions.md, Q-04).",
+  "properties": {
+    "debrief": {
+      "title": "Debrief",
+      "type": "string"
+    },
+    "exercise_id": {
+      "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+      "title": "Exercise Id",
+      "type": "string"
+    },
+    "existing_test_fingerprints": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "propertyNames": {
+        "maxLength": 1024,
+        "minLength": 1
+      },
+      "title": "Existing Test Fingerprints",
+      "type": "object"
+    },
+    "fail_to_pass": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Fail To Pass",
+      "type": "array"
+    },
+    "generation": {
+      "$ref": "#/$defs/GenerationInfo"
+    },
+    "hidden_test_ids": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "title": "Hidden Test Ids",
+      "type": "array"
+    },
+    "hidden_tests": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "propertyNames": {
+        "maxLength": 1024,
+        "minLength": 1
+      },
+      "title": "Hidden Tests",
+      "type": "object"
+    },
+    "pass_to_pass": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Pass To Pass",
+      "type": "array"
+    },
+    "reference_diff": {
+      "title": "Reference Diff",
+      "type": "string"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "exercise_id",
+    "hidden_tests",
+    "hidden_test_ids",
+    "fail_to_pass",
+    "pass_to_pass",
+    "reference_diff",
+    "debrief",
+    "existing_test_fingerprints",
+    "generation"
+  ],
+  "title": "SealContents",
+  "type": "object"
+}
