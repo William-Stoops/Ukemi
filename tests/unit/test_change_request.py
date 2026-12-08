@@ -11,6 +11,7 @@ from ukemi.domain.change_request import (
     check_ticket_leak,
     first_acceptable,
     idea_rejection,
+    strip_code_fence,
     title_overlap,
 )
 from ukemi.domain.errors import CheckFailedError
@@ -119,6 +120,50 @@ def test_hidden_layout_accepts_well_formed_tests():
 def test_hidden_layout_rejections(files, f2p, message):
     with pytest.raises(CheckFailedError, match=message):
         check_hidden_layout(files, f2p)
+
+
+@pytest.mark.parametrize(
+    ("content", "reason"),
+    [
+        ("def test_a(:\n    pass\n", r"SyntaxError at line 1 of 2\)"),
+        ("def test_a():\npass\n", r"IndentationError at line 2 of 2\)"),
+        ("def test_a():\\n    assert 1\\n", r"line 1 of 1, line breaks look escaped\)"),
+    ],
+)
+def test_parse_failures_say_where_without_quoting_the_file(content, reason):
+    with pytest.raises(CheckFailedError, match=reason) as caught:
+        check_hidden_layout([("tests/_ukemi/test_cap.py", content)], F2P)
+    assert "test_a" not in caught.value.detail
+    assert "assert" not in caught.value.detail
+
+
+@pytest.mark.parametrize(
+    "fence",
+    [
+        "```python\n{body}```\n",
+        "```\n{body}```",
+        "\n```py\n{body}```  \n\n",
+        "```python3\n{body}\n```",
+    ],
+)
+def test_a_fence_around_the_whole_file_is_removed(fence):
+    cleaned = strip_code_fence(fence.format(body=HIDDEN))
+    assert cleaned.strip() == HIDDEN.strip()
+    check_hidden_layout([("tests/_ukemi/test_cap.py", cleaned)], F2P)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        HIDDEN,
+        "Here are the tests:\n```python\n" + HIDDEN + "```\n",
+        "```python\n" + HIDDEN,
+        "```python is great```\n" + HIDDEN + "```\n",
+        HIDDEN + "\n# ```\n",
+    ],
+)
+def test_anything_else_is_left_untouched(content):
+    assert strip_code_fence(content) == content
 
 
 @pytest.mark.parametrize(

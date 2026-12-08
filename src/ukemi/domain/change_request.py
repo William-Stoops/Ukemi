@@ -1,7 +1,8 @@
 """Deterministic rules for change-request exercises (spec 7.2).
 
 The idea filter, and the checks that need no test run: C1 scope, C2 parse, C6 size, C7 public
-interface only, C9 no leak.
+interface only, C9 no leak; and the removal of a Markdown fence wrapped around a hidden test file
+(Q-27).
 
 Everything here reads AI output, which is untrusted: values are parsed, never executed.
 """
@@ -30,6 +31,9 @@ MIN_FAIL_TO_PASS: Final = 3
 MAX_TITLE_OVERLAP: Final = 0.6
 MIN_LEAK_CHARS: Final = 20
 _WORD: Final = re.compile(r"[a-z0-9]+")
+_FENCE_OPEN: Final = re.compile(r"```[A-Za-z0-9_+-]*")
+_FENCE_CLOSE: Final = "```"
+_FENCED_MIN_LINES: Final = 2  # the opening and closing fences
 _PATCHERS: Final = frozenset({"patch", "setattr", "object", "delattr", "setitem"})
 _SOURCE_READERS: Final = frozenset({"getsource", "getsourcelines", "getfile", "read_text"})
 
@@ -115,6 +119,47 @@ def check_reference_size(diff: str) -> None:
 # --------------------------------------------------------------------------- C2, C7
 
 
+def strip_code_fence(content: str) -> str:
+    """Remove a Markdown code fence wrapped around a whole file, if there is one (Q-27).
+
+    Small models often answer a file as a fenced block inside the JSON string. A Python file
+    cannot start with a backtick, so removing such a wrapper never changes a file that parses.
+    Anything else, such as prose around the fence or a fence that is never closed, is returned
+    unchanged and fails C2.
+
+    Args:
+        content: A file as the AI returned it.
+
+    Returns:
+        The lines between the fences, or ``content`` itself when it is not wrapped in one.
+    """
+    lines = content.strip().splitlines()
+    if (
+        len(lines) < _FENCED_MIN_LINES
+        or _FENCE_OPEN.fullmatch(lines[0].strip()) is None
+        or lines[-1].strip() != _FENCE_CLOSE
+    ):
+        return content
+    return "\n".join(lines[1:-1]) + "\n"
+
+
+def _parse_failure(content: str, err: SyntaxError | ValueError) -> str:
+    """Where a hidden test file fails to parse, without quoting any of it.
+
+    The reason reaches logs and the run report, which never carry test content: it names the
+    error class and the line only, and says when line breaks look escaped (a single line holding
+    backslash-n sequences), the usual sign of a file encoded twice in JSON.
+    """
+    if not isinstance(err, SyntaxError):
+        return f"a hidden test file does not parse ({type(err).__name__})"
+    total = max(1, len(content.splitlines()))
+    line = "an unknown line" if err.lineno is None else f"line {err.lineno}"
+    where = f"{type(err).__name__} at {line} of {total}"
+    if total == 1 and "\\n" in content:
+        where += ", line breaks look escaped"
+    return f"a hidden test file does not parse ({where})"
+
+
 def check_hidden_layout(files: Sequence[tuple[str, str]], fail_to_pass: Sequence[str]) -> None:
     """C2 (static part): hidden test files are well placed, parse, and are named by F2P ids.
 
@@ -137,7 +182,7 @@ def check_hidden_layout(files: Sequence[tuple[str, str]], fail_to_pass: Sequence
         try:
             tree = ast.parse(content)
         except (SyntaxError, ValueError) as err:
-            raise CheckFailedError("C2", "a hidden test file does not parse") from err
+            raise CheckFailedError("C2", _parse_failure(content, err)) from err
         defined.update(f"{clean}::{test}" for test in _test_names(tree))
     if len(set(fail_to_pass)) < MIN_FAIL_TO_PASS:
         raise CheckFailedError("C2", "fewer than three FAIL_TO_PASS tests")
