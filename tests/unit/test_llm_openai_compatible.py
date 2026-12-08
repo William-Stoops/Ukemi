@@ -170,3 +170,14 @@ def test_logs_carry_no_content(caplog):
     for forbidden in (CONTEXT, "refunds", "secret title", "sk-local"):
         assert forbidden not in caplog.text
 
+
+def test_a_failed_call_is_logged_too_without_content(caplog):
+    # Without this line a cut answer left no trace in the terminal: the candidate just vanished.
+    caplog.set_level(logging.INFO, logger="ukemi.ai")
+    server = Server(chat('{"titles": ["secret title"', finish="length"))
+    with pytest.raises(ProviderError):
+        adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "prompt=P1 v2" in caplog.text
+    assert "cut at max_tokens" in caplog.text
+    for forbidden in (CONTEXT, "refunds", "secret title"):
+        assert forbidden not in caplog.text
