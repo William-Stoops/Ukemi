@@ -28,7 +28,7 @@ unit:  ## Unit, contract, architecture and fast integration tests (no Docker, no
 	$(UV) pytest -m "$(FAST)"
 
 test-all:  ## Everything, including slow tests (network for pip) and Docker sandbox tests
-	$(UV) pytest --cov --cov-report=term-missing
+	$(UV) pytest --cov --cov-report=term-missing --cov-fail-under=85
 
 schemas:  ## Regenerate JSON Schemas of the data contracts into schemas/
 	$(UV) python scripts/generate_schemas.py
