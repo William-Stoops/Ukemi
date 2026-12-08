@@ -1,0 +1,381 @@
+"""Command-line interface and composition root (spec 5.1, 12.2).
+
+This is the only module that imports adapters: it reads the configuration, builds the
+adapters and injects them into the use cases. Errors map to exit codes (spec 5.6).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import secrets
+import shutil
+import tempfile
+import uuid
+from contextlib import contextmanager
+from datetime import datetime
+from importlib import resources
+from pathlib import Path
+from typing import TYPE_CHECKING, Annotated, Final
+
+import typer
+
+from ukemi import __version__, _logging
+from ukemi.adapters.age_crypto import AgeCrypto
+from ukemi.adapters.docker_sandbox import DockerSandbox
+from ukemi.adapters.git_cli import GitCli
+from ukemi.adapters.jsonl_store import JsonlStore
+from ukemi.adapters.local_forge import LocalForge
+from ukemi.adapters.local_sandbox import UnsafeLocalSandbox
+from ukemi.adapters.pytest_runner import PytestEnvironmentFactory, PytestRunner
+from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
+from ukemi.application.analyze import AnalyzeRepository, AnalyzeRequest
+from ukemi.application.generate import GenerateInjectedBug
+from ukemi.application.judge import EvaluateSubmission
+from ukemi.application.local_cycle import LocalCycleUseCases, RunLocalCycle, TryRequest
+from ukemi.application.publish import PublishExercise
+from ukemi.application.record import RecordResult
+from ukemi.application.start import StartAttempt
+from ukemi.application.validate import ValidateCandidate
+from ukemi.config import CONFIG_FILE_NAME, UkemiConfig, load_config
+from ukemi.domain.errors import (
+    BudgetExceededError,
+    ConfigError,
+    GenerationFailedError,
+    NotEligibleError,
+    SecurityViolationError,
+    UkemiError,
+)
+from ukemi.domain.models import ExerciseType
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+    from ukemi.application.local_cycle import TryResult
+    from ukemi.ports.sandbox import Sandbox
+
+log = logging.getLogger("ukemi")
+
+EXIT_OK: Final = 0
+EXIT_NOTHING: Final = 1
+EXIT_CONFIG: Final = 2
+EXIT_SECURITY: Final = 3
+EXIT_INTERNAL: Final = 70
+_WEEK: Final = re.compile(r"^(\d{4})-W(\d{2})$")
+_PROXY_VARIABLES: Final = (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "PIP_INDEX_URL",
+    "PIP_EXTRA_INDEX_URL",
+)
+
+app = typer.Typer(
+    name="ukemi",
+    help="Weekly drills on your own code base: generate, judge, map team mastery.",
+    no_args_is_help=True,
+    add_completion=False,
+    pretty_exceptions_enable=False,
+)
+
+
+class _State:
+    verbose = False
+    json_output = False
+    redaction: _logging.RedactionFilter | None = None
+
+
+def _version(value: bool) -> None:  # noqa: FBT001 (Typer callback signature)
+    if value:
+        typer.echo(f"ukemi {__version__}")
+        raise typer.Exit
+
+
+@app.callback()
+def main_options(
+    *,
+    verbose: Annotated[bool, typer.Option("--verbose", help="Debug logging.")] = False,
+    json_output: Annotated[bool, typer.Option("--json", help="Machine-readable output.")] = False,
+    version: Annotated[  # noqa: ARG001 (handled by the callback)
+        bool,
+        typer.Option("--version", callback=_version, is_eager=True, help="Show the version."),
+    ] = False,
+) -> None:
+    """Global options."""
+    _State.verbose = verbose
+    _State.json_output = json_output
+    _State.redaction = _logging.configure(verbose=verbose, ci=os.environ.get("CI") == "true")
+
+
+# --------------------------------------------------------------------------- helpers
+
+
+def _exit_code(error: UkemiError) -> int:
+    if isinstance(error, SecurityViolationError):
+        return EXIT_SECURITY
+    if isinstance(error, ConfigError):
+        return EXIT_CONFIG
+    if isinstance(error, NotEligibleError | GenerationFailedError | BudgetExceededError):
+        return EXIT_NOTHING
+    return EXIT_INTERNAL
+
+
+def _summary(text: str) -> None:
+    """Explain the outcome in the GitHub Actions job summary when running there."""
+    target = os.environ.get("GITHUB_STEP_SUMMARY")
+    if target:
+        with Path(target).open("a", encoding="utf-8") as handle:
+            handle.write(text.rstrip() + "\n")
+
+
+@contextmanager
+def _errors_to_exit_codes() -> Iterator[None]:
+    try:
+        yield
+    except UkemiError as err:
+        code = _exit_code(err)
+        typer.echo(f"error: {err}", err=True)
+        _summary(f"**Ukemi stopped:** {err}")
+        raise typer.Exit(code) from err
+    except Exception as err:
+        correlation = uuid.uuid4().hex[:12]
+        log.exception("internal error (correlation id %s)", correlation)
+        typer.echo(f"internal error, correlation id {correlation}: please report it", err=True)
+        raise typer.Exit(EXIT_INTERNAL) from err
+
+
+@contextmanager
+def _work_root(keep: bool) -> Iterator[Path]:  # noqa: FBT001
+    root = Path(tempfile.mkdtemp(prefix="ukemi-"))
+    try:
+        yield root
+    finally:
+        if keep:
+            typer.echo(f"work directory kept: {root}", err=True)
+        else:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+def _config_for(repo: Path, config: Path | None) -> UkemiConfig:
+    path = config or repo / CONFIG_FILE_NAME
+    if not path.exists():
+        raise ConfigError(f"no configuration: {path} does not exist (use --config)")
+    return load_config(path)
+
+
+def _week(value: str | None, now: datetime) -> tuple[int, int]:
+    if value is None:
+        year, week, _ = now.isocalendar()
+        return year, week
+    match = _WEEK.match(value)
+    if not match:
+        raise ConfigError(f"--week must look like 2026-W51, got {value!r}")
+    return int(match.group(1)), int(match.group(2))
+
+
+def _repository(repo: Path, explicit: str | None, vcs: GitCli) -> str:
+    if explicit:
+        return explicit
+    from_env = os.environ.get("GITHUB_REPOSITORY")
+    if from_env:
+        return from_env
+    return vcs.origin_slug(repo) or f"local/{repo.resolve().name}"
+
+
+def sandbox_image(python: str) -> str:
+    """Pinned sandbox image for a Python version, from the release's image table."""
+    table = json.loads(resources.files("ukemi").joinpath("sandbox_images.json").read_text())
+    image = table["images"].get(python)
+    if image is None:
+        raise ConfigError(f"no sandbox image for Python {python}")
+    return str(image)
+
+
+def _docker_sandbox(python: str, work_root: Path) -> DockerSandbox:
+    build_env = {k: os.environ[k] for k in _PROXY_VARIABLES if os.environ.get(k)}
+    ca = os.environ.get("UKEMI_SANDBOX_CA_BUNDLE")
+    return DockerSandbox(
+        sandbox_image(python),
+        work_root,
+        build_network=os.environ.get("UKEMI_SANDBOX_BUILD_NETWORK", "bridge"),
+        build_env=build_env,
+        ca_bundle=Path(ca) if ca else None,
+    )
+
+
+def _analyze_request(
+    repo: Path,
+    config: UkemiConfig,
+    repository: str | None,
+    week: str | None,
+    run_index: int,
+    vcs: GitCli,
+    clock: SystemClock,
+) -> AnalyzeRequest:
+    year, iso_week = _week(week, clock.now())
+    return AnalyzeRequest(
+        repo=repo,
+        config=config,
+        repository=_repository(repo, repository, vcs),
+        iso_year=year,
+        iso_week=iso_week,
+        run_index=run_index,
+    )
+
+
+# --------------------------------------------------------------------------- commands
+
+RepoArg = Annotated[
+    Path,
+    typer.Argument(
+        help="Product repository (a git working copy).",
+        exists=True,
+        file_okay=False,
+        resolve_path=True,
+    ),
+]
+ConfigOpt = Annotated[
+    Path | None, typer.Option(help=f"Configuration file (default <repo>/{CONFIG_FILE_NAME}).")
+]
+RepositoryOpt = Annotated[str | None, typer.Option(help="owner/name used in the seed.")]
+WeekOpt = Annotated[str | None, typer.Option(help="ISO week of the seed, e.g. 2026-W51.")]
+RunIndexOpt = Annotated[int, typer.Option(min=0, help="Run index of the seed (manual reruns).")]
+KeepOpt = Annotated[bool, typer.Option("--keep-work", help="Keep the work directory.")]
+
+
+@app.command()
+def analyze(
+    repo: RepoArg = Path(),
+    config: ConfigOpt = None,
+    out: Annotated[Path, typer.Option(help="Where to write analysis.json.")] = Path(
+        "analysis.json"
+    ),
+    repository: RepositoryOpt = None,
+    week: WeekOpt = None,
+    run_index: RunIndexOpt = 0,
+    keep_work: KeepOpt = False,
+) -> None:
+    """Profile the modules of a repository and draw the module of the week (spec 7.1)."""
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        loaded = _config_for(repo, config)
+        vcs, clock = GitCli(), SystemClock()
+        use_case = AnalyzeRepository(
+            vcs,
+            PytestEnvironmentFactory(work),
+            PytestRunner(work),
+            clock,
+            SeededRandomSource(),
+            work,
+        )
+        result = use_case.execute(
+            _analyze_request(repo, loaded, repository, week, run_index, vcs, clock)
+        )
+        out.write_text(result.to_contract().to_json(), encoding="utf-8")
+        chosen = result.chosen.path if result.chosen else "none (no eligible module)"
+        eligible = sum(1 for p in result.profiles if p.eligible)
+        typer.echo(f"{len(result.profiles)} modules, {eligible} eligible; drawn: {chosen}")
+        typer.echo(f"wrote {out}")
+
+
+@app.command(name="try")
+def try_(
+    repo: RepoArg = Path(),
+    config: ConfigOpt = None,
+    out: Annotated[Path, typer.Option(help="Output directory.")] = Path("ukemi-try"),
+    submission: Annotated[
+        Path | None, typer.Option(help="Unified diff to submit (default: the reference change).")
+    ] = None,
+    login: Annotated[str, typer.Option(help="Participant login in the local forge.")] = "operator",
+    repository: RepositoryOpt = None,
+    week: WeekOpt = None,
+    run_index: RunIndexOpt = 0,
+    unsafe: Annotated[
+        bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
+    ] = False,
+    keep_work: KeepOpt = False,
+) -> None:
+    """Run the whole cycle locally on an injected bug, without GitHub (milestone M0)."""
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        loaded = _config_for(repo, config)
+        if ExerciseType.INJECTED_BUG not in loaded.exercises.types:
+            raise ConfigError("ukemi try needs 'injected_bug' in exercises.types")
+        patch = submission.read_text(encoding="utf-8") if submission else None
+        out.mkdir(parents=True, exist_ok=True)
+        forge_dir = out / "forge"
+        shutil.rmtree(forge_dir, ignore_errors=True)
+        vcs, clock, crypto = GitCli(), SystemClock(), AgeCrypto()
+        factory, runner = PytestEnvironmentFactory(work), PytestRunner(work)
+        sandbox: Sandbox
+        if unsafe:
+            typer.echo(
+                "WARNING: --unsafe runs generated and submitted code without isolation", err=True
+            )
+            sandbox = UnsafeLocalSandbox(loaded.python, factory, runner, work)
+        else:
+            sandbox = _docker_sandbox(loaded.python, work)
+        forge = LocalForge(forge_dir, clock, vcs)
+        randomness = SeededRandomSource()
+        use_cases = LocalCycleUseCases(
+            analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
+            generate=GenerateInjectedBug(
+                runner, ValidateCandidate(sandbox, vcs, work), randomness, work
+            ),
+            publish=PublishExercise(forge, crypto, clock),
+            start=StartAttempt(forge),
+            evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
+            record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
+        )
+        request = TryRequest(
+            analyze=_analyze_request(repo, loaded, repository, week, run_index, vcs, clock),
+            submission=patch,
+            login=login,
+            run_id=f"local-{clock.now():%Y%m%dT%H%M%SZ}",
+        )
+        keys, salt = crypto.generate(), secrets.token_bytes(32)
+        if _State.redaction is not None:
+            _State.redaction.add(keys.secret)
+            _State.redaction.add(salt.hex())
+        result = RunLocalCycle(use_cases, forge, vcs, work).execute(request, keys, salt)
+        _write_try_outputs(out, result)
+        _print_try(result, out, forge_dir)
+        if result.evaluation is None:
+            raise typer.Exit(EXIT_NOTHING)
+
+
+def _write_try_outputs(out: Path, result: TryResult) -> None:
+    (out / "run-report.json").write_text(result.report.to_json(), encoding="utf-8")
+    if result.analysis is not None:
+        (out / "analysis.json").write_text(result.analysis.to_contract().to_json(), "utf-8")
+    if result.evaluation is not None:
+        (out / "verdict.json").write_text(result.evaluation.record.to_json(), "utf-8")
+
+
+def _print_try(result: TryResult, out: Path, forge_dir: Path) -> None:
+    if _State.json_output:
+        typer.echo(result.report.to_json())
+        return
+    if result.publication is None or result.evaluation is None:
+        typer.echo(f"nothing published: {result.reason}")
+        typer.echo(f"run report: {out / 'run-report.json'}")
+        return
+    exercise = result.publication.exercise
+    record = result.evaluation.record
+    typer.echo(f"exercise {exercise.id} ({exercise.type}, {exercise.difficulty}): {exercise.title}")
+    typer.echo(f"module: {exercise.module}")
+    typer.echo(
+        f"verdict: {record.outcome}"
+        f"{f' ({record.reason})' if record.reason else ''}, hidden tests "
+        f"{record.hidden_passed}/{record.hidden_total}, regressions {record.regressions}"
+    )
+    typer.echo("to solve it yourself:")
+    typer.echo(f"  git clone --branch {exercise.branch} {forge_dir / 'exercises.git'} solve")
+    typer.echo("  # fix the bug, then: git -C solve diff > fix.patch")
+    typer.echo("  ukemi try <repo> --submission fix.patch   # same week and seed: same exercise")
+    typer.echo(f"outputs in {out}")
+
+
+def main() -> None:
+    """Entry point of the ``ukemi`` command."""
+    app()
