@@ -165,6 +165,23 @@ def _resolve_from(node: ast.ImportFrom, package: str) -> str | None:
     return ".".join(base_parts) or None
 
 
+def import_edges(imports: Mapping[str, frozenset[str]]) -> dict[str, frozenset[str]]:
+    """Resolve imported names to the known modules each module depends on.
+
+    Args:
+        imports: Dotted module name to the dotted names it imports.
+
+    Returns:
+        Dotted module name to the known modules it imports, itself excluded.
+    """
+    known = frozenset(imports)
+    edges: dict[str, frozenset[str]] = {}
+    for importer, names in imports.items():
+        targets = {_longest_known(name, known) for name in names}
+        edges[importer] = frozenset(t for t in targets if t and t != importer)
+    return edges
+
+
 def fan_in(imports: Mapping[str, frozenset[str]]) -> dict[str, int]:
     """Count, for each known module, how many other known modules import it.
 
@@ -174,11 +191,9 @@ def fan_in(imports: Mapping[str, frozenset[str]]) -> dict[str, int]:
     Returns:
         Dotted module name to fan-in. A module importing itself does not count.
     """
-    known = frozenset(imports)
     counts: Counter[str] = Counter()
-    for importer, names in imports.items():
-        targets = {_longest_known(name, known) for name in names}
-        counts.update(target for target in targets if target and target != importer)
+    for targets in import_edges(imports).values():
+        counts.update(targets)
     return {name: counts.get(name, 0) for name in imports}
 
 
