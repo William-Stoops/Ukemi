@@ -27,7 +27,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-18 | Product name (D1) | Partly resolved |
 | Q-19 | Sampling temperatures and current Claude models | Implemented, to confirm |
 | Q-20 | 120-second timeout and long answers | Proposed |
-| Q-21 | Per-call nonce versus prompt caching | Proposed |
+| Q-21 | Per-call nonce versus prompt caching | Implemented, to confirm |
 | Q-22 | What the pre-call budget estimate counts | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
@@ -279,6 +279,9 @@ timeout to 300 seconds or stream those calls.
 **Ambiguity.** Section 9.6 wraps repository content in delimiters carrying "a random per-call
 nonce", and section 9.2 places the context pack first so providers cache it across the calls of a
 run. A nonce that changes at every call changes the cached prefix, so nothing is ever reused.
+
+**What the code does.** The context pack is wrapped with a nonce of at least 16 alphanumeric
+characters drawn once per run; a pack that happens to contain it is refused.
 
 **Proposed change (9.6).** "...in delimiters carrying a random nonce drawn once per run." The
 nonce still cannot be guessed by repository content, and the prefix stays identical across the
