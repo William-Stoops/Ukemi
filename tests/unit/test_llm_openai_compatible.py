@@ -1,0 +1,157 @@
+"""The OpenAI-compatible adapter against a scripted HTTP transport: no network."""
+
+from __future__ import annotations
+
+import json
+import logging
+
+import httpx
+import pytest
+from pydantic import BaseModel
+
+from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm
+from ukemi.domain.costs import Prices
+from ukemi.domain.errors import ProviderError
+from ukemi.ports.llm import RenderedPrompt
+
+CONTEXT = "CONTEXT_CANARY_5d0e"
+PROMPT = RenderedPrompt(
+    id="P1", version=2, system="Propose ideas.", user="Module: refunds.", context=CONTEXT
+)
+
+
+class Ideas(BaseModel):
+    titles: list[str]
+
+
+def chat(content, *, finish="stop", refusal=None, usage=None, model="mistral-large"):
+    return httpx.Response(
+        200,
+        json={
+            "model": model,
+            "choices": [
+                {
+                    "finish_reason": finish,
+                    "message": {"role": "assistant", "content": content, "refusal": refusal},
+                }
+            ],
+            "usage": usage
+            or {
+                "prompt_tokens": 1000,
+                "completion_tokens": 100,
+                "prompt_tokens_details": {"cached_tokens": 400},
+            },
+        },
+    )
+
+
+class Server:
+    def __init__(self, *responses):
+        self.responses = list(responses)
+        self.requests: list[httpx.Request] = []
+
+    def __call__(self, request):
+        self.requests.append(request)
+        return self.responses.pop(0)
+
+    def body(self, index=0):
+        return json.loads(self.requests[index].content)
+
+
+def adapter(server, **kwargs):
+    return OpenAICompatibleLlm(
+        base_url="https://llm.example/v1",
+        model="mistral-large",
+        prices=Prices(2.0, 6.0),
+        transport=httpx.MockTransport(server),
+        sleep=lambda _s: None,
+        jitter=lambda: 0.0,
+        **kwargs,
+    )
+
+
+def test_request_shape_and_completion():
+    server = Server(chat('{"titles": ["a", "b"]}'))
+    completion = adapter(server, api_key="sk-local").complete(
+        PROMPT, Ideas, temperature=0.7, max_output_tokens=2000
+    )
+    assert completion.output.titles == ["a", "b"]
+    assert completion.model == "mistral-large"
+    assert (completion.usage.input_tokens, completion.usage.cache_read_input_tokens) == (600, 400)
+    assert completion.cost_eur == pytest.approx((600 * 2 + 0.1 * 400 * 2 + 100 * 6) / 1e6)
+    request = server.requests[0]
+    assert str(request.url) == "https://llm.example/v1/chat/completions"
+    assert request.headers["authorization"] == "Bearer sk-local"
+    body = server.body()
+    assert body["temperature"] == 0.7
+    assert body["max_tokens"] == 2000
+    assert body["messages"][0]["content"].startswith(CONTEXT)
+    assert body["response_format"]["json_schema"]["strict"] is True
+    assert body["response_format"]["json_schema"]["schema"]["additionalProperties"] is False
+
+
+def test_keyless_endpoints_send_no_authorization():
+    server = Server(chat('{"titles": []}'))
+    adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "authorization" not in server.requests[0].headers
+
+
+def test_falls_back_to_plain_json_when_structured_output_is_refused_and_remembers_it():
+    server = Server(
+        httpx.Response(400, json={"error": {"message": "response_format not supported"}}),
+        chat('{"titles": ["x"]}'),
+        chat('{"titles": ["y"]}'),
+    )
+    llm = adapter(server)
+    assert llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10).output.titles == ["x"]
+    llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "response_format" in server.body(0)
+    assert "response_format" not in server.body(1)
+    assert "JSON Schema" in server.body(1)["messages"][0]["content"]
+    assert "response_format" not in server.body(2)
+
+
+def test_a_persistent_400_is_reported_and_structured_output_kept():
+    error = httpx.Response(
+        400, json={"error": {"type": "invalid_model", "message": "no such model"}}
+    )
+    server = Server(error, error, chat('{"titles": []}'))
+    llm = adapter(server)
+    with pytest.raises(ProviderError, match="HTTP 400 \\(invalid_model\\)"):
+        llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "response_format" in server.body(2)
+
+
+def test_repair_then_success():
+    server = Server(chat('{"wrong": 1}'), chat('{"titles": ["ok"]}'))
+    completion = adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert completion.output.titles == ["ok"]
+    assert "rejected" in server.body(1)["messages"][1]["content"]
+
+
+@pytest.mark.parametrize(
+    ("response", "reason"),
+    [
+        (chat("{}", finish="content_filter"), "declined"),
+        (chat(None, refusal="I can't help with that."), "declined"),
+        (chat('{"titles": [', finish="length"), "max_tokens"),
+    ],
+)
+def test_filters_refusals_and_truncation_fail_without_retry(response, reason):
+    server = Server(response)
+    with pytest.raises(ProviderError, match=reason) as raised:
+        adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert not raised.value.retryable
+    assert raised.value.cost_eur > 0
+
+
+def test_logs_carry_no_content(caplog):
+    caplog.set_level(logging.DEBUG, logger="ukemi.ai")
+    server = Server(chat('{"titles": ["secret title"]}'))
+    adapter(server, api_key="sk-local").complete(
+        PROMPT, Ideas, temperature=0.2, max_output_tokens=10
+    )
+    assert "prompt=P1 v2" in caplog.text
+    for forbidden in (CONTEXT, "refunds", "secret title", "sk-local"):
+        assert forbidden not in caplog.text

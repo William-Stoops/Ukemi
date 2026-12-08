@@ -4,7 +4,7 @@
   JSON Schema; pydantic validates it again, and one repair call is allowed.
 - The context pack is the first system block, marked for prompt caching, so the calls of a
   run reuse it.
-- Sampling parameters are not sent: current Claude models and API version 2026-10-21 reject
+- Sampling parameters are not sent: current Anthropic models and API version 2026-10-21 reject
   ``temperature``, so the spec's temperatures apply to OpenAI-compatible endpoints only
   (docs/spec-questions.md, Q-19). ``output_config.effort`` is the depth control here.
 - On the models that support it, a server-side fallback answers when a safety classifier
@@ -15,7 +15,6 @@
 
 from __future__ import annotations
 
-import logging
 import random
 import time
 from typing import TYPE_CHECKING, Any, Final
@@ -24,23 +23,20 @@ import httpx
 from pydantic import BaseModel
 
 from ukemi.adapters._llm_common import (
-    OutputInvalidError,
-    parse_output,
+    RawAnswer,
+    complete_with_repair,
+    http_error,
     provider_schema,
-    repair_request,
     send_with_retries,
 )
 from ukemi.domain.costs import TokenUsage, cost_eur
 from ukemi.domain.errors import ConfigError, ProviderError
-from ukemi.ports.llm import Completion
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ukemi.domain.costs import Prices
-    from ukemi.ports.llm import RenderedPrompt
-
-log = logging.getLogger("ukemi.ai")
+    from ukemi.ports.llm import Completion, RenderedPrompt
 
 API_URL: Final = "https://api.anthropic.com"
 API_VERSION: Final = "2026-10-21"
@@ -56,7 +52,6 @@ FALLBACK_MODELS: Final = frozenset(
 )
 DEFAULT_TIMEOUT_S: Final = 120.0
 EFFORTS: Final = frozenset({"low", "medium", "high", "xhigh", "max"})
-_ERROR_MESSAGE_CHARS: Final = 200
 
 
 class AnthropicLlm:
@@ -112,7 +107,7 @@ class AnthropicLlm:
         prompt: RenderedPrompt,
         output_model: type[T],
         *,
-        temperature: float,  # noqa: ARG002 (rejected by current Claude models, see module doc)
+        temperature: float,  # noqa: ARG002 (rejected by current Anthropic models, see module doc)
         max_output_tokens: int,
     ) -> Completion[T]:
         """Ask once, and repair once if the answer does not validate.
@@ -121,38 +116,13 @@ class AnthropicLlm:
             ProviderError: HTTP error, refusal, truncation, or an answer that does not
                 validate after the repair call. ``cost_eur`` holds what was spent.
         """
-        started = time.monotonic()
         schema = provider_schema(output_model)
-        usage = TokenUsage(0, 0)
-        user = prompt.user
-        for attempt in ("first", "repair"):
-            try:
-                body, model, call_usage = self._call(prompt, user, schema, max_output_tokens)
-            except ProviderError as err:
-                err.cost_eur += cost_eur(usage, self._prices)  # the first answer was billed too
-                raise
-            usage = _add(usage, call_usage)
-            try:
-                output = parse_output(_text(body), output_model)
-            except OutputInvalidError as err:
-                if attempt == "repair":
-                    self._log(prompt, model, usage, started, "invalid")
-                    raise ProviderError(
-                        "the answer did not validate after one repair call",
-                        retryable=False,
-                        cost_eur=cost_eur(usage, self._prices),
-                    ) from err
-                user = repair_request(prompt.user, err.summary)
-                continue
-            self._log(prompt, model, usage, started, "ok")
-            return Completion(
-                output=output,
-                usage=usage,
-                cost_eur=cost_eur(usage, self._prices),
-                model=model,
-                latency_s=time.monotonic() - started,
-            )
-        raise AssertionError("unreachable")  # pragma: no cover
+        return complete_with_repair(
+            prompt,
+            output_model,
+            self._prices,
+            lambda user: self._call(prompt, user, schema, max_output_tokens),
+        )
 
     def _request(
         self, prompt: RenderedPrompt, user: str, schema: dict[str, Any], max_tokens: int
@@ -179,7 +149,7 @@ class AnthropicLlm:
 
     def _call(
         self, prompt: RenderedPrompt, user: str, schema: dict[str, Any], max_tokens: int
-    ) -> tuple[dict[str, Any], str, TokenUsage]:
+    ) -> RawAnswer:
         request = self._request(prompt, user, schema, max_tokens)
         response = send_with_retries(
             lambda: self._client.post("/v1/messages", json=request),
@@ -187,7 +157,7 @@ class AnthropicLlm:
             jitter=self._jitter,
         )
         if response.status_code != httpx.codes.OK:
-            raise _http_error(response)
+            raise http_error(response)
         body: dict[str, Any] = response.json()
         usage = _usage(body.get("usage") or {})
         model = str(body.get("model") or self._model)
@@ -205,24 +175,7 @@ class AnthropicLlm:
                 retryable=False,
                 cost_eur=cost_eur(usage, self._prices),
             )
-        return body, model, usage
-
-    def _log(
-        self, prompt: RenderedPrompt, model: str, usage: TokenUsage, started: float, outcome: str
-    ) -> None:
-        log.info(
-            "ai call prompt=%s v%d model=%s in=%d out=%d cache_read=%d cost_eur=%.4f "
-            "latency_s=%.1f outcome=%s",
-            prompt.id,
-            prompt.version,
-            model,
-            usage.input_tokens,
-            usage.output_tokens,
-            usage.cache_read_input_tokens,
-            cost_eur(usage, self._prices),
-            time.monotonic() - started,
-            outcome,
-        )
+        return RawAnswer(_text(body), model, usage)
 
 
 def _text(body: dict[str, Any]) -> str:
@@ -239,27 +192,4 @@ def _usage(raw: dict[str, Any]) -> TokenUsage:
         output_tokens=int(raw.get("output_tokens") or 0),
         cache_creation_input_tokens=int(raw.get("cache_creation_input_tokens") or 0),
         cache_read_input_tokens=int(raw.get("cache_read_input_tokens") or 0),
-    )
-
-
-def _add(a: TokenUsage, b: TokenUsage) -> TokenUsage:
-    return TokenUsage(
-        a.input_tokens + b.input_tokens,
-        a.output_tokens + b.output_tokens,
-        a.cache_creation_input_tokens + b.cache_creation_input_tokens,
-        a.cache_read_input_tokens + b.cache_read_input_tokens,
-    )
-
-
-def _http_error(response: httpx.Response) -> ProviderError:
-    try:
-        error = response.json().get("error") or {}
-    except ValueError:
-        error = {}
-    kind = error.get("type", "unknown_error")
-    message = str(error.get("message", ""))[:_ERROR_MESSAGE_CHARS]
-    retryable = response.status_code == httpx.codes.TOO_MANY_REQUESTS or response.status_code >= 500  # noqa: PLR2004
-    return ProviderError(
-        f"the AI provider answered HTTP {response.status_code} ({kind}): {message}",
-        retryable=retryable,
     )

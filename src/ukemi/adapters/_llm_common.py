@@ -4,21 +4,29 @@ from __future__ import annotations
 
 import copy
 import logging
+import time
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Final
 
 import httpx
 from pydantic import BaseModel, ValidationError
 
+from ukemi.domain.costs import TokenUsage, cost_eur
 from ukemi.domain.errors import ProviderError
+from ukemi.ports.llm import Completion
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from ukemi.domain.costs import Prices
+    from ukemi.ports.llm import RenderedPrompt
 
 log = logging.getLogger("ukemi.ai")
 
 MAX_RETRIES: Final = 2
 BACKOFF_BASE_S: Final = 1.0
 MAX_RETRY_AFTER_S: Final = 60.0
+ERROR_MESSAGE_CHARS: Final = 200
 # Keywords that provider-side JSON schema validation does not support; pydantic checks them
 # client-side after parsing, so dropping them from the schema loses nothing.
 _UNSUPPORTED_KEYWORDS: Final = frozenset(
@@ -148,3 +156,106 @@ def send_with_retries(
         retry_after = _retry_after(response)
         sleep(retry_after if retry_after is not None else wait)
     raise AssertionError("unreachable")  # pragma: no cover
+
+
+@dataclass(frozen=True, slots=True)
+class RawAnswer:
+    """The text of one answer, before validation, with who answered and what it cost."""
+
+    text: str
+    model: str
+    usage: TokenUsage
+
+
+def add_usage(a: TokenUsage, b: TokenUsage) -> TokenUsage:
+    """Sum two usages (a first answer and its repair)."""
+    return TokenUsage(
+        a.input_tokens + b.input_tokens,
+        a.output_tokens + b.output_tokens,
+        a.cache_creation_input_tokens + b.cache_creation_input_tokens,
+        a.cache_read_input_tokens + b.cache_read_input_tokens,
+    )
+
+
+def complete_with_repair[T: BaseModel](
+    prompt: RenderedPrompt,
+    output_model: type[T],
+    prices: Prices,
+    call: Callable[[str], RawAnswer],
+) -> Completion[T]:
+    """Ask once with ``call(user)``, and once more with a repair message if needed (spec 9.2).
+
+    Raises:
+        ProviderError: The call failed, or the answer did not validate after the repair call.
+            ``cost_eur`` holds everything spent, the first answer included.
+    """
+    started = time.monotonic()
+    usage = TokenUsage(0, 0)
+    user = prompt.user
+    for attempt in ("first", "repair"):
+        try:
+            answer = call(user)
+        except ProviderError as err:
+            err.cost_eur += cost_eur(usage, prices)  # an earlier answer was billed too
+            raise
+        usage = add_usage(usage, answer.usage)
+        try:
+            output = parse_output(answer.text, output_model)
+        except OutputInvalidError as err:
+            if attempt == "repair":
+                _log(prompt, answer.model, usage, prices, started, "invalid")
+                raise ProviderError(
+                    "the answer did not validate after one repair call",
+                    retryable=False,
+                    cost_eur=cost_eur(usage, prices),
+                ) from err
+            user = repair_request(prompt.user, err.summary)
+            continue
+        _log(prompt, answer.model, usage, prices, started, "ok")
+        return Completion(
+            output=output,
+            usage=usage,
+            cost_eur=cost_eur(usage, prices),
+            model=answer.model,
+            latency_s=time.monotonic() - started,
+        )
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+def _log(
+    prompt: RenderedPrompt,
+    model: str,
+    usage: TokenUsage,
+    prices: Prices,
+    started: float,
+    outcome: str,
+) -> None:
+    log.info(
+        "ai call prompt=%s v%d model=%s in=%d out=%d cache_read=%d cost_eur=%.4f "
+        "latency_s=%.1f outcome=%s",
+        prompt.id,
+        prompt.version,
+        model,
+        usage.input_tokens,
+        usage.output_tokens,
+        usage.cache_read_input_tokens,
+        cost_eur(usage, prices),
+        time.monotonic() - started,
+        outcome,
+    )
+
+
+def http_error(response: httpx.Response) -> ProviderError:
+    """A ``ProviderError`` naming the status and the provider's error type, never the key."""
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = {}
+    error = payload.get("error") if isinstance(payload, dict) else None
+    error = error if isinstance(error, dict) else {}
+    kind = error.get("type") or error.get("code") or "unknown_error"
+    message = str(error.get("message", ""))[:ERROR_MESSAGE_CHARS]
+    return ProviderError(
+        f"the AI provider answered HTTP {response.status_code} ({kind}): {message}",
+        retryable=_retryable_status(response.status_code),
+    )
