@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ai.reasoning_effort` (OpenAI-compatible endpoints only, unset by default): sent as is, so
+  that `"none"` turns off the reasoning of a thinking model such as Gemma 4 on Ollama, whose
+  reasoning tokens otherwise count against `max_tokens` and cut long answers (Q-26).
 - `ai.timeout_seconds` (default 120, up to 1,800): the timeout of one AI call, for self-hosted
   models on modest hardware (Q-25), and a README section on running with Ollama.
 - Milestone M1, first step: the `Llm` port, cost accounting and the per-run AI budget

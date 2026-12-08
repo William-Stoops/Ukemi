@@ -153,6 +153,7 @@ ai:
   base_url: "http://localhost:11434/v1"
   model: "gemma4:26b"
   timeout_seconds: 900  # default 120: a laptop writes long answers slowly
+  reasoning_effort: "none"  # a thinking model otherwise spends max_tokens on reasoning
   price_eur_per_mtok: {input: 0, output: 0}
 ```
 
