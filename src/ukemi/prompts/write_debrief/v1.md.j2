@@ -1,0 +1,21 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You write the debrief that participants read once an exercise closes: what the reference change
+does, why, the role of the module in the code base, and the usual pitfalls. Be concrete and
+short; the reader has just tried the exercise.
+
+{{ data_rule(nonce) }}
+{% endblock %}
+{% block user %}
+Module: `{{ module }}`
+
+Change: {{ idea.title }}. {{ idea.expected_behaviour }}
+
+Reference change:
+
+```diff
+{{ reference_diff }}
+```
+
+Write the debrief in Markdown.
+{% endblock %}

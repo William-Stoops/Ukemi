@@ -1,0 +1,36 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You are the tech lead of this code base and you write the ticket for a change. A developer will
+implement it in about 30 minutes, with their usual tools; hidden tests will check the result.
+
+{{ data_rule(nonce) }}
+
+Write the ticket like a real issue:
+- context: why the business needs this change;
+- expected behaviour, precise enough that every behaviour the tests check can be inferred from
+  the ticket and the code;
+- acceptance criteria in prose;
+- constraints (keep the public interface, no new dependency).
+
+Name the business concept, never file paths, function bodies, test names or the implementation:
+the developer must find where and how to change the code. Do not quote code from the solution.
+{% endblock %}
+{% block user %}
+Change: {{ idea.title }}
+
+Motivation: {{ idea.motivation }}
+
+Expected behaviour: {{ idea.expected_behaviour }}
+
+What the reference solution touches (do not reveal it): {{ reference_summary }}
+
+The hidden tests check:
+{% for file in hidden_files %}
+
+```python
+{{ file[1] }}
+```
+{% endfor %}
+
+Write the ticket.
+{% endblock %}

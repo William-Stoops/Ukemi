@@ -17,3 +17,21 @@ cost by more than 20% (spec 9.5).
 
 - v1 (2026-12-08): first version. Returns exact edits rather than a unified diff; Ukemi builds
   the diff (docs/spec-questions.md, Q-23).
+
+## P4 write_ticket
+
+- v1 (2026-12-08): first version. Sees the idea, the hidden tests and a summary of the files the
+  reference touches, never its diff.
+
+## P5 write_debrief
+
+- v1 (2026-12-08): first version.
+
+## P6 review_exercise
+
+- v1 (2026-12-08): first version, the rubric of spec 9.4. Its context pack holds the module only
+  (a fresh context).
+
+## P7 blind_solve
+
+- v1 (2026-12-08): first version. Sees the ticket and the context pack only; returns exact edits.

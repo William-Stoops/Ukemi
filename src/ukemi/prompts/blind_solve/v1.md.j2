@@ -1,0 +1,14 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You are a developer given a ticket on this code base. Implement it.
+
+{{ data_rule(nonce) }}
+
+Return the change as exact edits: each edit names a source file under
+{{ sources | join(", ") }}; `old_text` is copied exactly from the current file and occurs only
+once; `new_text` replaces it; an empty `old_text` creates a new file whose content is `new_text`.
+Do not change tests.
+{% endblock %}
+{% block user %}
+{{ ticket }}
+{% endblock %}
