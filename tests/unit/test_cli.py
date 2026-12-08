@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from typer.testing import CliRunner
 
 from ukemi import __version__
@@ -93,3 +94,24 @@ def test_the_ai_key_is_removed_from_the_environment_once_read(monkeypatch):
     monkeypatch.setenv("UKEMI_LLM_API_KEY", "sk-test-key")
     _llm(load_config(shop))
     assert "UKEMI_LLM_API_KEY" not in os.environ
+
+
+@pytest.mark.parametrize("provider", ["anthropic", "openai_compatible"])
+def test_the_configured_ai_timeout_reaches_the_adapter(monkeypatch, provider):
+    from ukemi.cli import _llm
+    from ukemi.config import load_config
+
+    shop = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
+    config = load_config(shop)
+    ai = config.ai.model_copy(
+        update={
+            "provider": provider,
+            "base_url": "http://localhost:11434/v1",
+            "timeout_seconds": 900,
+        }
+    )
+    seen: dict[str, object] = {}
+    adapter = "AnthropicLlm" if provider == "anthropic" else "OpenAICompatibleLlm"
+    monkeypatch.setattr(f"ukemi.cli.{adapter}", lambda **kwargs: seen.update(kwargs))
+    _llm(config.model_copy(update={"ai": ai}))
+    assert seen["timeout_s"] == 900

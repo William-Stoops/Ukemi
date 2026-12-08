@@ -126,6 +126,9 @@ class AiConfig(_Section):
     base_url: HttpUrl | None = None
     budget_eur: float = Field(default=1.0, gt=0, le=100)
     price_eur_per_mtok: Prices
+    # Spec 9.2 fixes 120 seconds per call; a self-hosted model on modest hardware needs more to
+    # write a long answer (Q-25).
+    timeout_seconds: int = Field(default=120, ge=10, le=1800)
 
     @model_validator(mode="after")
     def _base_url_when_compatible(self) -> Self:
