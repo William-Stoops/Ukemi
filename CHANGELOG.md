@@ -53,3 +53,10 @@ All notable changes to this project are documented here. The format follows
   - Versioned data contracts with golden files and generated JSON Schemas.
   - CI: lint, types, import contracts, tests, zizmor, gitleaks, pip-audit, wheel smoke test.
 - Bench configurations for `mahmoud/boltons` and `wireservice/csvkit`.
+
+### Fixed
+
+- Analysis found no eligible module on macOS: its temporary directories sit under `/var`, a
+  symlink to `/private/var`, so pytest built every test id against a root it did not collect
+  from, and no test was ever counted as covering a module. Ukemi now runs pytest from the
+  resolved path.
