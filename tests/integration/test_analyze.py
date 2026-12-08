@@ -56,3 +56,15 @@ def test_measured_facts(shop_repo, tmp_path):
     assert all(entry["eligible"] for entry in modules.values())
     assert comparable(analysis)["suite"]["tests"] == 31
     assert pricing["score"] > cart["score"]
+
+
+def test_a_work_directory_behind_a_symlink_measures_the_same_facts(shop_repo, tmp_path):
+    # macOS hands out temporary directories under /var, a symlink to /private/var: pytest then
+    # sees a working directory that differs from --rootdir, and every test id used to change.
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real, target_is_directory=True)
+    direct = analyze(shop_repo, tmp_path / "direct")
+    linked = analyze(shop_repo, tmp_path / "link" / "work")
+    assert comparable(linked) == comparable(direct)
+    assert linked.chosen is not None

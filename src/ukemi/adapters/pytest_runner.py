@@ -140,6 +140,10 @@ class PytestRunner:
     ) -> tuple[TestRunResult, Path]:
         scratch = Path(tempfile.mkdtemp(prefix="run-", dir=self._work_root))
         junit = scratch / "junit.xml"
+        # pytest builds test ids against --rootdir but collects from the working directory, which
+        # the system reports with symlinks resolved (macOS: /var is /private/var). A rootdir
+        # behind a symlink would turn every id into a path climbing out of it.
+        tree = tree.resolve()
         argv = [
             str(env.root / "bin" / "python"),
             "-m",
@@ -199,7 +203,7 @@ class PytestRunner:
                 "-o",
                 str(report),
             ],
-            cwd=tree,
+            cwd=tree.resolve(),
             env=_venv_env(env.root, coverage_env),
             timeout_s=TOOL_TIMEOUT_S,
         )
