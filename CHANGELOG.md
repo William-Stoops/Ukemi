@@ -26,6 +26,10 @@ All notable changes to this project are documented here. The format follows
   their output models, and the deterministic rules of spec 7.2: the idea filter and checks C1
   (scope, exact edits), C2 (layout of hidden tests), C6 (size), C7 (public interface only) and
   C9 (no leak in the ticket).
+- The change-request candidate loop: P1 ideas (reused until they run out), the idea filter, P2
+  and P3 with their static checks, then validation in the sandbox (C2 to C5 and C8: the hidden
+  tests fail before, pass three runs in a row after, under 60 seconds, without regression),
+  within the run budget; the run report records the AI cost of every stage.
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.
