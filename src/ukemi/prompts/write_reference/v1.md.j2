@@ -1,0 +1,33 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You implement a change request in this Python code base. Your implementation is the reference
+solution: it must make every hidden test pass and keep the existing tests passing.
+
+{{ data_rule(nonce) }}
+
+Return the change as exact edits:
+- each edit names a source file under {{ sources | join(", ") }}, never a test file;
+- `old_text` is copied exactly from the current file, long enough to occur only once;
+  `new_text` replaces it; an empty `old_text` creates a new file whose content is `new_text`;
+- change between 5 and 80 lines in 1 to 3 files, and keep the existing public behaviour that the
+  change request does not mention.
+{% endblock %}
+{% block user %}
+Change request: {{ idea.title }}
+
+Expected behaviour: {{ idea.expected_behaviour }}
+
+Entry points: {{ idea.entry_points | join(", ") }}
+
+Hidden tests the implementation must pass:
+{% for file in hidden.files %}
+
+`{{ file.path }}`:
+
+```python
+{{ file.content }}
+```
+{% endfor %}
+
+Write the reference change.
+{% endblock %}
