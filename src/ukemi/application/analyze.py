@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
@@ -76,6 +76,7 @@ class Analysis:
     tracked_files: tuple[str, ...]
     environment: PreparedEnvironment
     created_at: datetime
+    imports: Mapping[str, frozenset[str]] = field(default_factory=dict)
 
     def to_contract(self) -> AnalysisFile:
         """Convert to the ``analysis.json`` format; deterministic apart from timestamps."""
@@ -198,7 +199,9 @@ class AnalyzeRepository:
         inventory = self._inventory(tree, env, pytest_request)
         coverage = self._runner.run_with_coverage(tree, env, pytest_request, config.sources).files
         snapshot = RepoSnapshot(request.repository, head.sha, head.committed_at, env.python_version)
-        profiles = self._profiles(request, tree, snapshot, inventory, coverage)
+        sources = _python_sources(tree, config.sources)
+        graph = import_graph(tree, sources, config.sources)
+        profiles = self._profiles(request, sources, graph, snapshot, inventory, coverage)
         seed = selection.seed_string(
             request.repository, request.iso_year, request.iso_week, request.run_index
         )
@@ -206,7 +209,7 @@ class AnalyzeRepository:
         chosen = selection.draw(profiles, u)
         return Analysis(
             snapshot, inventory, profiles, seed, chosen, coverage, tree, tracked, env,
-            self._clock.now(),
+            self._clock.now(), graph,
         )  # fmt: skip
 
     def _inventory(
@@ -223,20 +226,20 @@ class AnalyzeRepository:
     def _profiles(
         self,
         request: AnalyzeRequest,
-        tree: Path,
+        sources: Mapping[str, str],
+        graph: Mapping[str, frozenset[str]],
         snapshot: RepoSnapshot,
         inventory: TestInventory,
         coverage: Mapping[str, FileCoverage],
     ) -> tuple[ModuleProfile, ...]:
         config = request.config
-        sources = _python_sources(tree, config.sources)
         excluded = [path for path in sources if matches_any(path, config.exclude)]
         modules = profiling.candidate_modules(
             ((path, profiling.count_code_lines(text)) for path, text in sources.items()),
             config.tests.paths,
             excluded,
         )
-        fan_in = _fan_in(tree, sources, config.sources)
+        fan_in = fan_in_by_path(graph)
         history = self._vcs.history(
             request.repo, snapshot.commit, snapshot.committed_at - profiling.CHURN_WINDOW
         )
@@ -306,7 +309,10 @@ def import_roots(tree: Path, sources: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(dict.fromkeys(roots))
 
 
-def _fan_in(tree: Path, sources: Mapping[str, str], configured: tuple[str, ...]) -> dict[str, int]:
+def import_graph(
+    tree: Path, sources: Mapping[str, str], configured: tuple[str, ...]
+) -> dict[str, frozenset[str]]:
+    """For each source module path, the source module paths it imports (static, from ast)."""
     roots = import_roots(tree, configured)
     names: dict[str, profiling.ModuleName] = {}
     for path in sources:
@@ -316,5 +322,18 @@ def _fan_in(tree: Path, sources: Mapping[str, str], configured: tuple[str, ...])
     imports = {
         names[path].dotted: profiling.imported_names(sources[path], names[path]) for path in names
     }
-    by_name = profiling.fan_in(imports)
-    return {path: by_name.get(name.dotted, 0) for path, name in names.items()}
+    paths = {name.dotted: path for path, name in names.items()}
+    edges = profiling.import_edges(imports)
+    return {
+        paths[module]: frozenset(paths[target] for target in targets)
+        for module, targets in edges.items()
+    }
+
+
+def fan_in_by_path(graph: Mapping[str, frozenset[str]]) -> dict[str, int]:
+    """How many modules import each module, from an import graph of paths."""
+    counts = dict.fromkeys(graph, 0)
+    for targets in graph.values():
+        for target in targets:
+            counts[target] = counts.get(target, 0) + 1
+    return counts

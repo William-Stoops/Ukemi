@@ -18,6 +18,10 @@ All notable changes to this project are documented here. The format follows
 - A secret scan with gitleaks before any publication (spec 7.4 step 4): Ukemi's own
   configuration, the repository's `.gitleaks.toml`, `.gitleaksignore` and `gitleaks:allow`
   comments ignored; a finding aborts with exit code 3 and reports paths only (AT-09).
+- The context pack (spec 7.2): the target module, its covering tests, signatures and docstrings
+  of its neighbours in the import graph, the README head and the path list, within 60,000
+  characters, without any excluded path, wrapped with a per-run nonce and scanned for secrets
+  before any AI call.
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.
