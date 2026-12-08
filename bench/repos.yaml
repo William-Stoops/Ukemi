@@ -16,7 +16,7 @@ repositories:
     commit: 43d09bf1f39382bc2d66c4f892c9814901179ff8
     licence: MIT
     config: configs/csvkit.yml
-    status: candidate  # to verify with `ukemi analyze`
+    status: verified  # 348 tests, 19 eligible modules; `ukemi try` in Docker passes (run index 1)
   - name: business-rules-application
     kind: application with real business rules
     status: open  # first candidate: vacanza/holidays (MIT), if its suite fits the 5 MB cap

@@ -231,7 +231,10 @@ exceeds the judge's 5 MB cap cannot host exercises."
 
 - Library of mostly pure functions: `mahmoud/boltons` (BSD-3-Clause), 621 tests, 18 eligible
   modules. Verified: AC-ANALYZE-1 and the full `ukemi try` cycle in the Docker sandbox.
-- Command-line or data tool: `wireservice/csvkit` (MIT), to verify with `ukemi analyze`.
+- Command-line or data tool: `wireservice/csvkit` (MIT), 348 tests, 19 eligible modules.
+  Verified: the full `ukemi try` cycle in the Docker sandbox. Week 2026-W51, run index 0 drew
+  `csvkit/exceptions.py`, which has no mutation site: nothing is published, as the specification
+  requires; run index 1 produced a valid exercise.
 - Application with real business rules: still open. `vacanza/holidays` (MIT) is the first
   candidate; its suite size must fit Q-16. `pypa/packaging` was rejected by Q-16.
 
