@@ -1,1 +1,239 @@
 # Ukemi
+
+**Fire drills for your code base.** Ukemi runs short, realistic exercises on your team's own
+Python repository and tells you, module by module, how reliably the team can still change the
+code safely, before an incident does.
+
+Coding agents now write a large share of production code. The code keeps growing; the team's
+mental model of it does not. Ukemi measures that gap, which we call *cognitive debt*, with
+exercises judged by hidden tests, the way real work is done: with AI tools allowed.
+
+> **Status: milestone M0 (walking skeleton), pre-alpha.** The local cycle works end to end on
+> injected-bug exercises: `ukemi analyze` and `ukemi try`. AI-generated change requests (M1)
+> and GitHub delivery (M2) are not built yet. See [What works today](#what-works-today).
+
+## How it works
+
+1. **Analyze.** Ukemi profiles every module of the repository: lines, coverage, tests that
+   cover it, fan-in, churn, share of lines written by coding agents (from `Co-authored-by`
+   trailers), recent human touch. It draws the module of the week with a seeded, score-weighted
+   draw: critical, agent-written, untouched and widely used modules come first.
+2. **Generate.** It creates an exercise on that module. In M0: an *injected bug*, a single
+   deterministic code mutation that 1 to 5 existing tests detect. Those tests are removed from
+   the participant's copy and become the hidden tests.
+3. **Validate.** The candidate runs in the sandbox: hidden tests must fail before the fix and
+   pass after it, with no regression.
+4. **Publish.** The exercise branch gets the ticket (`EXERCISE.md`), the public description
+   (`.ukemi/exercise.json`) and the hidden tests sealed with [age](https://age-encryption.org).
+5. **Solve.** A participant starts, works with any tools, and submits a patch.
+6. **Judge.** Only allowed source files enter the evaluation tree. The tests run in a
+   locked-down container with no network. The verdict is `passed`, `partial`, `failed` or
+   `not_judged`, with counts only.
+7. **Report** *(M2)*. Results feed a per-module mastery map, never per person.
+
+## Quick start (about 10 minutes)
+
+### Prerequisites
+
+- Linux or macOS with **git** and a running **Docker** engine
+- **Python 3.12** or newer for the tool, plus the Python version your project uses
+- [**uv**](https://docs.astral.sh/uv/)
+
+Ukemi is not on PyPI yet: install it from this repository.
+
+```bash
+git clone https://github.com/William-Stoops/Ukemi.git
+```
+
+```bash
+uv tool install ./Ukemi
+```
+
+```bash
+ukemi --version
+```
+
+### Try the whole cycle on the bundled fixture
+
+The repository ships a small synthetic shop project. Turn it into a git repository, then run
+the cycle:
+
+```bash
+cp -r Ukemi/tests/fixtures/repos/shop /tmp/shop && git -C /tmp/shop init -q && git -C /tmp/shop add -A && git -C /tmp/shop -c user.name=me -c user.email=me@example.com commit -qm init
+```
+
+```bash
+ukemi try /tmp/shop --out /tmp/shop-try
+```
+
+By default the reference fix is submitted, so the verdict should be `passed`. For example:
+
+```text
+exercise 2026-W51-2253 (injected_bug, easy): Broken behaviour in pricing: large cart ships free
+module: src/shop/pricing.py
+verdict: passed, hidden tests 4/4, regressions 0
+```
+
+`/tmp/shop-try` then holds `analysis.json`, `run-report.json`, `verdict.json` and a local forge.
+
+### Solve it yourself
+
+```bash
+git clone --branch exercise/<id> /tmp/shop-try/forge/exercises.git /tmp/solve
+```
+
+Read `/tmp/solve/EXERCISE.md`, fix the bug in the sources, then:
+
+```bash
+git -C /tmp/solve diff > /tmp/fix.patch
+```
+
+```bash
+ukemi try /tmp/shop --out /tmp/shop-try --submission /tmp/fix.patch
+```
+
+The same week and seed rebuild the same exercise, so your patch applies and is judged.
+
+### Run it on your own repository
+
+Add a `.ukemi.yml` at the root of the repository (or pass `--config`):
+
+```yaml
+version: 1
+python: "3.12"
+install: pip install -e ".[test]"   # one command, no shell; must install pytest
+sources: [src]
+tests:
+  command: pytest -q
+  paths: [tests]
+  timeout_minutes: 10
+critical_paths: ["src/payments/**"]
+exclude: ["src/legacy/**", "**/migrations/**"]
+exercises:
+  types: [change_request, injected_bug]
+exercise_repository: acme/billing-exercises
+seal:
+  public_key: "age1..."            # placeholder until `ukemi install` exists (M2)
+ai:
+  provider: anthropic
+  model: "<model id>"              # unused by injected bugs
+  price_eur_per_mtok: {input: 3.0, output: 15.0}
+```
+
+```bash
+ukemi analyze . --out analysis.json
+```
+
+```bash
+ukemi try . --out ukemi-try
+```
+
+Your project must meet the prerequisites of the specification: Python 3.10 to 3.13, a green
+pytest suite under 10 minutes that needs no network, an editable install command, and at most
+about 5,000 tests (the judge caps its report at 5 MB).
+
+Behind an HTTP proxy, let the sandbox build reach your package index:
+
+```bash
+export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bundle.pem
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
+| `ukemi try [REPO]` | Runs the whole cycle locally on an injected bug, without GitHub |
+| `ukemi --version` | Prints the version |
+
+Useful options: `--config`, `--week 2026-W51` and `--run-index` (reproduce a draw),
+`--repository owner/name` (seed), `--submission PATCH`, `--keep-work`, `--json`, `--verbose`.
+
+`--unsafe` runs generated and submitted code **without** the sandbox. It exists for Ukemi's
+own tests: never use it on code you do not trust.
+
+Exit codes: `0` success, `1` nothing to publish (no eligible module, no valid candidate),
+`2` configuration or prerequisite error, `3` security violation, `70` internal error.
+
+## Security model in one screen
+
+- **No vendor server.** Everything runs in your machine or your CI. The only data that will
+  ever leave it is the prompt sent to the AI provider *you* configure (from M1), after excluded
+  paths are removed.
+- **Untrusted code runs only in the sandbox.** Participant code and generated code run in a
+  container with no network, a read-only file system, a non-root user, no capabilities, and
+  limits on CPU, memory, processes, open files and time. The Docker socket is never mounted.
+- **Submissions are read as data.** Changed paths come from `git diff`, contents from the
+  object database; nothing is checked out or built from a submission. Only source files under
+  `sources` are accepted. Tests, test configuration, packaging files, `sitecustomize.py`,
+  `*.pth`, `.github/` and `.ukemi/` are refused before any code runs.
+- **Hidden tests stay hidden.** They are sealed with age; container output is discarded; the
+  JUnit report is parsed for outcomes only. Verdicts carry counts, never test names or content.
+  A canary test checks that hidden-test content reaches no output.
+- **Least privilege for every process.** Child processes get an allow-listed environment, so
+  secrets never reach them. git runs with hooks and fsmonitor disabled.
+- **Pinned supply chain.** Actions are pinned by commit SHA, sandbox images by digest, Python
+  dependencies by `uv.lock`; zizmor, gitleaks and pip-audit run in CI.
+
+Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
+
+## Privacy: team level only
+
+Ukemi never computes or publishes a per-person score, ranking or history. Result records use
+HMAC pseudonyms, and the mastery map (M2) shows a module only when at least three participants
+contributed. Results must not be used to evaluate individuals: this keeps the product out of
+the EU AI Act's high-risk category for worker evaluation, and it is what makes volunteers trust
+the drill.
+
+## What works today
+
+| Area | Status |
+|---|---|
+| Analysis, selection and seeded draw (spec 7.1) | Done; two runs on the same commit and seed give the same `analysis.json` |
+| Injected-bug generation with LibCST (spec 7.3) | Done |
+| Validation in the Docker sandbox (C3, C4, C5) | Done |
+| Sealing, publication, `/start`, judging, recording on a local forge | Done |
+| AI change requests, review, agent-alone baseline, `ukemi bench` (M1) | Not started |
+| GitHub delivery: `install`, `doctor`, workflows, mastery map (M2) | Not started |
+
+### Known limitations
+
+- Injected bugs are training exercises only: a participant can find the mutation by diffing
+  against the upstream repository. They never count in the mastery map.
+- The ticket of an injected bug is a template built from the detecting tests' names and
+  docstrings.
+- Agent share reads `Co-authored-by` trailers only; Git AI notes are not read yet.
+- The module cooldown needs the publication history of M2; in M0 every week starts fresh.
+- A participant determined to fool the judge from inside imported code can still do it; the
+  static suspicion check raises the bar (accepted residual risk, spec 10.6).
+
+## Development
+
+```bash
+make setup
+```
+
+```bash
+make check
+```
+
+`make check` runs format, lint (Ruff), types (mypy strict), architecture contracts
+(import-linter) and the fast tests. `make test-all` adds the slow tests (they install packages)
+and the Docker sandbox tests. `make security` runs zizmor and pip-audit.
+
+The code follows ports and adapters with a functional core: `domain/` is pure, `application/`
+holds one use case per command, `ports/` declares protocols, `adapters/` talks to git, pytest,
+Docker and age, and `cli.py` wires everything. Read [AGENTS.md](AGENTS.md) before contributing,
+whether you are a person or a coding agent.
+
+## Documentation
+
+- [Specification](docs/spec.md): the single source of truth for the MVP
+- [Open questions on the specification](docs/spec-questions.md)
+- [Architecture decision records](docs/adr/)
+- [Changelog](CHANGELOG.md)
+
+## Licence
+
+Not decided yet (open decision D2 of the specification, due with milestone M2). Until then, all
+rights are reserved by the author.
