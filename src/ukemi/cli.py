@@ -30,6 +30,7 @@ from ukemi.adapters.gitleaks import GitleaksScanner
 from ukemi.adapters.jsonl_store import JsonlStore
 from ukemi.adapters.llm_anthropic import AnthropicLlm
 from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm
+from ukemi.adapters.llm_recorder import RecordingLlm
 from ukemi.adapters.local_forge import LocalForge
 from ukemi.adapters.local_sandbox import UnsafeLocalSandbox
 from ukemi.adapters.pytest_runner import PytestEnvironmentFactory, PytestRunner
@@ -341,9 +342,18 @@ def try_(
         bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
     ] = False,
     keep_work: KeepOpt = False,
+    keep_ai_io: Annotated[
+        bool,
+        typer.Option(
+            "--keep-ai-io",
+            help="Write every AI prompt and answer to OUT/ai-io, to debug a rejected candidate.",
+        ),
+    ] = False,
 ) -> None:
     """Run the whole cycle locally, without GitHub: generate, publish, start, submit, judge."""
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        if keep_ai_io:
+            _check_keep_ai_io(exercise_type)
         loaded = _config_for(repo, config)
         if exercise_type not in loaded.exercises.types:
             raise ConfigError(f"ukemi try --type {exercise_type} needs it in exercises.types")
@@ -374,7 +384,10 @@ def try_(
         year, iso_week = request.analyze.iso_year, request.analyze.iso_week
         generate: ExerciseGenerator
         if exercise_type is ExerciseType.CHANGE_REQUEST:
-            llm = BudgetedLlm(_llm(loaded), loaded.ai.budget_eur, _prices(loaded), loaded.ai.model)
+            provider = _llm(loaded)
+            if keep_ai_io:
+                provider = _recording(provider, out / "ai-io")
+            llm = BudgetedLlm(provider, loaded.ai.budget_eur, _prices(loaded), loaded.ai.model)
             changes = GenerateChangeRequest(llm, BuildContextPack(scanner), validator, work)
 
             def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
@@ -404,6 +417,25 @@ def try_(
         _print_try(result, out, forge_dir)
         if result.evaluation is None:
             raise typer.Exit(EXIT_NOTHING)
+
+
+def _check_keep_ai_io(exercise_type: ExerciseType) -> None:
+    """Refuse ``--keep-ai-io`` where it would put code and hidden tests in CI artifacts (Q-28)."""
+    if os.environ.get("CI") == "true":
+        raise ConfigError("--keep-ai-io is for a local run only and is refused when CI=true")
+    if exercise_type is not ExerciseType.CHANGE_REQUEST:
+        raise ConfigError("--keep-ai-io needs --type change_request: an injected bug calls no AI")
+
+
+def _recording(provider: Llm, directory: Path) -> Llm:
+    """Wrap ``provider`` so that its prompts and answers land in ``directory``, emptied first."""
+    shutil.rmtree(directory, ignore_errors=True)
+    typer.echo(
+        f"WARNING: --keep-ai-io writes repository code and hidden tests to {directory}; "
+        "do not commit or share it",
+        err=True,
+    )
+    return RecordingLlm(provider, directory)
 
 
 def _prices(config: UkemiConfig) -> Prices:

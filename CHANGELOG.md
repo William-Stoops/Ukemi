@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi try --keep-ai-io`: every AI prompt and answer (or provider error) of the run is
+  written to `OUT/ai-io`, readable by its owner only, to see why a candidate was rejected;
+  refused when `CI=true` and with `--type injected_bug`. Logs still carry no content (Q-28).
 - `ai.reasoning_effort` (OpenAI-compatible endpoints only, unset by default): sent as is, so
   that `"none"` turns off the reasoning of a thinking model such as Gemma 4 on Ollama, whose
   reasoning tokens otherwise count against `max_tokens` and cut long answers (Q-26).
