@@ -242,6 +242,35 @@ def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp
     assert [(s.name, s.check) for s in rejected] == [("write_tests", "C7")]
 
 
+def test_a_fence_around_the_hidden_tests_is_removed_before_the_checks(tmp_path):
+    fenced = {
+        "files": [{"path": HIDDEN_PATH, "content": f"```python\n{HIDDEN}```\n"}],
+        "fail_to_pass": F2P,
+    }
+    change, report, scripted, _ = generate(tmp_path, [IDEAS, fenced, *FULL[2:]])
+    assert change.idea.title == "Raise the cap to three"
+    assert change.hidden.files == ((HIDDEN_PATH, HIDDEN),)
+    assert scripted.prompts[2].user.count("```") == 2  # P3 sees the template's fence only
+    assert all(s.status is StageStatus.OK for s in report.build(RunOutcome.VALIDATED, None).stages)
+
+
+def test_a_test_file_that_does_not_parse_is_located_in_the_run_report(tmp_path):
+    broken = {
+        "files": [{"path": HIDDEN_PATH, "content": "def test_a(:\n    pass\n"}],
+        "fail_to_pass": F2P,
+    }
+    answers = [IDEAS, broken, TESTS, EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
+    change, report, _, _ = generate(tmp_path, answers)
+    assert change.idea.title == "Reject negative amounts in cap"
+    rejected = [
+        s
+        for s in report.build(RunOutcome.VALIDATED, None).stages
+        if s.status is StageStatus.REJECTED
+    ]
+    assert [(s.name, s.check) for s in rejected] == [("write_tests", "C2")]
+    assert rejected[0].reason == "a hidden test file does not parse (SyntaxError at line 1 of 2)"
+
+
 @pytest.mark.parametrize(
     ("bad_answers", "stage", "check"),
     [

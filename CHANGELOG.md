@@ -60,6 +60,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A hidden test file returned inside a Markdown code fence, as open-weight models often do,
+  failed check C2 and wasted the candidate. The fence around a whole file is now removed
+  before any check (Q-27), and a file that still does not parse is reported with its error
+  class and line, for example "SyntaxError at line 1 of 2", never with its content.
 - Analysis found no eligible module on macOS: its temporary directories sit under `/var`, a
   symlink to `/private/var`, so pytest built every test id against a root it did not collect
   from, and no test was ever counted as covering a module. Ukemi now runs pytest from the

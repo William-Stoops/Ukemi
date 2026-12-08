@@ -31,6 +31,9 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-22 | What the pre-call budget estimate counts | Implemented, to confirm |
 | Q-23 | Format of the reference change returned by P3 | Implemented, to confirm |
 | Q-24 | Similarity of titles in the idea filter | Implemented, to confirm |
+| Q-25 | Timeout of one AI call on a self-hosted model | Implemented, to confirm |
+| Q-26 | Reasoning of thinking models behind an OpenAI-compatible endpoint | Implemented, to confirm |
+| Q-27 | Markdown fences around hidden test files, and the C2 reason | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -359,3 +362,26 @@ unchanged.
 or null | null | Reasoning effort sent to an OpenAI-compatible endpoint; `none` turns off the
 reasoning of a thinking model". In 9.2, under the OpenAI-compatible adapter: "sends
 `ai.reasoning_effort` when set".
+
+## Q-27: Markdown fences around hidden test files, and the C2 reason
+
+**Ambiguity.** Check C2 says every hidden test file "parses (`ast.parse`)", and section 9.2 says
+an answer that does not validate gets one repair call. P2's answer can validate against its
+output model while a file inside it does not parse: open-weight models often return each file as
+a Markdown block (a line such as `` ```python `` before the code and `` ``` `` after it) inside
+the JSON string. The first bench run with `gemma4:12b` lost its only candidate this way, and the
+run report said only "a hidden test file does not parse", so the operator could not tell why
+without the content, which logs never carry.
+
+**What the code does.** Before any check, a fence wrapped around a whole file is removed: the
+first line is three backticks with an optional language word, the last line is three backticks,
+and nothing else surrounds them. A Python file cannot start with a backtick, so a file that
+parses is never changed; prose around the fence, or a fence never closed, is left as is and
+fails C2. The cleaned file is the one P3 sees, the sandbox runs and the seal stores. When a
+file still does not parse, the C2 reason names the error class and the line (for example
+"SyntaxError at line 1 of 2"), and says when line breaks look escaped, but quotes nothing.
+
+**Proposed change (7.2, check C2).** "Every hidden test file parses (`ast.parse`), once a
+Markdown code fence wrapped around the whole file has been removed, and is collected by pytest
+once the reference is applied. A failure reports the error class and line only."
+
