@@ -69,3 +69,9 @@ def docker_ready() -> bool:
 def require_docker() -> None:
     if not docker_ready():
         pytest.skip("Docker engine not available")
+
+
+@pytest.fixture(scope="session")
+def require_gitleaks() -> None:
+    if shutil.which("gitleaks") is None:
+        pytest.skip("gitleaks not installed (scripts/install-gitleaks.sh)")
