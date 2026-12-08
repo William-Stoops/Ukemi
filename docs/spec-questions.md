@@ -34,6 +34,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-25 | Timeout of one AI call on a self-hosted model | Implemented, to confirm |
 | Q-26 | Reasoning of thinking models behind an OpenAI-compatible endpoint | Implemented, to confirm |
 | Q-27 | Markdown fences around hidden test files, and the C2 reason | Implemented, to confirm |
+| Q-28 | Keeping the AI inputs and outputs of a local try | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -385,3 +386,25 @@ file still does not parse, the C2 reason names the error class and the line (for
 Markdown code fence wrapped around the whole file has been removed, and is collected by pytest
 once the reference is applied. A failure reports the error class and line only."
 
+## Q-28: Keeping the AI inputs and outputs of a local try
+
+**Ambiguity.** Section 13.2 forbids logging code, prompts, completions or test content, and the
+run report gives only the stage, the check and a reason (section 10). That is right in CI, where
+logs and artifacts are read by many people. It leaves an operator who runs `sim try` on their
+own repository unable to see why a candidate was rejected: after the first bench run with
+`gemma4:12b`, the only clue was "a hidden test file does not parse" (Q-27). The specification
+says nothing about a local debugging aid.
+
+**What the code does.** `ukemi try --keep-ai-io` writes every prompt and every validated answer
+or provider error to files under `OUT/ai-io`, numbered in call order, and the context pack once
+per distinct content. It writes files, never log records. The folder is emptied at the start of
+the run, readable by its owner only (0700, files 0600), and a warning on standard error says it
+holds repository code and hidden tests. The option is refused (exit code 2) when `CI=true` and
+with `--type injected_bug`, which makes no AI call. An answer that fails validation is kept as
+its error message only, because the adapters never pass the raw text up.
+
+**Proposed change (12.2 and 13.2).** In 12.2, after the command table: "`sim try --keep-ai-io`
+writes the prompts and answers of the run to `OUT/ai-io`, readable by its owner only, for an
+operator debugging on their own repository; refused when `CI=true`." In 13.2, Logging: "Never
+log secrets, code, prompts, completions or test content (the files of `sim try --keep-ai-io`
+are not logs); a canary test enforces it."
