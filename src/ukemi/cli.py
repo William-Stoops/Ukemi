@@ -139,6 +139,8 @@ def _errors_to_exit_codes() -> Iterator[None]:
         typer.echo(f"error: {err}", err=True)
         _summary(f"**Ukemi stopped:** {err}")
         raise typer.Exit(code) from err
+    except (typer.Exit, typer.Abort):
+        raise  # a deliberate exit code, not a bug
     except Exception as err:
         correlation = uuid.uuid4().hex[:12]
         log.exception("internal error (correlation id %s)", correlation)
