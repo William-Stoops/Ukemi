@@ -18,7 +18,7 @@ htmlcov/
 .import_linter_cache/
 
 # Ukemi outputs
-analysis.json
-run-report.json
-ukemi-try/
+/analysis.json
+/run-report.json
+/ukemi-try/
 bench/out/
