@@ -29,6 +29,8 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-20 | 120-second timeout and long answers | Proposed |
 | Q-21 | Per-call nonce versus prompt caching | Implemented, to confirm |
 | Q-22 | What the pre-call budget estimate counts | Implemented, to confirm |
+| Q-23 | Format of the reference change returned by P3 | Implemented, to confirm |
+| Q-24 | Similarity of titles in the idea filter | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -299,4 +301,28 @@ plus `max_output_tokens` at the output price: the worst case. Failed calls are c
 
 **Proposed change (9.2).** "...an estimate (characters divided by 4 at the input price, plus
 `max_output_tokens` at the output price) must fit..."
+
+## Q-23: Format of the reference change returned by P3
+
+**Ambiguity.** Section 9.3 has P3 return "a unified diff". Models often miscount the line numbers
+of hunk headers, and a diff that does not apply fails check C1 for a formatting reason, wasting
+the candidate.
+
+**What the code does.** P3 (and later P7) return exact edits: a path, an `old_text` that must occur
+exactly once in the current file (empty to create a file) and its `new_text`. Ukemi applies them
+and builds the unified diff itself; the seal still stores a unified diff. A missing or ambiguous
+snippet fails C1.
+
+**Proposed change (9.3).** P3 returns "exact edits that Ukemi turns into a unified diff limited to
+`sources`".
+
+## Q-24: Similarity of titles in the idea filter
+
+**Ambiguity.** Section 7.2 rejects ideas whose "normalized-title token overlap" with a past exercise
+is above 0.6, without naming the measure.
+
+**What the code does.** Titles are lower-cased and split into alphanumeric words; the overlap is the
+Jaccard index (shared words divided by all distinct words).
+
+**Proposed change (7.2).** "...(Jaccard index of their lower-cased words above 0.6)."
 

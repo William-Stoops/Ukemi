@@ -22,6 +22,10 @@ All notable changes to this project are documented here. The format follows
   of its neighbours in the import graph, the README head and the path list, within 60,000
   characters, without any excluded path, wrapped with a per-run nonce and scanned for secrets
   before any AI call.
+- Prompts P1 (propose changes), P2 (hidden tests) and P3 (reference change) version 1, with
+  their output models, and the deterministic rules of spec 7.2: the idea filter and checks C1
+  (scope, exact edits), C2 (layout of hidden tests), C6 (size), C7 (public interface only) and
+  C9 (no leak in the ticket).
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.

@@ -104,3 +104,18 @@ def test_apply_patch_refuses_escaping_paths(tmp_path):
 def test_missing_repository_raises(tmp_path: Path):
     with pytest.raises(VcsError):
         GitCli().head(tmp_path)
+
+
+def test_edits_produce_a_diff_that_git_applies(tmp_path):
+    from ukemi.domain.change_request import Edit, apply_edits
+
+    work = tmp_path / "work"
+    (work / "src").mkdir(parents=True)
+    (work / "src" / "a.py").write_text("LIMIT = 2\n")
+    diff = apply_edits(
+        {"src/a.py": "LIMIT = 2\n", "src/b.py": None},
+        [Edit("src/a.py", "LIMIT = 2", "LIMIT = 3"), Edit("src/b.py", "", "X = 1\n")],
+    )
+    GitCli().apply_patch(work, diff)
+    assert (work / "src" / "a.py").read_text() == "LIMIT = 3\n"
+    assert (work / "src" / "b.py").read_text() == "X = 1\n"

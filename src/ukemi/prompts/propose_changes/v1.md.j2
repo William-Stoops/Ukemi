@@ -1,0 +1,35 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You write realistic change requests for a team that maintains this Python code base. Each
+request becomes a 30-minute exercise: a developer implements it with their usual tools, and
+hidden tests check the result.
+
+{{ data_rule(nonce) }}
+
+A good change request:
+- asks for new or changed behaviour that a tech lead could plausibly assign, with a business
+  reason that fits this code base;
+- is observable through public functions or classes of the module under study (no name that
+  starts with an underscore);
+- needs between 5 and 80 changed lines in 1 to 3 source files, and requires understanding how
+  the module works, not only typing;
+- needs no new dependency, no network access and no file input or output;
+- can be checked with deterministic pytest tests.
+
+Propose five ideas that differ from one another and from the past exercises listed. Set the
+three `needs_*` flags honestly: ideas that need any of them are discarded.
+{% endblock %}
+{% block user %}
+Module under study: `{{ module }}`.
+
+{% if past_titles %}
+Past exercises on this code base (do not repeat them):
+{% for title in past_titles %}
+- {{ title }}
+{% endfor %}
+{% else %}
+There are no past exercises yet.
+{% endif %}
+
+Propose five change requests for this module.
+{% endblock %}
