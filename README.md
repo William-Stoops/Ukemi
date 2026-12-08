@@ -145,6 +145,11 @@ UKEMI_LLM_API_KEY=... ukemi try . --type change_request --out ukemi-try
 The run report (`ukemi-try/run-report.json`) gives the duration and AI cost of every stage and
 the check that rejected each discarded candidate.
 
+To see what the AI was sent and what it answered, add `--keep-ai-io`: the prompts and answers
+land in `ukemi-try/ai-io/`, numbered in call order (`02-P2-v1-answer.json` holds the hidden
+tests of the first candidate). The folder holds your code and the hidden tests, so it is
+readable by you only and the option is refused when `CI=true`. Do not commit it.
+
 A local model needs no key: point `ai` at any OpenAI-compatible server, for example Ollama.
 
 ```yaml
@@ -180,7 +185,8 @@ export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bund
 | `ukemi --version` | Prints the version |
 
 Useful options: `--config`, `--week 2026-W51` and `--run-index` (reproduce a draw),
-`--repository owner/name` (seed), `--submission PATCH`, `--keep-work`, `--json`, `--verbose`.
+`--repository owner/name` (seed), `--submission PATCH`, `--keep-work`, `--keep-ai-io`,
+`--json`, `--verbose`.
 
 `--unsafe` runs generated and submitted code **without** the sandbox. It exists for Ukemi's
 own tests: never use it on code you do not trust.
