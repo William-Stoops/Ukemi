@@ -123,6 +123,41 @@ def inventory_from_runs(first: TestRunResult, second: TestRunResult) -> TestInve
     return TestInventory(tuple(ids), first.duration_s, frozenset(flaky), frozenset(failing))
 
 
+def usable_inventory(first: TestRunResult, second: TestRunResult | None) -> TestInventory:
+    """Check that the suite can host exercises and return its inventory (spec 7.1, step 2).
+
+    The suite must fit the judge: a JUnit report larger than the judge accepts (5 MB, roughly
+    the 5,000 tests of NFR-15) would make every verdict ``output_too_large``.
+
+    Args:
+        first: First full run.
+        second: Second full run; None when the first one already disqualifies the suite.
+
+    Raises:
+        NotEligibleError: The suite times out, is too large for the judge, collects nothing,
+            is red, or has more than 5% flaky tests.
+    """
+    if first.timed_out:
+        raise NotEligibleError("the test suite exceeds tests.timeout_minutes")
+    if first.output_too_large or second is None:
+        raise NotEligibleError(
+            "the JUnit report of the suite exceeds 5 MB: the repository has more tests than "
+            "the judge supports (about 5,000, NFR-15)"
+        )
+    inventory = inventory_from_runs(first, second)
+    if not inventory.test_ids:
+        raise NotEligibleError("the test suite collected no test")
+    if inventory.failing:
+        raise NotEligibleError(
+            f"the test suite is red: {len(inventory.failing)} tests fail in both runs"
+        )
+    if len(inventory.flaky) > MAX_FLAKY_SHARE * len(inventory.test_ids):
+        raise NotEligibleError(
+            f"{len(inventory.flaky)} of {len(inventory.test_ids)} tests are flaky (more than 5%)"
+        )
+    return inventory
+
+
 class AnalyzeRepository:
     """Use case behind ``ukemi analyze``."""
 
@@ -178,22 +213,12 @@ class AnalyzeRepository:
         self, tree: Path, env: PreparedEnvironment, request: PytestRequest
     ) -> TestInventory:
         first = self._runner.run(tree, env, request)
-        if first.timed_out:
-            raise NotEligibleError("the test suite exceeds tests.timeout_minutes")
-        second = self._runner.run(tree, env, request)
-        inventory = inventory_from_runs(first, second)
-        if not inventory.test_ids:
-            raise NotEligibleError("the test suite collected no test")
-        if inventory.failing:
-            raise NotEligibleError(
-                f"the test suite is red: {len(inventory.failing)} tests fail in both runs"
-            )
-        if len(inventory.flaky) > MAX_FLAKY_SHARE * len(inventory.test_ids):
-            raise NotEligibleError(
-                f"{len(inventory.flaky)} of {len(inventory.test_ids)} tests are flaky "
-                "(more than 5%)"
-            )
-        return inventory
+        second = (
+            None
+            if first.timed_out or first.output_too_large
+            else self._runner.run(tree, env, request)
+        )
+        return usable_inventory(first, second)
 
     def _profiles(
         self,
