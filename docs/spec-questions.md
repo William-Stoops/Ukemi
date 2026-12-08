@@ -25,6 +25,10 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-16 | Size of the suite and the 5 MB judge cap | Implemented, to confirm |
 | Q-17 | Bench repositories (D5) | Proposed |
 | Q-18 | Product name (D1) | Partly resolved |
+| Q-19 | Sampling temperatures and current Claude models | Implemented, to confirm |
+| Q-20 | 120-second timeout and long answers | Proposed |
+| Q-21 | Per-call nonce versus prompt caching | Proposed |
+| Q-22 | What the pre-call budget estimate counts | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -244,3 +248,52 @@ exceeds the judge's 5 MB cap cannot host exercises."
 working name: package and command `ukemi` (was `simulator` and `sim`), `.ukemi.yml`, `.ukemi/`,
 `tests/_ukemi/`, secrets `UKEMI_*`, label `ukemi-exercise`, environment `ukemi`. The PyPI,
 domain and trademark checks of D1 remain to be done before M2. See ADR-014.
+
+## Q-19: Sampling temperatures and current Claude models
+
+**Ambiguity.** Section 9.2 sets temperatures (0.7 for P1, 0.0 for P6, 0.2 otherwise). Current
+Claude models (Claude Opus 5.5, Claude Sonnet 5.5 and later) and the Messages API version
+2026-10-21 reject `temperature`, `top_p` and `top_k` with HTTP 400.
+
+**What the code does.** The `Llm` port keeps the `temperature` argument. The Anthropic adapter
+does not send it; depth is controlled with `output_config.effort` instead. The
+OpenAI-compatible adapter (next step of M1) will send it.
+
+**Proposed change (9.2).** "Temperatures: 0.7 for P1, 0.0 for P6, 0.2 otherwise, on providers that
+accept sampling parameters. On Claude models, which do not, diversity for P1 comes from the
+prompt (ask for five distinct ideas) and the review uses the same effort as the other calls."
+
+## Q-20: 120-second timeout and long answers
+
+**Ambiguity.** Section 9.2 sets 120 seconds per call. Current Claude models always think before
+answering, and P2 and P3 return whole test files and diffs: a non-streaming call can exceed
+120 seconds, and each timeout is retried twice, multiplying cost.
+
+**What the code does.** 120 seconds by default, configurable on the adapter.
+
+**Proposed change (9.2).** Measure on the bench in M1; if P2 or P3 time out, either raise the
+timeout to 300 seconds or stream those calls.
+
+## Q-21: Per-call nonce versus prompt caching
+
+**Ambiguity.** Section 9.6 wraps repository content in delimiters carrying "a random per-call
+nonce", and section 9.2 places the context pack first so providers cache it across the calls of a
+run. A nonce that changes at every call changes the cached prefix, so nothing is ever reused.
+
+**Proposed change (9.6).** "...in delimiters carrying a random nonce drawn once per run." The
+nonce still cannot be guessed by repository content, and the prefix stays identical across the
+calls of a run.
+
+## Q-22: What the pre-call budget estimate counts
+
+**Ambiguity.** Section 9.2 estimates a call as "characters divided by 4, times the configured
+prices", without saying whether output tokens count. Counting input only lets a call start with
+almost no budget left and overspend by its whole answer; NFR-03 says spend never exceeds the
+budget.
+
+**What the code does.** The estimate counts the input (characters divided by 4, rounded up)
+plus `max_output_tokens` at the output price: the worst case. Failed calls are charged too.
+
+**Proposed change (9.2).** "...an estimate (characters divided by 4 at the input price, plus
+`max_output_tokens` at the output price) must fit..."
+

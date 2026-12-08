@@ -28,7 +28,7 @@ the configuration `.ukemi.yml`, the tool directory `.ukemi/`, hidden tests live 
 
 ## How to work
 - Take the next task of the current milestone (spec section 16). Never start the next
-  milestone before its gate is passed. Current milestone: M0 done, gate in review.
+  milestone before its gate is passed. Current milestone: M1 (exercise engine); M0 merged.
 - One requirement id per pull request (FR-, NFR-, SEC-, AC-), written in the title.
 - Write or update the test first. Keep pull requests under about 400 changed lines.
 - Follow the definition of done (spec 13.8).

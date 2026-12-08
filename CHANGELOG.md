@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Milestone M1, first step: the `Llm` port, cost accounting and the per-run AI budget
+  (`ai.budget_eur`), and an adapter for the Anthropic Messages API (structured outputs, prompt
+  caching of the context pack, one repair call, retries on timeouts, 429 and 5xx, server-side
+  fallback on supporting models, logs without content).
 - Milestone M0, the walking skeleton:
   - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
     share, human touch), eligibility, score and seeded draw of the module of the week.
