@@ -38,3 +38,10 @@ def test_only_test_functions_in_test_files_can_be_hidden():
         "tests/test_a.py::TestB::test_y",
         "tests/test_a.py::test_x[1]",
     )
+
+
+def test_the_reason_for_no_mutant_names_the_cause():
+    from ukemi.application.generate import _no_mutant_reason
+
+    assert "no mutation site" in _no_mutant_reason("csvkit/exceptions.py", 0)
+    assert "none of the 12 mutants" in _no_mutant_reason("a.py", 12)

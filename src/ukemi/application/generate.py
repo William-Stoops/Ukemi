@@ -104,11 +104,7 @@ class GenerateInjectedBug:
         exercise_id = selection.exercise_id(analysis.seed, chosen.path, iso_year, iso_week)
         mutants, screened = self._screen(analysis, config, chosen, report)
         if not mutants:
-            raise GenerationFailedError(
-                "mutate",
-                f"none of the {screened} mutants screened in {chosen.path} was detected by "
-                "1 to 5 tests",
-            )
+            raise GenerationFailedError("mutate", _no_mutant_reason(chosen.path, screened))
         for mutant in mutants:
             candidate = report.count_candidate()
             bundle = self._build(analysis, config, chosen, mutant, exercise_id)
@@ -232,6 +228,12 @@ class GenerateInjectedBug:
         return ExerciseBundle(
             spec, tree, hidden, reference, debrief, analysis.seed, analysis.inventory.flaky
         )
+
+
+def _no_mutant_reason(path: str, screened: int) -> str:
+    if screened == 0:
+        return f"{path} has no mutation site on lines covered by test functions"
+    return f"none of the {screened} mutants screened in {path} was detected by 1 to 5 tests"
 
 
 def _hideable(tests: frozenset[str], test_paths: tuple[str, ...]) -> tuple[str, ...]:
