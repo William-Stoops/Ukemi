@@ -1,0 +1,184 @@
+[project]
+name = "ukemi"
+dynamic = ["version"]
+description = "Weekly drills on your own Python code base: AI-generated exercises, hidden-test judging, team-level mastery map."
+readme = "README.md"
+requires-python = ">=3.12"
+authors = [{ name = "William Stoops" }]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Testing",
+]
+# Runtime dependency budget: spec section 5.7. Adding one needs a written justification (ADR).
+# httpx is part of the budget but only arrives with the first adapter that needs it (M1/M2).
+dependencies = [
+    "defusedxml>=0.7.1",
+    "jinja2>=3.1.4",
+    "libcst>=1.5.0",
+    "pydantic>=2.9",
+    "pyrage>=1.2.0",
+    "pyyaml>=6.0.2",
+    "typer>=0.15",
+]
+
+[project.scripts]
+ukemi = "ukemi.cli:main"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.115",
+    "import-linter>=2.1",
+    "mypy>=1.13",
+    "pip-audit>=2.10.1",
+    "pre-commit>=4.0",
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pytest-randomly>=3.16",
+    "pytest-socket>=0.7",
+    "ruff>=0.8",
+    "types-defusedxml>=0.7",
+    "types-pyyaml>=6.0",
+    "zizmor>=1.33.1",
+]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/ukemi/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ukemi"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/ukemi", "schemas", "README.md", "LICENSE", "CHANGELOG.md"]
+
+# ---------------------------------------------------------------- Ruff (spec 13.1)
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["tests/fixtures/repos"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "SIM", "C4", "PT", "RUF", "S", "N", "D", "ANN", "ARG",
+    "PL", "TRY", "PTH", "ERA", "T20", "BLE", "FBT", "DTZ", "RET", "C90", "TID",
+]
+ignore = [
+    "D203", # incompatible with D211 (Google convention picks D211)
+    "D213", # incompatible with D212
+    "TRY003", # long messages in exceptions are how we explain failures to admins
+    "PLR0913", # use cases take their ports through the constructor
+    "S603", # every subprocess call goes through ukemi.adapters._process (argument lists, no shell)
+    "PLR0917", # constructors of use cases take their ports positionally
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"os.system".msg = "Use ukemi.adapters._process.run_command (argument list, no shell)."
+"subprocess.getoutput".msg = "Use ukemi.adapters._process.run_command."
+"subprocess.getstatusoutput".msg = "Use ukemi.adapters._process.run_command."
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "S101", "D", "ANN", "PLR2004", "S105", "S106", "S108", "S607", "FBT001", "FBT002", "FBT003",
+    "ARG001", "ARG002", "PLC0415", "E501", "PT011", "RET504", "SLF001",
+]
+"src/ukemi/domain/mutation.py" = ["N802"] # LibCST visitor methods are named after node classes
+"src/ukemi/domain/nodeids.py" = ["N802"]
+"src/ukemi/cli.py" = ["FBT002"] # Typer options are booleans with defaults
+"scripts/**" = ["T201", "D"]
+
+# ---------------------------------------------------------------- mypy (spec 13.1)
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+packages = ["ukemi"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["pyrage", "pyrage.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ---------------------------------------------------------------- pytest (spec 13.3)
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--strict-config", "--disable-socket", "--allow-unix-socket"]
+norecursedirs = [".*", "*.egg", "build", "dist", "venv", "node_modules", "fixtures"]
+markers = [
+    "git: needs the git command line",
+    "docker: needs a running Docker engine and the pinned sandbox images",
+    "slow: takes more than a few seconds (installs a virtual environment, runs a real suite)",
+]
+filterwarnings = ["error"]
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["ukemi"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
+
+# ---------------------------------------------------------------- import-linter (spec 5.1)
+[tool.importlinter]
+root_package = "ukemi"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure: it imports no other layer"
+type = "forbidden"
+source_modules = ["ukemi.domain"]
+forbidden_modules = [
+    "ukemi.application", "ukemi.ports", "ukemi.adapters", "ukemi.cli", "ukemi.config",
+    "ukemi.contracts",
+]
+
+[[tool.importlinter.contracts]]
+name = "Domain does no I/O: no clock, randomness, environment, subprocess or network"
+type = "forbidden"
+source_modules = ["ukemi.domain"]
+forbidden_modules = [
+    "os", "subprocess", "random", "secrets", "socket", "shutil", "tempfile", "time",
+    "pathlib", "httpx", "pyrage", "typer", "yaml", "jinja2", "pydantic",
+]
+
+[[tool.importlinter.contracts]]
+name = "Application depends on domain, ports and contracts only"
+type = "forbidden"
+source_modules = ["ukemi.application"]
+forbidden_modules = ["ukemi.adapters", "ukemi.cli", "subprocess", "httpx", "pyrage", "typer"]
+
+[[tool.importlinter.contracts]]
+name = "Ports are interfaces: they import no adapter"
+type = "forbidden"
+source_modules = ["ukemi.ports"]
+forbidden_modules = ["ukemi.adapters", "ukemi.application", "ukemi.cli"]
+
+[[tool.importlinter.contracts]]
+name = "Only the CLI wires adapters"
+type = "forbidden"
+source_modules = ["ukemi.contracts", "ukemi.config"]
+forbidden_modules = ["ukemi.adapters", "ukemi.application", "ukemi.cli"]
