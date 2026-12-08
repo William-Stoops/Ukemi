@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ai.timeout_seconds` (default 120, up to 1,800): the timeout of one AI call, for self-hosted
+  models on modest hardware (Q-25), and a README section on running with Ollama.
 - Milestone M1, first step: the `Llm` port, cost accounting and the per-run AI budget
   (`ai.budget_eur`), and an adapter for the Anthropic Messages API (structured outputs, prompt
   caching of the context pack, one repair call, retries on timeouts, 429 and 5xx, server-side

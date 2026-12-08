@@ -311,10 +311,15 @@ def _llm(config: UkemiConfig) -> Llm:
     if _State.redaction is not None and key:
         _State.redaction.add(key)
     prices = _prices(config)
+    timeout_s = float(config.ai.timeout_seconds)
     if config.ai.provider == "anthropic":
-        return AnthropicLlm(api_key=key, model=config.ai.model, prices=prices)
+        return AnthropicLlm(api_key=key, model=config.ai.model, prices=prices, timeout_s=timeout_s)
     return OpenAICompatibleLlm(
-        base_url=str(config.ai.base_url), model=config.ai.model, prices=prices, api_key=key
+        base_url=str(config.ai.base_url),
+        model=config.ai.model,
+        prices=prices,
+        api_key=key,
+        timeout_s=timeout_s,
     )
 
 

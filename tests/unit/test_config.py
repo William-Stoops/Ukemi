@@ -67,6 +67,19 @@ def test_openai_compatible_needs_a_base_url():
         parse_config(text)
 
 
+def test_ai_calls_time_out_after_120_seconds_unless_configured():
+    assert parse_config(MINIMAL).ai.timeout_seconds == 120
+    slow = MINIMAL.replace("model: m,", "model: m, timeout_seconds: 900,")
+    assert parse_config(slow).ai.timeout_seconds == 900
+
+
+@pytest.mark.parametrize("seconds", [9, 1801])
+def test_ai_timeout_is_bounded(seconds):
+    text = MINIMAL.replace("model: m,", f"model: m, timeout_seconds: {seconds},")
+    with pytest.raises(ConfigError, match="timeout_seconds"):
+        parse_config(text)
+
+
 def test_unsupported_python_is_rejected():
     with pytest.raises(ConfigError, match="python"):
         parse_config(MINIMAL.replace('"3.12"', '"3.9"'))

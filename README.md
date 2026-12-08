@@ -145,6 +145,21 @@ UKEMI_LLM_API_KEY=... ukemi try . --type change_request --out ukemi-try
 The run report (`ukemi-try/run-report.json`) gives the duration and AI cost of every stage and
 the check that rejected each discarded candidate.
 
+A local model needs no key: point `ai` at any OpenAI-compatible server, for example Ollama.
+
+```yaml
+ai:
+  provider: openai_compatible
+  base_url: "http://localhost:11434/v1"
+  model: "gemma4:26b"
+  timeout_seconds: 900  # default 120: a laptop writes long answers slowly
+  price_eur_per_mtok: {input: 0, output: 0}
+```
+
+Give the server a context window of at least 65,536 tokens first (for Ollama,
+`OLLAMA_CONTEXT_LENGTH=65536`, checked with `ollama ps`): the context pack alone holds up to
+60,000 characters, and a server whose window is too small cuts the prompt without an error.
+
 Your project must meet the prerequisites of the specification: Python 3.10 to 3.13, a green
 pytest suite under 10 minutes that needs no network, an editable install command, and at most
 about 5,000 tests (the judge caps its report at 5 MB).

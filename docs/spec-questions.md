@@ -326,3 +326,18 @@ Jaccard index (shared words divided by all distinct words).
 
 **Proposed change (7.2).** "...(Jaccard index of their lower-cased words above 0.6)."
 
+
+## Q-25: Timeout of one AI call on a self-hosted model
+
+**Ambiguity.** Section 9.2 fixes 120 seconds per AI call, while sections 5.4 and 9.2 support
+self-hosted OpenAI-compatible endpoints such as Ollama, and AC-10 measures open-weight models.
+Prompts P2, P3 and P7 allow up to 16,000 output tokens: a model on a laptop writes about 10 to 50
+tokens per second, so a valid answer can take several minutes, and each such call would time out
+and then be retried twice for nothing.
+
+**What the code does.** `ai.timeout_seconds` (default 120, from 10 to 1,800) sets the timeout of
+one call for both providers. A configuration without the key behaves as the specification says.
+
+**Proposed change (6.4 and 9.2).** Add a row to the table of 6.4: "`ai.timeout_seconds` | int |
+120 | Timeout of one AI call; raise it for a self-hosted model on modest hardware". In 9.2:
+"**Timeouts and retries:** `ai.timeout_seconds` (120 by default) per call; ..."
