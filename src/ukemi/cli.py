@@ -320,6 +320,7 @@ def _llm(config: UkemiConfig) -> Llm:
         prices=prices,
         api_key=key,
         timeout_s=timeout_s,
+        reasoning_effort=config.ai.reasoning_effort,
     )
 
 

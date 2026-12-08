@@ -341,3 +341,21 @@ one call for both providers. A configuration without the key behaves as the spec
 **Proposed change (6.4 and 9.2).** Add a row to the table of 6.4: "`ai.timeout_seconds` | int |
 120 | Timeout of one AI call; raise it for a self-hosted model on modest hardware". In 9.2:
 "**Timeouts and retries:** `ai.timeout_seconds` (120 by default) per call; ..."
+
+## Q-26: Reasoning of thinking models behind an OpenAI-compatible endpoint
+
+**Ambiguity.** Section 9.3 gives each prompt a `max_output_tokens`, and section 9.2 treats an
+answer cut at that limit as a failure. Open-weight thinking models (Gemma 4, Qwen 3 and others)
+served by Ollama think before they answer by default, and their reasoning tokens count against
+the same limit. In the first bench run with `gemma4:12b`, 5 calls of 7 were cut at
+`max_tokens` and no candidate survived, although the answers themselves fit easily.
+
+**What the code does.** `ai.reasoning_effort` (`none`, `minimal`, `low`, `medium` or `high`;
+unset by default, allowed only with `openai_compatible`) is sent as the `reasoning_effort` field
+of every request. Ollama maps `"none"` to thinking off. When the key is absent, requests are
+unchanged.
+
+**Proposed change (6.4 and 9.2).** Add a row to the table of 6.4: "`ai.reasoning_effort` | enum
+or null | null | Reasoning effort sent to an OpenAI-compatible endpoint; `none` turns off the
+reasoning of a thinking model". In 9.2, under the OpenAI-compatible adapter: "sends
+`ai.reasoning_effort` when set".

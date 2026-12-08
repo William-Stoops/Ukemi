@@ -115,3 +115,22 @@ def test_the_configured_ai_timeout_reaches_the_adapter(monkeypatch, provider):
     monkeypatch.setattr(f"ukemi.cli.{adapter}", lambda **kwargs: seen.update(kwargs))
     _llm(config.model_copy(update={"ai": ai}))
     assert seen["timeout_s"] == 900
+
+
+def test_the_configured_reasoning_effort_reaches_the_adapter(monkeypatch):
+    from ukemi.cli import _llm
+    from ukemi.config import load_config
+
+    shop = Path(__file__).parents[1] / "fixtures" / "repos" / "shop" / ".ukemi.yml"
+    config = load_config(shop)
+    ai = config.ai.model_copy(
+        update={
+            "provider": "openai_compatible",
+            "base_url": "http://localhost:11434/v1",
+            "reasoning_effort": "none",
+        }
+    )
+    seen: dict[str, object] = {}
+    monkeypatch.setattr("ukemi.cli.OpenAICompatibleLlm", lambda **kwargs: seen.update(kwargs))
+    _llm(config.model_copy(update={"ai": ai}))
+    assert seen["reasoning_effort"] == "none"

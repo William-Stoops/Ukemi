@@ -43,6 +43,25 @@
           "title": "Provider",
           "type": "string"
         },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "enum": [
+                "none",
+                "minimal",
+                "low",
+                "medium",
+                "high"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning Effort"
+        },
         "timeout_seconds": {
           "default": 120,
           "maximum": 1800,

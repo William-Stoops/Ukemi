@@ -90,6 +90,20 @@ def test_request_shape_and_completion():
     assert body["response_format"]["json_schema"]["schema"]["additionalProperties"] is False
 
 
+def test_no_reasoning_effort_is_sent_unless_configured():
+    server = Server(chat('{"titles": []}'))
+    adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "reasoning_effort" not in server.body()
+
+
+def test_the_configured_reasoning_effort_is_sent():
+    # A thinking model spends max_tokens on its reasoning first; Ollama turns it off with "none".
+    server = Server(chat('{"titles": []}'))
+    llm = adapter(server, reasoning_effort="none")
+    llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert server.body()["reasoning_effort"] == "none"
+
+
 def test_keyless_endpoints_send_no_authorization():
     server = Server(chat('{"titles": []}'))
     adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
@@ -154,4 +168,16 @@ def test_logs_carry_no_content(caplog):
     )
     assert "prompt=P1 v2" in caplog.text
     for forbidden in (CONTEXT, "refunds", "secret title", "sk-local"):
+        assert forbidden not in caplog.text
+
+
+def test_a_failed_call_is_logged_too_without_content(caplog):
+    # Without this line a cut answer left no trace in the terminal: the candidate just vanished.
+    caplog.set_level(logging.INFO, logger="ukemi.ai")
+    server = Server(chat('{"titles": ["secret title"', finish="length"))
+    with pytest.raises(ProviderError):
+        adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert "prompt=P1 v2" in caplog.text
+    assert "cut at max_tokens" in caplog.text
+    for forbidden in (CONTEXT, "refunds", "secret title"):
         assert forbidden not in caplog.text

@@ -129,11 +129,18 @@ class AiConfig(_Section):
     # Spec 9.2 fixes 120 seconds per call; a self-hosted model on modest hardware needs more to
     # write a long answer (Q-25).
     timeout_seconds: int = Field(default=120, ge=10, le=1800)
+    # A thinking model spends its output tokens on reasoning before it answers, and long answers
+    # get cut; "none" turns the reasoning off on Ollama (Q-26). Sent only when set.
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
 
     @model_validator(mode="after")
-    def _base_url_when_compatible(self) -> Self:
+    def _provider_specific_keys(self) -> Self:
         if self.provider == "openai_compatible" and self.base_url is None:
             raise ValueError("ai.base_url is required when ai.provider is openai_compatible")
+        if self.provider != "openai_compatible" and self.reasoning_effort is not None:
+            raise ValueError(
+                "ai.reasoning_effort applies only when ai.provider is openai_compatible"
+            )
         return self
 
 

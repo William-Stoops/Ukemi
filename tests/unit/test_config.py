@@ -80,6 +80,20 @@ def test_ai_timeout_is_bounded(seconds):
         parse_config(text)
 
 
+def test_reasoning_effort_is_unset_by_default_and_only_for_compatible_endpoints():
+    assert parse_config(MINIMAL).ai.reasoning_effort is None
+    local = MINIMAL.replace(
+        "provider: anthropic,",
+        "provider: openai_compatible, base_url: 'http://localhost:11434/v1', "
+        "reasoning_effort: none,",
+    )
+    assert parse_config(local).ai.reasoning_effort == "none"
+    with pytest.raises(ConfigError, match="reasoning_effort"):
+        parse_config(MINIMAL.replace("model: m,", "model: m, reasoning_effort: none,"))
+    with pytest.raises(ConfigError, match="reasoning_effort"):
+        parse_config(local.replace("reasoning_effort: none", "reasoning_effort: extreme"))
+
+
 def test_unsupported_python_is_rejected():
     with pytest.raises(ConfigError, match="python"):
         parse_config(MINIMAL.replace('"3.12"', '"3.9"'))

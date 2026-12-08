@@ -49,6 +49,7 @@ class OpenAICompatibleLlm:
         prices: Prices,
         api_key: str = "",
         timeout_s: float = DEFAULT_TIMEOUT_S,
+        reasoning_effort: str | None = None,
         transport: httpx.BaseTransport | None = None,
         sleep: Callable[[float], None] = time.sleep,
         jitter: Callable[[], float] = random.random,
@@ -61,6 +62,8 @@ class OpenAICompatibleLlm:
             prices: EUR prices from ``ai.price_eur_per_mtok``.
             api_key: Bearer token; empty for a keyless local endpoint (spec 6.3).
             timeout_s: Per-request timeout (spec 9.2: 120 seconds).
+            reasoning_effort: ``ai.reasoning_effort``, sent as is when set; ``"none"`` turns
+                off the reasoning of a thinking model on Ollama.
             transport: httpx transport, for tests.
             sleep: Waiting function between retries, for tests.
             jitter: Random fraction added to backoff waits, for tests.
@@ -70,6 +73,7 @@ class OpenAICompatibleLlm:
         self._sleep = sleep
         self._jitter = jitter
         self._json_schema = True
+        self._reasoning_effort = reasoning_effort
         headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
         self._client = httpx.Client(
             base_url=base_url.rstrip("/") + "/",
@@ -123,6 +127,8 @@ class OpenAICompatibleLlm:
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
+        if self._reasoning_effort is not None:
+            request["reasoning_effort"] = self._reasoning_effort
         if self._json_schema:
             request["response_format"] = {
                 "type": "json_schema",

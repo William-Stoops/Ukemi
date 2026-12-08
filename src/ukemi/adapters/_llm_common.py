@@ -197,6 +197,13 @@ def complete_with_repair[T: BaseModel](
             answer = call(user)
         except ProviderError as err:
             err.cost_eur += cost_eur(usage, prices)  # an earlier answer was billed too
+            log.warning(
+                "ai call prompt=%s v%d failed after %.1fs: %s",
+                prompt.id,
+                prompt.version,
+                time.monotonic() - started,
+                err,  # our own message: status, error type or finish reason, never content
+            )
             raise
         usage = add_usage(usage, answer.usage)
         try:
