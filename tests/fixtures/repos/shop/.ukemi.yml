@@ -1,0 +1,19 @@
+version: 1
+python: "3.12"
+install: pip install -e ".[test]"
+sources: [src]
+tests:
+  command: pytest -q
+  paths: [tests]
+  timeout_minutes: 5
+critical_paths: ["src/shop/pricing.py"]
+exclude: ["src/shop/legacy/**"]
+exercises:
+  types: [change_request, injected_bug]
+exercise_repository: local/shop-exercises
+seal:
+  public_key: "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
+ai:
+  provider: anthropic
+  model: "placeholder-model"
+  price_eur_per_mtok: {input: 3.0, output: 15.0}
