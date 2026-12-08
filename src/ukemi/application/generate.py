@@ -102,9 +102,14 @@ class GenerateInjectedBug:
         if chosen is None:
             raise GenerationFailedError("select", "no eligible module")
         exercise_id = selection.exercise_id(analysis.seed, chosen.path, iso_year, iso_week)
-        survivors = 0
-        for mutant in self._screen(analysis, config, chosen, report):
-            survivors += 1
+        mutants, screened = self._screen(analysis, config, chosen, report)
+        if not mutants:
+            raise GenerationFailedError(
+                "mutate",
+                f"none of the {screened} mutants screened in {chosen.path} was detected by "
+                "1 to 5 tests",
+            )
+        for mutant in mutants:
             candidate = report.count_candidate()
             bundle = self._build(analysis, config, chosen, mutant, exercise_id)
             try:
@@ -118,12 +123,10 @@ class GenerateInjectedBug:
                     )
             except CheckFailedError:
                 shutil.rmtree(bundle.tree, ignore_errors=True)
-                if survivors >= config.generation.max_candidates:
-                    break
                 continue
             return _with_hidden(bundle, hidden)
         raise GenerationFailedError(
-            "validate", f"no valid injected bug after {survivors} screened mutants"
+            "validate", f"all {len(mutants)} candidates failed validation in the sandbox"
         )
 
     # ------------------------------------------------------------------ screening
@@ -134,7 +137,8 @@ class GenerateInjectedBug:
         config: UkemiConfig,
         chosen: ModuleProfile,
         report: RunReportBuilder,
-    ) -> list[Mutant]:
+    ) -> tuple[list[Mutant], int]:
+        """Return the mutants detected by 1 to 5 tests, and how many mutants were run."""
         module_file = analysis.tree / chosen.path
         source = module_file.read_text(encoding="utf-8")
         usable = analysis.inventory.stable_ids
@@ -149,10 +153,12 @@ class GenerateInjectedBug:
         ordered = stream.shuffled(sites)
         average = analysis.inventory.duration_s / max(1, len(analysis.inventory.test_ids))
         survivors: list[Mutant] = []
+        screened = 0
         for site in ordered[:MAX_MUTANTS_SCREENED]:
             tests = _hideable(contexts.get(site.line, frozenset()) & usable, config.tests.paths)
             if not tests:
                 continue
+            screened += 1
             mutated = mutation.apply_mutation(source, site)
             timeout = max(MIN_MUTANT_TIMEOUT_S, MUTANT_TIMEOUT_FACTOR * average * len(tests) + 20)
             try:
@@ -169,7 +175,7 @@ class GenerateInjectedBug:
                 survivors.append(Mutant(site, mutated, detecting))
                 if len(survivors) >= config.generation.max_candidates:
                     break
-        return survivors
+        return survivors, screened
 
     # ------------------------------------------------------------------ building
 

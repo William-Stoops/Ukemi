@@ -100,7 +100,7 @@ class RunLocalCycle:
                 analysis, config, request.analyze.iso_year, request.analyze.iso_week, report
             )
         except GenerationFailedError as err:
-            report.add("generate", StageStatus.FAILED, 0.0, reason=err.reason)
+            report.add(err.stage, StageStatus.FAILED, 0.0, reason=err.reason)
             return TryResult(
                 report.build(RunOutcome.NOTHING_PUBLISHED, None), analysis, None, None, str(err)
             )
