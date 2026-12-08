@@ -21,3 +21,20 @@ def test_ticket_template_escapes_untrusted_symptoms():
     out = render("ticket_injected_bug.md.j2", area="refunds", symptoms=["ping @admin"])
     assert "@admin" not in out
     assert "## Bug report: refunds" in out
+
+
+def test_only_test_functions_in_test_files_can_be_hidden():
+    from ukemi.application.generate import _hideable
+
+    tests = frozenset(
+        {
+            "tests/test_a.py::test_x[1]",
+            "tests/test_a.py::TestB::test_y",
+            "boltons/strutils.py::boltons.strutils.slugify",
+            "garbage",
+        }
+    )
+    assert _hideable(tests, ("tests",)) == (
+        "tests/test_a.py::TestB::test_y",
+        "tests/test_a.py::test_x[1]",
+    )

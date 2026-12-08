@@ -150,7 +150,7 @@ class GenerateInjectedBug:
         average = analysis.inventory.duration_s / max(1, len(analysis.inventory.test_ids))
         survivors: list[Mutant] = []
         for site in ordered[:MAX_MUTANTS_SCREENED]:
-            tests = tuple(sorted(contexts.get(site.line, frozenset()) & usable))
+            tests = _hideable(contexts.get(site.line, frozenset()) & usable, config.tests.paths)
             if not tests:
                 continue
             mutated = mutation.apply_mutation(source, site)
@@ -226,6 +226,19 @@ class GenerateInjectedBug:
         return ExerciseBundle(
             spec, tree, hidden, reference, debrief, analysis.seed, analysis.inventory.flaky
         )
+
+
+def _hideable(tests: frozenset[str], test_paths: tuple[str, ...]) -> tuple[str, ...]:
+    """Tests that can become hidden: test functions in test files, never doctests in sources."""
+    found = []
+    for test_id in tests:
+        try:
+            location = nodeids.parse_test_id(test_id)
+        except nodeids.TestIdError:
+            continue
+        if profiling.is_test_file(location.file, test_paths) and location.function.isidentifier():
+            found.append(test_id)
+    return tuple(sorted(found))
 
 
 def _detecting(run: TestRunResult, tests: tuple[str, ...]) -> tuple[str, ...]:
