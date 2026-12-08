@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "run_id": "12345678",
+  "outcome": "published",
+  "exercise_id": "2026-W51-a1b2",
+  "stages": [
+    {
+      "name": "analyze",
+      "status": "ok",
+      "duration_s": 402.0,
+      "cost_eur": 0.0,
+      "candidate": null,
+      "check": null,
+      "reason": null
+    },
+    {
+      "name": "validate",
+      "status": "rejected",
+      "duration_s": 61.5,
+      "cost_eur": 0.0,
+      "candidate": 1,
+      "check": "C3",
+      "reason": "2 of 5 hidden tests pass on the base tree"
+    }
+  ],
+  "candidates_tried": 2,
+  "total_cost_eur": 0.81,
+  "environment": {
+    "python": "3.12.8",
+    "packages": [
+      "pytest==8.3.4"
+    ]
+  }
+}

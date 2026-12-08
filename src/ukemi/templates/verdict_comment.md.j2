@@ -1,0 +1,12 @@
+**Verdict: {{ record.outcome }}**{% if record.reason %} ({{ record.reason }}){% endif %}
+
+| Hidden tests passed | Regressions | Duration | Attempts left |
+|---|---|---|---|
+| {{ record.hidden_passed }} / {{ record.hidden_total }} | {{ record.regressions }} | {{ record.duration_min }} min | {{ attempts_left }} |
+{% if "unstable" in record.flags %}
+
+A hidden test passed only when re-run: this verdict is flagged unstable.
+{% endif %}
+
+The debrief (reference change and explanation) is posted on the exercise issue when the
+exercise closes.

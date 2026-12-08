@@ -1,0 +1,246 @@
+# Open questions on the specification
+
+The specification (`docs/spec.md`, draft v0.2) asks implementers to stop on ambiguities and
+propose the smallest change that removes them. This file records each question met while
+building milestone M0, what the code does meanwhile, and the proposed change. When the owner
+accepts a proposal, the specification is updated and the entry is marked **Resolved**.
+
+| Id | Topic | Status |
+|---|---|---|
+| Q-01 | Python version of the tool | Proposed |
+| Q-02 | Network-dependent tests | Proposed |
+| Q-03 | Analysis environment in the run report | Implemented, to confirm |
+| Q-04 | Hidden test ids, regression baseline and hidden-test paths in the seal | Implemented, to confirm |
+| Q-05 | Judge environment in `exercise.json` | Implemented, to confirm |
+| Q-06 | Reason of a `not_judged` result | Implemented, to confirm |
+| Q-07 | Scope of AC-ANALYZE-1 | Proposed |
+| Q-08 | Semantics of the `install` command | Proposed |
+| Q-09 | Allow-listed environment of child processes | Implemented, to confirm |
+| Q-10 | Build phase of the sandbox | Implemented, to confirm |
+| Q-11 | Where mutants are screened | Implemented, to confirm |
+| Q-12 | Suspicion check on code the product already contains | Implemented, to confirm |
+| Q-13 | Baseline tests that become skipped | Implemented, to confirm |
+| Q-14 | Tree export and `export-ignore` | Implemented, to confirm |
+| Q-15 | Doctests as detecting tests | Implemented, to confirm |
+| Q-16 | Size of the suite and the 5 MB judge cap | Implemented, to confirm |
+| Q-17 | Bench repositories (D5) | Proposed |
+| Q-18 | Product name (D1) | Partly resolved |
+
+## Q-01: Python version of the tool
+
+**Ambiguity.** Section 13.1 says the tool runs on Python 3.12, section 13.4 runs the tool's unit
+tests on Python 3.10 to 3.13, and section 13.2 requires `enum.StrEnum`, which exists from 3.11.
+
+**What the code does.** The tool requires Python 3.12 or newer; CI checks it on 3.12 and 3.13.
+Target projects keep running on 3.10 to 3.13: their code only ever runs in a virtual environment
+built with their own interpreter, or in the sandbox image pinned for their version.
+
+**Proposed change (13.4).** "On every pull request: format and lint, types, unit, contract and
+architecture tests on the Python versions the tool supports (3.12 and 3.13); integration tests
+against fixture projects on every supported target version (3.10 to 3.13)."
+
+## Q-02: Network-dependent tests
+
+**Ambiguity.** Section 6.1 says `sim analyze` excludes tests that fail without network, but
+section 7.1 runs the suite on the runner, which has network.
+
+**What the code does.** Analysis runs on the runner as section 7.1 says. A test that fails
+without network is caught by validation: the base run in the sandbox defines the regression
+baseline (`pass_to_pass`), so such a test never counts as a regression, and a candidate whose
+hidden tests need the network fails check C4.
+
+**Proposed change (6.1, "Checked by").** "Validation: tests that fail in the sandbox base run are
+left out of the regression baseline; candidates whose hidden tests need the network are
+rejected."
+
+## Q-03: Analysis environment in the run report
+
+**Ambiguity.** Section 7.1 step 1 records the Python version and `pip freeze` "in the run
+report", but the run report of section 11.5 has no field for them.
+
+**What the code does.** `run-report.json` v1 has an optional `environment` object with `python`
+and `packages`.
+
+**Proposed change (11.5).** Add `"environment": {"python": "3.12.8", "packages": ["..."]}` to the
+example.
+
+## Q-04: What the seal must carry
+
+**Ambiguity.** The judge counts hidden tests and regressions (8.5), but the seal of section 11.3
+lists only `fail_to_pass`; the hidden suite may hold more tests than that (`hidden_total` 6 with
+at least 3 FAIL_TO_PASS), and nothing lists the existing tests that pass on the exercise branch.
+Section 8.3 step 5 also writes every hidden test into `tests/_sim/`, but an injected bug's hidden
+tests are functions removed from existing test files (7.3 step 3), which only run in their
+original files.
+
+**What the code does.** The seal v1 adds `hidden_test_ids` (the denominator of the verdict) and
+`pass_to_pass` (the regression baseline measured in the sandbox during validation). Keys of
+`hidden_tests` are repository-relative paths under `tests.paths`: `tests/_ukemi/...` for change
+requests, the original test files for injected bugs.
+
+**Proposed change (11.3 and 8.3 step 5).** Add both fields to the example; "plus the hidden test
+files decrypted from the seal, each at its path (under `tests.paths`)".
+
+## Q-05: Judge environment in `exercise.json`
+
+**Ambiguity.** The judge rebuilds the environment "from the exercise tree only" (8.3 step 6),
+but needs the install command, the sources, the test paths, the Python version and the timeout,
+which live in `.ukemi.yml`; publication removes that file from the copy, and `exercise.json`
+(11.2) does not carry them.
+
+**What the code does.** `exercise.json` v1 adds an `environment` object: `python`, `install`,
+`sources`, `test_paths`, `test_timeout_minutes`.
+
+**Proposed change (11.2).** Add the object to the example.
+
+## Q-06: Reason of a `not_judged` result
+
+**Ambiguity.** Section 8.5 lists several reasons for `not_judged`, and section 8.3 adds
+`output_too_large` for `failed`, but the result record of section 11.4 has no field for a reason.
+
+**What the code does.** Result records v1 have an optional `reason`, an enum, never free text.
+
+**Proposed change (11.4).** Add `"reason": null` to the example and "`reason` (enum)" to the
+bounds paragraph.
+
+## Q-07: Scope of AC-ANALYZE-1
+
+**Ambiguity.** "Byte-identical `analysis.json` (timestamps excluded)": `suite.duration_s` also
+changes between runs, and a flaky test, by nature, may be detected in one run and not the other.
+
+**What the code does.** The acceptance test compares the files without `created_at` and
+`suite.duration_s`, on repositories without flaky tests (verified on the fixture and on
+`mahmoud/boltons`).
+
+**Proposed change (7.1).** "AC-ANALYZE-1: two runs on the same commit and seed produce identical
+`analysis.json` files, timestamps and durations excluded, for a suite without flaky tests."
+
+## Q-08: Semantics of the `install` command
+
+**Ambiguity.** Subprocesses never use a shell (13.2), so `install` cannot chain commands with
+`&&`. The judge mounts the evaluation tree where the environment was built, so a non-editable
+install would test the installed copy instead of the participant's sources.
+
+**What the code does.** `install` is split with `shlex` and run without a shell, with the
+virtual environment first in `PATH`.
+
+**Proposed change (6.4).** "`install`: a single command, run without a shell, that installs the
+project in editable mode and its test dependencies, including pytest."
+
+## Q-09: Allow-listed environment of child processes
+
+**Ambiguity.** Section 12.1 lists `PATH`, `HOME`, `LANG`, `LC_ALL`, `TMPDIR`, `CI` and "PYTHON*
+variables needed by the install command". `pip` cannot work behind a corporate proxy or a
+private index without more, and some `PYTHON*` variables are dangerous (`PYTHONPATH`,
+`PYTHONSTARTUP`).
+
+**What the code does.** Allowed: the variables above, `PYTHONDONTWRITEBYTECODE`,
+`PYTHONHASHSEED`, `PYTHONUTF8`, `PYTHONIOENCODING`, the proxy variables, the certificate
+variables (`SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `PIP_CERT`), the index
+variables (`PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`, `PIP_FIND_LINKS`, `PIP_NO_INDEX`), and
+`DOCKER_HOST`, `DOCKER_CONFIG`. `PIP_INDEX_URL` may embed credentials for a private index: it
+reaches pip only, never the sandbox test run.
+
+**Proposed change (12.1).** List these variables explicitly instead of "PYTHON*".
+
+## Q-10: Build phase of the sandbox
+
+**Ambiguity.** Section 10.4 shows the test run only. Building `/venv` needs network, write access
+to `/venv`, and a writable copy of the tree (editable installs write metadata next to the
+sources).
+
+**What the code does.** The build runs in the same image with the same hardening except network,
+as the invoking user, on a throw-away copy of the exercise tree mounted at `/work`. Behind a
+proxy, `UKEMI_SANDBOX_BUILD_NETWORK` and `UKEMI_SANDBOX_CA_BUNDLE` configure that phase only.
+
+**Proposed change (10.4).** Add the build command next to the run command.
+
+## Q-11: Where mutants are screened
+
+**Ambiguity.** Section 7.3 step 2 does not say where mutants run. SEC-07 covers AI-generated code.
+
+**What the code does.** Screening runs on the runner, against the tests covering the mutated
+line: a mutant is the product's own code edited deterministically by Ukemi, and the client's CI
+already runs that code. Validation of the selected candidate (C3 to C5) runs in the sandbox.
+
+**Proposed change (7.3 step 2).** "...run the covering tests on the runner (the product's own
+code, edited by a deterministic operator); the selected candidate is then validated in the
+sandbox."
+
+## Q-12: Suspicion check on code the product already contains
+
+**Ambiguity.** Section 8.3 step 4 flags, for example, any import of `pytest` in a changed source
+file. A product that ships a pytest plugin always imports it.
+
+**What the code does.** Only constructs that the submission adds count (the count of each finding
+in the new file is compared with the exercise version). Calls to `sys._getframe` and dynamic
+imports of `pytest` (`importlib.import_module`, `__import__`) are also flagged.
+
+**Proposed change (8.3 step 4).** "...that the submission adds to a file, compared with the
+exercise version."
+
+## Q-13: Baseline tests that become skipped
+
+**Ambiguity.** A regression is "an existing, non-flaky test that passes on the exercise branch and
+fails with the submission". A test can also become skipped, for example when an import it
+needs breaks.
+
+**What the code does.** Any baseline test that does not pass counts as a regression.
+
+**Proposed change (8.5).** "...and does not pass (fails, errors, is skipped or is missing) with the
+submission."
+
+## Q-14: Tree export and `export-ignore`
+
+**Ambiguity.** Section 7.4 step 2 exports the tree with `git archive`, which honours
+`export-ignore` attributes; some projects mark their tests `export-ignore`, which would publish an
+exercise without its visible tests.
+
+**What the code does.** Trees are exported with a temporary index and `git checkout-index`, which
+ignores those attributes; symbolic links are dropped from every export.
+
+**Proposed change (7.4 step 2).** "Export the tracked files of the commit (attributes such as
+`export-ignore` do not apply; symbolic links are dropped)."
+
+## Q-15: Doctests as detecting tests
+
+**Ambiguity.** In projects that run doctests, a test covering a mutated line can be a doctest that
+lives in the source module itself. It can be neither removed from the participant's copy nor
+restored as a hidden test.
+
+**What the code does.** Only test functions in test files can become hidden tests.
+
+**Proposed change (7.3 step 2).** "...keep the mutant only if 1 to 5 test functions from test
+files detect it."
+
+## Q-16: Size of the suite and the 5 MB judge cap
+
+**Ambiguity.** NFR-15 supports up to 5,000 tests and lets `sim doctor` warn beyond. The judge caps
+the JUnit report at 5 MB, roughly 30,000 test cases: a larger suite makes every verdict
+`output_too_large`. `pypa/packaging` has 64,000 parametrized test cases.
+
+**What the code does.** Analysis applies the same cap and refuses such a suite with a clear
+reason (exit code 1).
+
+**Proposed change (NFR-15).** "...Beyond that, `sim doctor` warns; a suite whose JUnit report
+exceeds the judge's 5 MB cap cannot host exercises."
+
+## Q-17: Bench repositories (D5)
+
+**Proposal.** See `bench/repos.yaml`.
+
+- Library of mostly pure functions: `mahmoud/boltons` (BSD-3-Clause), 621 tests, 18 eligible
+  modules. Verified: AC-ANALYZE-1 and the full `ukemi try` cycle in the Docker sandbox.
+- Command-line or data tool: `wireservice/csvkit` (MIT), 348 tests, 19 eligible modules.
+  Verified: the full `ukemi try` cycle in the Docker sandbox. Week 2026-W51, run index 0 drew
+  `csvkit/exceptions.py`, which has no mutation site: nothing is published, as the specification
+  requires; run index 1 produced a valid exercise.
+- Application with real business rules: still open. `vacanza/holidays` (MIT) is the first
+  candidate; its suite size must fit Q-16. `pypa/packaging` was rejected by Q-16.
+
+## Q-18: Product name (D1)
+
+**Resolved by the owner:** the product is named **Ukemi**. Mapping from the specification's
+working name: package and command `ukemi` (was `simulator` and `sim`), `.ukemi.yml`, `.ukemi/`,
+`tests/_ukemi/`, secrets `UKEMI_*`, label `ukemi-exercise`, environment `ukemi`. The PyPI,
+domain and trademark checks of D1 remain to be done before M2. See ADR-014.

@@ -1,0 +1,18 @@
+# wireservice/csvkit: command-line tools for CSV files (MIT).
+version: 1
+python: "3.12"
+install: pip install -e ".[test]"
+sources: [csvkit]
+tests:
+  command: pytest -q
+  paths: [tests]
+  timeout_minutes: 10
+exercises:
+  types: [change_request, injected_bug]
+exercise_repository: local/csvkit-exercises
+seal:
+  public_key: "age1jczdyyerzrcnwqrht3lwprgu9nj2h2q5ce27w7wy3yj75vwhmstq54v365"
+ai:
+  provider: anthropic
+  model: "to-be-decided-D4"
+  price_eur_per_mtok: {input: 3.0, output: 15.0}

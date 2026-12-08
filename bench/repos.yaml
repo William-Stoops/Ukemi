@@ -1,0 +1,26 @@
+# Bench repositories (spec 15.1, decision D5), pinned by commit.
+# Each one needs a permissive licence, a pytest suite under 10 minutes with no network,
+# at least 50% coverage, and a JUnit report under the judge's 5 MB cap (docs/spec-questions.md, Q-16).
+version: 1
+repositories:
+  - name: boltons
+    kind: library of mostly pure functions
+    url: https://github.com/mahmoud/boltons
+    commit: d31d821d56c8f7756af9c30a864077f2e5855321
+    licence: BSD-3-Clause
+    config: configs/boltons.yml
+    status: verified  # 621 tests, 18 eligible modules; AC-ANALYZE-1 and `ukemi try` in Docker pass
+  - name: csvkit
+    kind: command-line and data tool
+    url: https://github.com/wireservice/csvkit
+    commit: 43d09bf1f39382bc2d66c4f892c9814901179ff8
+    licence: MIT
+    config: configs/csvkit.yml
+    status: verified  # 348 tests, 19 eligible modules; `ukemi try` in Docker passes (run index 1)
+  - name: business-rules-application
+    kind: application with real business rules
+    status: open  # first candidate: vacanza/holidays (MIT), if its suite fits the 5 MB cap
+rejected:
+  - name: packaging
+    url: https://github.com/pypa/packaging
+    reason: 64,000 parametrized test cases; the JUnit report (11 MB) exceeds the judge cap

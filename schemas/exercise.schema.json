@@ -1,0 +1,157 @@
+{
+  "$defs": {
+    "Difficulty": {
+      "description": "Difficulty derived from the size of the reference change (spec 7.2).",
+      "enum": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "title": "Difficulty",
+      "type": "string"
+    },
+    "ExerciseEnvironment": {
+      "additionalProperties": false,
+      "description": "How the judge rebuilds the environment from the exercise tree alone.\n\nNot in spec 11.2 v0.2: the judge needs these values and the copy carries no ``.ukemi.yml``\n(see docs/spec-questions.md, Q-05).",
+      "properties": {
+        "install": {
+          "title": "Install",
+          "type": "string"
+        },
+        "python": {
+          "title": "Python",
+          "type": "string"
+        },
+        "sources": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "test_paths": {
+          "items": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "title": "Test Paths",
+          "type": "array"
+        },
+        "test_timeout_minutes": {
+          "maximum": 60,
+          "minimum": 1,
+          "title": "Test Timeout Minutes",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "python",
+        "install",
+        "sources",
+        "test_paths",
+        "test_timeout_minutes"
+      ],
+      "title": "ExerciseEnvironment",
+      "type": "object"
+    },
+    "ExerciseType": {
+      "description": "Kind of exercise (spec 3.1).",
+      "enum": [
+        "change_request",
+        "injected_bug"
+      ],
+      "title": "ExerciseType",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Root of ``exercise.json``.",
+  "properties": {
+    "branch": {
+      "title": "Branch",
+      "type": "string"
+    },
+    "closes_at": {
+      "format": "date-time",
+      "title": "Closes At",
+      "type": "string"
+    },
+    "difficulty": {
+      "$ref": "#/$defs/Difficulty"
+    },
+    "environment": {
+      "$ref": "#/$defs/ExerciseEnvironment"
+    },
+    "id": {
+      "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+      "title": "Id",
+      "type": "string"
+    },
+    "max_attempts": {
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Max Attempts",
+      "type": "integer"
+    },
+    "module": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Module",
+      "type": "string"
+    },
+    "opens_at": {
+      "format": "date-time",
+      "title": "Opens At",
+      "type": "string"
+    },
+    "target_minutes": {
+      "maximum": 480,
+      "minimum": 1,
+      "title": "Target Minutes",
+      "type": "integer"
+    },
+    "test_command": {
+      "title": "Test Command",
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Title",
+      "type": "string"
+    },
+    "tool_version": {
+      "title": "Tool Version",
+      "type": "string"
+    },
+    "type": {
+      "$ref": "#/$defs/ExerciseType"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "id",
+    "type",
+    "module",
+    "title",
+    "difficulty",
+    "target_minutes",
+    "max_attempts",
+    "opens_at",
+    "closes_at",
+    "branch",
+    "test_command",
+    "tool_version",
+    "environment"
+  ],
+  "title": "ExerciseFile",
+  "type": "object"
+}

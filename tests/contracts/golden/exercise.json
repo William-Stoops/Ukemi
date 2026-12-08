@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "id": "2026-W51-a1b2",
+  "type": "change_request",
+  "module": "src/payments/refunds.py",
+  "title": "Cap partial refunds at three per order",
+  "difficulty": "medium",
+  "target_minutes": 30,
+  "max_attempts": 2,
+  "opens_at": "2026-12-14T06:20:00Z",
+  "closes_at": "2026-12-21T06:20:00Z",
+  "branch": "exercise/2026-W51-a1b2",
+  "test_command": "pytest -q",
+  "tool_version": "0.1.0",
+  "environment": {
+    "python": "3.12",
+    "install": "pip install -e \".[test]\"",
+    "sources": [
+      "src"
+    ],
+    "test_paths": [
+      "tests"
+    ],
+    "test_timeout_minutes": 10
+  }
+}

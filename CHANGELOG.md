@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/) (0.x during the MVP).
+
+## [Unreleased]
+
+### Added
+
+- Milestone M0, the walking skeleton:
+  - `ukemi analyze`: module profiles (lines, coverage, covering tests, fan-in, churn, agent
+    share, human touch), eligibility, score and seeded draw of the module of the week.
+  - Injected-bug exercises generated with six LibCST mutation operators, screened against the
+    covering tests and validated in the sandbox (checks C3 to C5).
+  - Docker sandbox with no network, a read-only file system, a non-root user, no capabilities
+    and resource limits; sandbox images for Python 3.10 to 3.13 pinned by digest.
+  - Publication with an age seal, `/start`, judging of submissions read as data (file policy,
+    suspicion check, sealed fingerprints, re-run of failed hidden tests), result records.
+  - `ukemi try`: the whole cycle on a local forge, without GitHub.
+  - Versioned data contracts with golden files and generated JSON Schemas.
+  - CI: lint, types, import contracts, tests, zizmor, gitleaks, pip-audit, wheel smoke test.
+- Bench configurations for `mahmoud/boltons` and `wireservice/csvkit`.

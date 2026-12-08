@@ -1,0 +1,12 @@
+# The domain is pure (spec 5.1, 13.2): on top of import-linter, ban the APIs that read the
+# clock or the environment. datetime is allowed as a value type only.
+extend = "../../../pyproject.toml"
+
+[lint.flake8-tidy-imports.banned-api]
+"os.system".msg = "Use ukemi.adapters._process.run_command (argument list, no shell)."
+"subprocess.getoutput".msg = "Use ukemi.adapters._process.run_command."
+"subprocess.getstatusoutput".msg = "Use ukemi.adapters._process.run_command."
+"datetime.datetime.now".msg = "The domain never reads the clock: pass the time in."
+"datetime.datetime.utcnow".msg = "The domain never reads the clock: pass the time in."
+"datetime.datetime.today".msg = "The domain never reads the clock: pass the time in."
+"datetime.date.today".msg = "The domain never reads the clock: pass the time in."

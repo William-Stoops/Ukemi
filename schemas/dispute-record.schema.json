@@ -1,0 +1,65 @@
+{
+  "$defs": {
+    "DisputeReason": {
+      "description": "The only reasons a participant can give for a dispute (spec 8.6).",
+      "enum": [
+        "tests_too_narrow",
+        "tests_too_wide",
+        "ticket_unclear",
+        "environment",
+        "other"
+      ],
+      "title": "DisputeReason",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "description": "A participant contests a verdict.",
+  "properties": {
+    "attempt": {
+      "maximum": 10,
+      "minimum": 1,
+      "title": "Attempt",
+      "type": "integer"
+    },
+    "exercise_id": {
+      "pattern": "^\\d{4}-W\\d{2}-[0-9a-f]{4}$",
+      "title": "Exercise Id",
+      "type": "string"
+    },
+    "kind": {
+      "const": "dispute",
+      "default": "dispute",
+      "title": "Kind",
+      "type": "string"
+    },
+    "opened_at": {
+      "format": "date-time",
+      "title": "Opened At",
+      "type": "string"
+    },
+    "participant": {
+      "pattern": "^hmac:[0-9a-f]{16}$",
+      "title": "Participant",
+      "type": "string"
+    },
+    "reason_code": {
+      "$ref": "#/$defs/DisputeReason"
+    },
+    "version": {
+      "const": 1,
+      "default": 1,
+      "title": "Version",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "exercise_id",
+    "participant",
+    "attempt",
+    "reason_code",
+    "opened_at"
+  ],
+  "title": "DisputeRecord",
+  "type": "object"
+}

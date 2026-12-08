@@ -1,0 +1,34 @@
+# Exercise {{ exercise.id }}: {{ exercise.title | md_text }}
+
+- **Type:** {{ exercise.type }}{% if exercise.type == "injected_bug" %} (training only, never counted){% endif %}
+
+- **Target time:** {{ exercise.target_minutes }} minutes
+- **Judged attempts:** at most {{ exercise.max_attempts }}
+- **Open until:** {{ exercise.closes_at.strftime("%Y-%m-%d %H:%M UTC") }}
+
+## The ticket
+
+{{ ticket }}
+
+## How to take part
+
+1. Comment `/start` on the exercise issue. Your branch `answer/{{ exercise.id }}/<your-login>`
+   is created and the clock starts.
+2. Clone it, work with your usual tools (AI tools are allowed), push.
+3. Open a pull request from your answer branch to `{{ exercise.branch }}` and mark it ready for
+   review. Draft pull requests are never judged.
+
+## Rules
+
+- Change source code only, under: {% for source in exercise.environment.sources %}{{ source | md_code }}{% if not loop.last %}, {% endif %}{% endfor %}.
+  Changes to tests, test configuration, packaging files, `.github/` or `.ukemi/` are refused.
+- Hidden tests decide the verdict: `passed`, `partial` or `failed`. You see how many hidden
+  tests pass, never their content.
+- The reference change and an explanation are posted on the issue when the exercise closes.
+
+## Visibility, stated honestly
+
+Verdicts are posted on your pull request, so anyone with access to this repository can see
+them. Ukemi never computes or publishes a per-person score, ranking or history: readers see
+only a per-module map, and only for groups of at least three participants. Results must not be
+used to evaluate individuals.

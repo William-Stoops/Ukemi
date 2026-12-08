@@ -1,0 +1,7 @@
+# gitleaks configuration: the default rules, plus one narrow allowance.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "age recipients (age1...) are public keys by design; identities (AGE-SECRET-KEY-1...) stay covered"
+regexes = ['''^age1[02-9ac-hj-np-z]{58}$''']
