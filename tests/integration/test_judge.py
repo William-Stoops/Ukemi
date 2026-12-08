@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import ValidationError
 
+from tests.fakes import ScriptedScanner
 from ukemi.adapters.age_crypto import AgeCrypto
 from ukemi.adapters.git_cli import GitCli
 from ukemi.adapters.jsonl_store import JsonlStore
@@ -120,7 +121,9 @@ def world(tmp_path):
         seed="local/x:2026-W51:0",
         flaky=frozenset(),
     )  # fmt: skip
-    publication = PublishExercise(forge, crypto, clock).execute(bundle, CONFIG, keys.public)
+    publication = PublishExercise(forge, crypto, clock, ScriptedScanner()).execute(
+        bundle, CONFIG, keys.public
+    )
     clock.value += timedelta(minutes=5)
     StartAttempt(forge).execute(publication.exercise, "ada", publication.issue_number, "url")
     clock.value += timedelta(minutes=37)
@@ -293,7 +296,9 @@ def test_record_rejects_tampered_verdicts(world):
 def test_publishing_twice_is_a_no_op(world):
     forge, crypto, keys, clock, publication, tmp_path = world
     state = (tmp_path / "forge" / "forge.json").read_text()
-    again = PublishExercise(forge, crypto, clock).execute(world_bundle(), CONFIG, keys.public)
+    again = PublishExercise(forge, crypto, clock, ScriptedScanner()).execute(
+        world_bundle(), CONFIG, keys.public
+    )
     assert again.already_published
     assert again.branch == publication.branch
     assert (tmp_path / "forge" / "forge.json").read_text() == state
@@ -306,3 +311,20 @@ def test_existing_test_fingerprints_are_verified(tmp_path):
     (tmp_path / "tests" / "test_a.py").write_text("x")
     with pytest.raises(SecurityViolationError, match="fingerprint"):
         _verify_fingerprints(tmp_path, {"tests/test_a.py": "sha256:00"})
+
+
+def test_publication_with_a_secret_is_aborted_before_any_push(tmp_path):
+    from ukemi.ports.scanner import SecretFinding
+
+    clock = Clock()
+    crypto = AgeCrypto()
+    forge = LocalForge(tmp_path / "forge", clock)
+    scanner = ScriptedScanner((SecretFinding("src/pkg/settings.py", 3, "github-pat"),))
+    bundle = world_bundle()
+    with pytest.raises(
+        SecurityViolationError, match=r"1 secrets found in 1 files \(src/pkg/settings.py\)"
+    ):
+        PublishExercise(forge, crypto, clock, scanner).execute(
+            bundle, CONFIG, crypto.generate().public
+        )
+    assert forge.branch("exercise/2026-W51-a1b2") is None

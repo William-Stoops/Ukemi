@@ -1,0 +1,7 @@
+# The gitleaks configuration Ukemi always uses, whatever the scanned repository contains.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "age recipients (age1...) are public keys by design; identities stay covered"
+regexes = ['''^age1[02-9ac-hj-np-z]{58}$''']

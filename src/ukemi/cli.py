@@ -26,6 +26,7 @@ from ukemi import __version__, _logging
 from ukemi.adapters.age_crypto import AgeCrypto
 from ukemi.adapters.docker_sandbox import DockerSandbox
 from ukemi.adapters.git_cli import GitCli
+from ukemi.adapters.gitleaks import GitleaksScanner
 from ukemi.adapters.jsonl_store import JsonlStore
 from ukemi.adapters.local_forge import LocalForge
 from ukemi.adapters.local_sandbox import UnsafeLocalSandbox
@@ -324,7 +325,9 @@ def try_(
             generate=GenerateInjectedBug(
                 runner, ValidateCandidate(sandbox, vcs, work), randomness, work
             ),
-            publish=PublishExercise(forge, crypto, clock),
+            publish=PublishExercise(
+                forge, crypto, clock, GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
+            ),
             start=StartAttempt(forge),
             evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
             record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),

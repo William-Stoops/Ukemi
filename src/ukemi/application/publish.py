@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from ukemi.ports.clock import Clock
     from ukemi.ports.crypto import Crypto
     from ukemi.ports.forge import Forge
+    from ukemi.ports.scanner import SecretScanner
 
 EXERCISE_LABEL: Final = "ukemi-exercise"
+MAX_REPORTED_PATHS: Final = 20
 EXERCISE_JSON: Final = ".ukemi/exercise.json"
 SEAL_FILE: Final = ".ukemi/seal.age"
 
@@ -51,20 +53,22 @@ def fingerprints(tree: Path, test_paths: tuple[str, ...]) -> dict[str, str]:
 class PublishExercise:
     """Use case publishing a validated exercise to the forge."""
 
-    def __init__(self, forge: Forge, crypto: Crypto, clock: Clock) -> None:
+    def __init__(self, forge: Forge, crypto: Crypto, clock: Clock, scanner: SecretScanner) -> None:
         """Inject the ports."""
         self._forge = forge
         self._crypto = crypto
         self._clock = clock
+        self._scanner = scanner
 
     def execute(self, bundle: ExerciseBundle, config: UkemiConfig, recipient: str) -> Publication:
-        """Write ``EXERCISE.md``, ``exercise.json`` and the seal, push, open the issue.
+        """Scan for secrets, write the exercise files and the seal, push, open the issue.
 
         Publishing an id that already exists is a no-op. On a failure after the push, the
         branch is deleted again (compensating action).
 
         Raises:
-            SecurityViolationError: The exercise repository is not private.
+            SecurityViolationError: The exercise repository is not private, or the copy holds
+                a secret (spec 7.4 step 4; only paths are reported, never values).
             ForgeError: The forge refused an operation.
         """
         if not self._forge.is_private():
@@ -74,6 +78,14 @@ class PublishExercise:
         exercise = self._exercise_file(bundle, config, branch)
         if self._forge.branch(branch) is not None:
             return Publication(exercise, branch, None, already_published=True)
+        findings = self._scanner.scan_tree(bundle.tree)
+        if findings:
+            paths = sorted({finding.path for finding in findings})
+            listed = ", ".join(paths[:MAX_REPORTED_PATHS])
+            raise SecurityViolationError(
+                f"publication aborted: {len(findings)} secrets found in {len(paths)} files "
+                f"({listed}); remove them or add the paths to exclude"
+            )
         seal = SealContents(
             exercise_id=spec.id,
             hidden_tests=dict(bundle.hidden.files),
