@@ -1,0 +1,17 @@
+## Debrief: {{ title | md_text }}
+
+**What was wrong.** In {{ module | md_code }}, line {{ line }}, a deliberate bug was injected:
+{{ description | md_text }}.
+
+**The fix** restores the original line:
+
+```diff
+{{ reference_diff }}
+```
+
+**Why the hidden tests caught it.** {{ detecting }} existing test(s) exercise this line and
+failed with the bug; they were removed from your copy and used as the hidden tests.
+
+**Usual pitfalls.** Comparisons, boundaries and early returns are where small edits change
+behaviour silently: read the tests that cover a line before changing it, and check the edge
+cases (empty input, equality, first and last items).

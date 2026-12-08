@@ -1,0 +1,21 @@
+## Bug report: {{ area | md_text }}
+
+Users report that some behaviour of the **{{ area | md_text }}** part of the code base no longer
+works as documented. It used to work.
+
+### Expected behaviour
+
+{% for symptom in symptoms %}
+- {{ symptom | md_text }}
+{% endfor %}
+
+### What happens instead
+
+At least one of the behaviours above is broken.
+
+### Constraints
+
+- Fix the bug in the source code; keep the public interface unchanged.
+- Do not modify tests or test configuration: those changes are refused by the judge.
+
+_This is a training exercise (injected bug). It never counts in the mastery map._
