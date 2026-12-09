@@ -282,6 +282,7 @@ whether you are a person or a coding agent.
 - [Specification](docs/spec.md): the single source of truth for the MVP
 - [Open questions on the specification](docs/spec-questions.md)
 - [Architecture decision records](docs/adr/)
+- [Bench findings](docs/findings/): what the measurements showed, and what changed because of it
 - [Changelog](CHANGELOG.md)
 
 ## Licence
