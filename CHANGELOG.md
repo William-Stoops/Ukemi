@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `bench/review_experiment.py`: the kill test of the next exercise type. It plants a
+  mutation of spec 7.3 in the lines a validated change request adds, ships the result as
+  an agent's pull request with the tests that do not catch it, and asks P7 for a test that
+  fails on the pull request and passes on the healthy change, judged in the sandbox. One
+  sheet per exercise for the manual check; stop rule fixed in advance: 8 of 10 found fails
+  the series. `bench/` is now linted and type-checked by `make check`.
 - First bench finding (`docs/findings/2026-12-09-h6-change-requests.md`): on ten boltons
   runs with `gpt-6-luna`, an agent alone solves every change request, because Ukemi
   publishes only what its own model already solved. The H6 stop rule applies to change

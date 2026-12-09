@@ -100,6 +100,7 @@ max-complexity = 10
 "src/ukemi/domain/nodeids.py" = ["N802"]
 "src/ukemi/cli.py" = ["FBT002"] # Typer options are booleans with defaults
 "scripts/**" = ["T201", "D"]
+"bench/**" = ["T201", "D", "S311"]  # experiments print; a seeded shuffle needs no crypto
 
 # ---------------------------------------------------------------- mypy (spec 13.1)
 [tool.mypy]
