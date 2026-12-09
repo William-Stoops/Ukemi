@@ -36,6 +36,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-27 | Markdown fences around hidden test files, and the C2 reason | Implemented, to confirm |
 | Q-28 | Keeping the AI inputs and outputs of a local try | Implemented, to confirm |
 | Q-29 | Repairing a hidden test file that does not parse | Implemented, to confirm |
+| Q-30 | Parameters refused by OpenAI's reasoning models | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -435,3 +436,22 @@ wrapping Markdown fence is removed, to parse; the error names the file, the line
 message, never the code. The repair call sends the previous answer back as an assistant turn,
 followed by the error." In 11.5, each stage gains `repair_calls`, the repair calls it made. C2
 is unchanged.
+
+## Q-30: Parameters refused by OpenAI's reasoning models
+
+**Ambiguity.** Section 9.2 names OpenAI among the OpenAI-compatible endpoints, and section 9.3
+gives every prompt a temperature and a `max_output_tokens`. OpenAI's reasoning models (the GPT-5
+family and later) refuse the `max_tokens` parameter, asking for `max_completion_tokens`, and
+accept no temperature but their default: each call would end in HTTP 400. Other endpoints
+(Ollama, vLLM, Mistral) expect `max_tokens` and honour temperatures.
+
+**What the code does.** Requests start as before. When the endpoint answers HTTP 400 naming
+`max_tokens` or `temperature` in its error's `param` field, the adapter sends
+`max_completion_tokens` instead, or leaves the temperature out, retries, and keeps that choice
+for the rest of the run; the change is logged. Refused requests are not billed. A 400 naming any
+other parameter is reported as is, without dropping structured output. The seal still records
+the temperature of spec 9.3, which such a model did not apply.
+
+**Proposed change (9.2).** Under the OpenAI-compatible adapter: "when the endpoint refuses
+`max_tokens` or `temperature` by name, the adapter uses `max_completion_tokens` or the
+endpoint's default temperature for the rest of the run, and logs it."

@@ -166,6 +166,10 @@ Give the server a context window of at least 65,536 tokens first (for Ollama,
 `OLLAMA_CONTEXT_LENGTH=65536`, checked with `ollama ps`): the context pack alone holds up to
 60,000 characters, and a server whose window is too small cuts the prompt without an error.
 
+OpenAI works the same way: `provider: openai_compatible`, `base_url: "https://api.openai.com/v1"`,
+the model id, and the key in `UKEMI_LLM_API_KEY`. Its reasoning models refuse `max_tokens` and
+custom temperatures; Ukemi notices it on the first call and adapts.
+
 Your project must meet the prerequisites of the specification: Python 3.10 to 3.13, a green
 pytest suite under 10 minutes that needs no network, an editable install command, and at most
 about 5,000 tests (the judge caps its report at 5 MB).

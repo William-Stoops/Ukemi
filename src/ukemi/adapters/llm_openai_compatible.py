@@ -3,7 +3,9 @@
 Covers OpenAI, Mistral, vLLM, Ollama and internal gateways. The endpoint's native JSON-schema
 structured output is used when it accepts it; when it refuses the ``response_format`` (HTTP 400),
 the adapter falls back once and for all to plain JSON instructions carrying the schema. pydantic
-validates the answer either way, with one repair call.
+validates the answer either way, with one repair call. An HTTP 400 naming ``max_tokens`` or
+``temperature``, as OpenAI's reasoning models send, switches to ``max_completion_tokens`` or to
+the endpoint's default temperature for the rest of the run (Q-30).
 
 Logs carry the prompt id and version, model, tokens, cost, latency and outcome; never content.
 """
@@ -11,6 +13,7 @@ Logs carry the prompt id and version, model, tokens, cost, latency and outcome; 
 from __future__ import annotations
 
 import json
+import logging
 import random
 import time
 from typing import TYPE_CHECKING, Any, Final
@@ -35,6 +38,8 @@ if TYPE_CHECKING:
 
     from ukemi.domain.costs import Prices
     from ukemi.ports.llm import Completion, RenderedPrompt
+
+log = logging.getLogger("ukemi.ai")
 
 DEFAULT_TIMEOUT_S: Final = 120.0
 _DECLINED: Final = frozenset({"content_filter"})
@@ -76,6 +81,9 @@ class OpenAICompatibleLlm:
         self._jitter = jitter
         self._json_schema = True
         self._reasoning_effort = reasoning_effort
+        # OpenAI's reasoning models refuse both; the endpoint says so once and we remember it.
+        self._length_parameter = "max_tokens"
+        self._send_temperature = True
         headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
         self._client = httpx.Client(
             base_url=base_url.rstrip("/") + "/",
@@ -126,9 +134,10 @@ class OpenAICompatibleLlm:
         request: dict[str, Any] = {
             "model": self._model,
             "messages": [{"role": "system", "content": system}, *conversation(prompt.user, repair)],
-            "temperature": temperature,
-            "max_tokens": max_tokens,
+            self._length_parameter: max_tokens,
         }
+        if self._send_temperature:
+            request["temperature"] = temperature
         if self._reasoning_effort is not None:
             request["reasoning_effort"] = self._reasoning_effort
         if self._json_schema:
@@ -158,7 +167,13 @@ class OpenAICompatibleLlm:
             return self._request(prompt, repair, name, schema, temperature, max_tokens)
 
         response = self._post(request())
-        if response.status_code == httpx.codes.BAD_REQUEST and self._json_schema:
+        while response.status_code == httpx.codes.BAD_REQUEST and self._drop_refused(response):
+            response = self._post(request())
+        if (
+            response.status_code == httpx.codes.BAD_REQUEST
+            and self._json_schema
+            and _refused_parameter(response) in {None, "response_format"}
+        ):
             # Maybe no native structured output here: try plain JSON instructions once, and
             # keep them for later calls only if that works.
             self._json_schema = False
@@ -170,6 +185,24 @@ class OpenAICompatibleLlm:
         if response.status_code != httpx.codes.OK:
             raise http_error(response)
         return self._answer(response.json())
+
+    def _drop_refused(self, response: httpx.Response) -> bool:
+        """Stop sending what the endpoint names as refused (Q-30); False if nothing is left.
+
+        OpenAI's reasoning models answer HTTP 400 naming ``max_tokens`` (they want
+        ``max_completion_tokens``) or ``temperature`` (only their default is accepted). Each
+        change is made once and kept for the later calls of the run.
+        """
+        refused = _refused_parameter(response)
+        if refused == "max_tokens" and self._length_parameter == "max_tokens":
+            self._length_parameter = "max_completion_tokens"
+            log.info("the endpoint wants max_completion_tokens: sent from now on")
+            return True
+        if refused == "temperature" and self._send_temperature:
+            self._send_temperature = False
+            log.warning("the endpoint refuses the prompt temperatures: its default applies")
+            return True
+        return False
 
     def _answer(self, body: dict[str, Any]) -> RawAnswer:
         usage = _usage(body.get("usage") or {})
@@ -192,6 +225,19 @@ class OpenAICompatibleLlm:
         return RawAnswer(
             str(message.get("content") or ""), str(body.get("model") or self._model), usage
         )
+
+
+def _refused_parameter(response: httpx.Response) -> str | None:
+    """The request parameter an HTTP 400 names, in OpenAI's error shape, if any."""
+    try:
+        payload = response.json()
+    except ValueError:
+        return None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    param = error.get("param") if isinstance(error, dict) else None
+    if not isinstance(param, str) or not param:
+        return None
+    return "response_format" if param.startswith("response_format") else param
 
 
 def _usage(raw: dict[str, Any]) -> TokenUsage:

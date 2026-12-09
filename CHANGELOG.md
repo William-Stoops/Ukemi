@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- OpenAI's reasoning models work through the OpenAI-compatible adapter: an HTTP 400 naming
+  `max_tokens` or `temperature` switches to `max_completion_tokens` or to the model's default
+  temperature for the rest of the run (Q-30).
 - P2's output model requires every hidden test file to parse once a wrapping Markdown fence is
   removed, so a syntax error gets the single repair call of spec 9.2 instead of discarding the
   candidate; the error names the file, line and parser message, never the code (Q-29).
