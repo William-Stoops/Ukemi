@@ -121,15 +121,20 @@ def test_schema_is_strict_and_keeps_only_supported_keywords():
     assert "minItems" not in json.dumps(schema)
 
 
-def test_one_repair_call_then_success():
-    server = Server(message({"files": {}, "fail_to_pass": ["a"]}), message(GOOD))
+def test_the_repair_call_shows_the_rejected_answer_then_the_problems():
+    rejected = {"files": {}, "fail_to_pass": ["a"]}
+    server = Server(message(rejected), message(GOOD))
     completion = adapter(server).complete(
         PROMPT, HiddenTestsAnswer, temperature=0.2, max_output_tokens=10
     )
     assert completion.output.fail_to_pass == ["a", "b", "c"]
-    repair = server.body(1)["messages"][0]["content"]
-    assert "fail_to_pass" in repair
-    assert "rejected" in repair
+    assert completion.repair_calls == 1
+    request, answer, problems = server.body(1)["messages"]
+    assert [m["role"] for m in (request, answer, problems)] == ["user", "assistant", "user"]
+    assert request == server.body(0)["messages"][0]
+    assert json.loads(answer["content"]) == rejected
+    assert "fail_to_pass" in problems["content"]
+    assert "rejected" in problems["content"]
     assert completion.usage.input_tokens == 2000
 
 
@@ -139,6 +144,9 @@ def test_second_invalid_answer_fails_and_reports_the_cost():
         adapter(server).complete(PROMPT, HiddenTestsAnswer, temperature=0.2, max_output_tokens=10)
     assert raised.value.cost_eur > 0
     assert not raised.value.retryable
+    assert raised.value.repair_calls == 1
+    assert "Invalid JSON" in str(raised.value)  # the problems, never the answer itself
+    assert "still not json" not in str(raised.value)
 
 
 @pytest.mark.parametrize(

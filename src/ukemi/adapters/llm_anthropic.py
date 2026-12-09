@@ -24,7 +24,9 @@ from pydantic import BaseModel
 
 from ukemi.adapters._llm_common import (
     RawAnswer,
+    Repair,
     complete_with_repair,
+    conversation,
     http_error,
     provider_schema,
     send_with_retries,
@@ -121,11 +123,15 @@ class AnthropicLlm:
             prompt,
             output_model,
             self._prices,
-            lambda user: self._call(prompt, user, schema, max_output_tokens),
+            lambda repair: self._call(prompt, repair, schema, max_output_tokens),
         )
 
     def _request(
-        self, prompt: RenderedPrompt, user: str, schema: dict[str, Any], max_tokens: int
+        self,
+        prompt: RenderedPrompt,
+        repair: Repair | None,
+        schema: dict[str, Any],
+        max_tokens: int,
     ) -> dict[str, Any]:
         system: list[dict[str, Any]] = []
         if prompt.context:
@@ -140,7 +146,7 @@ class AnthropicLlm:
             "model": self._model,
             "max_tokens": max_tokens,
             "system": system,
-            "messages": [{"role": "user", "content": user}],
+            "messages": conversation(prompt.user, repair),
             "output_config": output_config,
         }
         if self._model in FALLBACK_MODELS:
@@ -148,9 +154,13 @@ class AnthropicLlm:
         return request
 
     def _call(
-        self, prompt: RenderedPrompt, user: str, schema: dict[str, Any], max_tokens: int
+        self,
+        prompt: RenderedPrompt,
+        repair: Repair | None,
+        schema: dict[str, Any],
+        max_tokens: int,
     ) -> RawAnswer:
-        request = self._request(prompt, user, schema, max_tokens)
+        request = self._request(prompt, repair, schema, max_tokens)
         response = send_with_retries(
             lambda: self._client.post("/v1/messages", json=request),
             sleep=self._sleep,

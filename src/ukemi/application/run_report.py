@@ -39,6 +39,7 @@ class RunReportBuilder:
         check: str | None = None,
         reason: str | None = None,
         cost_eur: float = 0.0,
+        repair_calls: int = 0,
     ) -> None:
         """Append one stage."""
         self._stages.append(
@@ -47,6 +48,7 @@ class RunReportBuilder:
                 status=status,
                 duration_s=round(duration_s, 3),
                 cost_eur=round(max(0.0, cost_eur), 6),
+                repair_calls=max(0, repair_calls),
                 candidate=candidate,
                 check=check,
                 reason=reason[:500] if reason else None,
@@ -59,6 +61,7 @@ class RunReportBuilder:
         name: str,
         candidate: int | None = None,
         spent: Callable[[], float] | None = None,
+        repairs: Callable[[], int] | None = None,
     ) -> Iterator[None]:
         """Time a stage; a ``UkemiError`` is recorded as rejected or failed, then re-raised.
 
@@ -66,12 +69,18 @@ class RunReportBuilder:
             name: Stage name.
             candidate: Candidate number, for stages of the candidate loop.
             spent: Reads the money spent so far; the stage records what it added (H7).
+            repairs: Reads the repair calls made so far; the stage records how many it added,
+                so the bench tells first-answer yield from yield after repair (Q-29).
         """
         started = time.monotonic()
         spent_before = spent() if spent else 0.0
+        repairs_before = repairs() if repairs else 0
 
         def cost() -> float:
             return spent() - spent_before if spent else 0.0
+
+        def repaired() -> int:
+            return repairs() - repairs_before if repairs else 0
 
         try:
             yield
@@ -84,6 +93,7 @@ class RunReportBuilder:
                 check=err.check,
                 reason=err.detail,
                 cost_eur=cost(),
+                repair_calls=repaired(),
             )
             raise
         except UkemiError as err:
@@ -94,10 +104,16 @@ class RunReportBuilder:
                 candidate=candidate,
                 reason=str(err),
                 cost_eur=cost(),
+                repair_calls=repaired(),
             )
             raise
         self.add(
-            name, StageStatus.OK, time.monotonic() - started, candidate=candidate, cost_eur=cost()
+            name,
+            StageStatus.OK,
+            time.monotonic() - started,
+            candidate=candidate,
+            cost_eur=cost(),
+            repair_calls=repaired(),
         )
 
     def count_candidate(self) -> int:

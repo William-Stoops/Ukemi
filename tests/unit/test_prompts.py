@@ -3,7 +3,7 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from ukemi.adapters._llm_common import provider_schema
+from ukemi.adapters._llm_common import OutputInvalidError, parse_output, provider_schema
 from ukemi.prompts import PROMPTS, render
 from ukemi.prompts.schema import HiddenTests, ProposedChanges
 
@@ -100,3 +100,29 @@ def test_p4_to_p7_render_and_have_the_spec_settings():
     assert "hidden" not in p7.user.lower()
     assert PROMPTS["P6"].temperature == 0.0
     assert {PROMPTS[p].version for p in PROMPTS} == {1}
+
+
+GEMMA_TYPO = '"""Tests for the new category."\n\ndef test_a():\n    """Doc."""\n    assert 1\n"""'
+
+
+def test_a_hidden_test_file_must_parse_once_its_fence_is_removed():
+    fenced = {"path": "tests/_ukemi/test_a.py", "content": "```python\ndef test_a(): pass\n```"}
+    hidden = HiddenTests.model_validate({"files": [fenced], "fail_to_pass": ["a", "b", "c"]})
+    assert hidden.files[0].content == "def test_a(): pass\n"
+
+
+def test_a_file_that_does_not_parse_is_located_without_quoting_it():
+    answer = {
+        "files": [
+            {"path": "tests/_ukemi/test_ok.py", "content": "def test_ok(): pass\n"},
+            {"path": "tests/_ukemi/test_typo.py", "content": GEMMA_TYPO},
+        ],
+        "fail_to_pass": ["a", "b", "c"],
+    }
+    with pytest.raises(OutputInvalidError) as caught:
+        parse_output(json.dumps(answer), HiddenTests)
+    summary = caught.value.summary
+    assert summary.startswith("files.1.content: ")
+    assert "SyntaxError at line 4 of 6: invalid syntax" in summary
+    for quoted in ("Tests for the new category", "Doc.", "assert"):
+        assert quoted not in summary

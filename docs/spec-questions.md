@@ -35,6 +35,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-26 | Reasoning of thinking models behind an OpenAI-compatible endpoint | Implemented, to confirm |
 | Q-27 | Markdown fences around hidden test files, and the C2 reason | Implemented, to confirm |
 | Q-28 | Keeping the AI inputs and outputs of a local try | Implemented, to confirm |
+| Q-29 | Repairing a hidden test file that does not parse | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -408,3 +409,29 @@ writes the prompts and answers of the run to `OUT/ai-io`, readable by its owner 
 operator debugging on their own repository; refused when `CI=true`." In 13.2, Logging: "Never
 log secrets, code, prompts, completions or test content (the files of `sim try --keep-ai-io`
 are not logs); a canary test enforces it."
+
+## Q-29: Repairing a hidden test file that does not parse
+
+**Ambiguity.** Section 9.2 allows one repair call when an answer does not validate against its
+output model, but P2's output model does not require its files to parse, so a syntax error
+(frequent with open-weight models) discards the whole candidate through C2. On the bench run of
+`gemma4:12b` on the shop fixture, the only candidate was lost to a docstring opened with three
+quotes and closed with one. The repair call also does not show the model its previous answer:
+it repeats the prompt followed by the problems, so the model draws a new answer instead of
+correcting the one it wrote.
+
+**What the code does.** P2's output model requires every hidden test file, once a wrapping
+Markdown fence is removed (Q-27, first, so that a fenced file never spends the repair call), to
+parse. The error names the file by its position (`files.1.content`), the line and the parser
+message, for example "SyntaxError at line 4 of 6: invalid syntax", never the offending line. The
+repair call sends the previous answer back as an assistant turn, followed by the problems, for
+every output model. An answer still invalid after it fails the stage with those problems in its
+reason. C2 is unchanged and still checks every file. The run report counts repair calls per
+stage (`repair_calls`); each AI stage runs one prompt, so the count is per prompt and per
+candidate, and the bench can tell first-answer yield from yield after repair, which AC-10 needs.
+
+**Proposed change (9.2, 7.2 and 11.5).** In 9.2: "P2's output model requires every file, once a
+wrapping Markdown fence is removed, to parse; the error names the file, the line and the parser
+message, never the code. The repair call sends the previous answer back as an assistant turn,
+followed by the error." In 11.5, each stage gains `repair_calls`, the repair calls it made. C2
+is unchanged.

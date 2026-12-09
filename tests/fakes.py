@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel
 
+from ukemi.adapters._llm_common import OutputInvalidError, invalid_after_repair, parse_output
 from ukemi.domain.costs import TokenUsage
 from ukemi.domain.errors import ProviderError
 from ukemi.ports.llm import Completion, RenderedPrompt
@@ -13,10 +15,21 @@ from ukemi.ports.scanner import SecretFinding
 
 
 @dataclass
-class ScriptedLlm:
-    """Answers each call with the next scripted output (a dict, a JSON string or an error)."""
+class Repaired:
+    """A scripted answer that the adapter obtained with its single repair call."""
 
-    answers: list[dict | str | ProviderError]
+    answer: dict | str
+
+
+@dataclass
+class ScriptedLlm:
+    """Answers each call with the next scripted output (a dict, a JSON string or an error).
+
+    Like a real adapter, an answer that does not validate raises the ``ProviderError`` of a
+    failed repair call, and a ``Repaired`` answer reports one repair call.
+    """
+
+    answers: list[dict | str | Repaired | ProviderError]
     cost_eur: float = 0.01
     model: str = "scripted-model"
     prompts: list[RenderedPrompt] = field(default_factory=list)
@@ -28,12 +41,18 @@ class ScriptedLlm:
         answer = self.answers.pop(0)
         if isinstance(answer, ProviderError):
             raise answer
-        if isinstance(answer, str):
-            output = output_model.model_validate_json(answer)
-        else:
-            output = output_model.model_validate(answer)
+        repairs = 0
+        if isinstance(answer, Repaired):
+            answer, repairs = answer.answer, 1
+        text = answer if isinstance(answer, str) else json.dumps(answer)
+        try:
+            output = parse_output(text, output_model)
+        except OutputInvalidError as err:
+            raise invalid_after_repair(err.summary, cost_eur=2 * self.cost_eur) from err
         assert isinstance(output, BaseModel)
-        return Completion(output, TokenUsage(100, 50), self.cost_eur, self.model, 0.1)
+        return Completion(
+            output, TokenUsage(100, 50), self.cost_eur, self.model, 0.1, repair_calls=repairs
+        )
 
 
 @dataclass

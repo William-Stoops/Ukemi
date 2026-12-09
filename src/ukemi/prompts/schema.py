@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from ukemi.domain.change_request import parse_problem, strip_code_fence
 
 
 class _Answer(BaseModel):
@@ -36,10 +38,21 @@ class ProposedChanges(_Answer):
 
 
 class HiddenTestFile(_Answer):
-    """One pytest file under tests/_ukemi/."""
+    """One pytest file under tests/_ukemi/; it must parse once any wrapping fence is removed."""
 
     path: str = Field(min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=40_000)
+
+    @field_validator("content")
+    @classmethod
+    def _parses_once_unfenced(cls, content: str) -> str:
+        # The fence goes first: a fenced file is fixed silently (Q-27) and must not spend the
+        # single repair call that a real syntax error gets (Q-29). C2 still checks again.
+        clean = strip_code_fence(content)
+        problem = parse_problem(clean)
+        if problem is not None:
+            raise ValueError(f"the file does not parse ({problem})")
+        return clean
 
 
 class HiddenTests(_Answer):
