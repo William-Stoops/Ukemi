@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- First bench finding (`docs/findings/2026-12-09-h6-change-requests.md`): on ten boltons
+  runs with `gpt-6-luna`, an agent alone solves every change request, because Ukemi
+  publishes only what its own model already solved. The H6 stop rule applies to change
+  requests; the next prototype is a pull request with a planted bug, measured against a
+  real agent baseline.
 - `ai.min_output_tokens`: the least output ceiling of any prompt, 25,000 by default when
   `ai.reasoning_effort` asks for reasoning, so that reasoning models are not cut at
   `max_tokens` on P4 to P6 (Q-31). The ceilings of spec 9.3 are never lowered.
