@@ -97,6 +97,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `bench/review_experiment.py` applied its stop rule to an absolute count: four bugs found
+  out of four judged read as "the series survives". A series now keeps drawing run indexes
+  until ten exercises are judged, is inconclusive below ten, and each run index leaves its
+  run report so a generation that published nothing can be explained.
 - A provider failure in the blind solve (P7) discarded a validated candidate, although P7
   is a signal, not a gate, in M1 (spec 7.2, step 8): the stage is now recorded as failed,
   the seal says `error`, and the candidate goes on to the debrief.
