@@ -11,7 +11,7 @@ from pydantic import BaseModel
 
 from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm
 from ukemi.domain.costs import Prices
-from ukemi.domain.errors import ProviderError
+from ukemi.domain.errors import ConfigError, ProviderError
 from ukemi.ports.llm import RenderedPrompt
 
 CONTEXT = "CONTEXT_CANARY_5d0e"
@@ -238,3 +238,19 @@ def test_a_failed_call_is_logged_too_without_content(caplog):
     assert "cut at max_tokens" in caplog.text
     for forbidden in (CONTEXT, "refunds", "secret title"):
         assert forbidden not in caplog.text
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_refused_credentials_end_the_run_without_quoting_the_provider(status):
+    # A provider may echo part of the key in its message; a missing key must not cost a run.
+    leaky = httpx.Response(
+        status,
+        json={"error": {"type": "invalid_request_error", "message": "Bad key: sk-ab****wxyz"}},
+    )
+    server = Server(leaky)
+    with pytest.raises(ConfigError, match="UKEMI_LLM_API_KEY") as caught:
+        adapter(server, api_key="sk-abcdwxyz").complete(
+            PROMPT, Ideas, temperature=0.2, max_output_tokens=10
+        )
+    assert "sk-" not in str(caught.value)
+    assert len(server.requests) == 1

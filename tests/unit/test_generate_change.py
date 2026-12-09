@@ -17,7 +17,12 @@ from ukemi.application.validate import ValidateCandidate
 from ukemi.config import parse_config
 from ukemi.contracts.run_report import RunOutcome, StageStatus
 from ukemi.domain.costs import Prices
-from ukemi.domain.errors import BudgetExceededError, GenerationFailedError, ProviderError
+from ukemi.domain.errors import (
+    BudgetExceededError,
+    ConfigError,
+    GenerationFailedError,
+    ProviderError,
+)
 from ukemi.domain.models import (
     ModuleFacts,
     ModuleProfile,
@@ -350,6 +355,12 @@ def test_a_provider_failure_in_the_blind_solve_keeps_the_candidate(tmp_path):
         "the answer was cut at max_tokens",
     )
     assert stages[-1].name == "write_debrief"
+
+
+def test_refused_credentials_stop_generation_at_the_first_call(tmp_path):
+    refused = ConfigError("the AI provider refused the credentials (HTTP 401)")
+    with pytest.raises(ConfigError, match="credentials"):
+        generate(tmp_path, [refused, *FULL])
 
 
 def test_provider_errors_discard_the_candidate(tmp_path):

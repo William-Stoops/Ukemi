@@ -58,7 +58,7 @@ from ukemi.domain import change_request, mutation, nodeids
 from ukemi.domain.change_request import parse_problem
 from ukemi.domain.context_pack import SourceFile, assemble, wrap
 from ukemi.domain.diffs import unified_diff
-from ukemi.domain.errors import CheckFailedError, UkemiError
+from ukemi.domain.errors import CheckFailedError, ConfigError, UkemiError
 from ukemi.domain.models import TestOutcome
 from ukemi.ports.llm import RenderedPrompt
 from ukemi.prompts.schema import HiddenTestFile, SourceEdit
@@ -404,6 +404,9 @@ def main() -> None:
             report, outcome = RunReportBuilder(f"review-{index}"), RunOutcome.VALIDATED
             try:
                 rows.append(one(bench, index, options.out, report, options.series))
+            except ConfigError as err:  # a refused key or a bad setting fails every index
+                print(f"run {index}: stopped: {err}", flush=True)
+                break
             except UkemiError as err:
                 rows.append({"index": str(index), "verdict": f"skipped: {err}"})
                 outcome = RunOutcome.NOTHING_PUBLISHED
