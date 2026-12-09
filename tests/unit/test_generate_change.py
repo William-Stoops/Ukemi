@@ -171,7 +171,7 @@ def make_analysis(tmp_path):
     )
 
 
-def generate(tmp_path, answers, budget=1.0, blind_solve=True):
+def generate(tmp_path, answers, budget=1.0, blind_solve=True, config=CONFIG):
     work = tmp_path / "work"
     work.mkdir(parents=True)
     scripted = ScriptedLlm(answers, cost_eur=0.01)
@@ -183,7 +183,7 @@ def generate(tmp_path, answers, budget=1.0, blind_solve=True):
     report = RunReportBuilder("run")
     run = ChangeRequestRun(
         make_analysis(tmp_path / "repo"),
-        CONFIG,
+        config,
         2026,
         51,
         ("Old exercise",),
@@ -228,6 +228,16 @@ def test_first_valid_candidate_wins(tmp_path):
     assert stages[1].cost_eur == pytest.approx(0.01)
     assert all(s.status is StageStatus.OK for s in stages)
     assert stages[7].reason == "agent alone: passed, hidden tests 3/3, regressions 0"
+
+
+def test_output_ceilings_rise_to_the_configured_floor_never_below_the_spec(tmp_path):
+    ai = CONFIG.ai.model_copy(update={"min_output_tokens": 10_000})
+    config = CONFIG.model_copy(update={"ai": ai})
+    _, _, scripted, _ = generate(tmp_path, list(FULL), config=config)
+    # P1, P2, P3, P4, P6, P7, P5: 8,000, 16,000 and 4,000 in spec 9.3, floored at 10,000.
+    assert scripted.max_output_tokens == [10_000, 16_000, 16_000, 10_000, 10_000, 16_000, 10_000]
+    _, _, default, _ = generate(tmp_path / "default", list(FULL))
+    assert default.max_output_tokens == [8_000, 16_000, 16_000, 4_000, 4_000, 16_000, 4_000]
 
 
 def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp_path):

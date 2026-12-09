@@ -157,11 +157,15 @@ class _Loop:
             repairs=lambda: self.llm.repair_calls,
         )
 
+    def ceiling(self, prompt_id: str) -> int:
+        """The output ceiling of a prompt: spec 9.3, raised when the model reasons (Q-31)."""
+        return max(PROMPTS[prompt_id].max_output_tokens, self.run_.config.ai.output_floor)
+
     def ask[T: BaseModel](self, prompt_id: str, output: type[T], **variables: object) -> T:
         spec = PROMPTS[prompt_id]
         prompt = render(prompt_id, context=self.context, nonce=self.run_.nonce, **variables)
         completion = self.llm.complete(
-            prompt, output, temperature=spec.temperature, max_output_tokens=spec.max_output_tokens
+            prompt, output, temperature=spec.temperature, max_output_tokens=self.ceiling(prompt_id)
         )
         return completion.output
 
@@ -278,7 +282,7 @@ class _Loop:
             )  # fmt: skip
             review = self.llm.complete(
                 prompt, Review, temperature=spec.temperature,
-                max_output_tokens=spec.max_output_tokens,
+                max_output_tokens=self.ceiling("P6"),
             ).output  # fmt: skip
             change_request.check_review(review.scores(), review.verdict)
         return review

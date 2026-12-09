@@ -37,6 +37,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-28 | Keeping the AI inputs and outputs of a local try | Implemented, to confirm |
 | Q-29 | Repairing a hidden test file that does not parse | Implemented, to confirm |
 | Q-30 | Parameters refused by OpenAI's reasoning models | Implemented, to confirm |
+| Q-31 | Output ceilings of reasoning models | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -455,3 +456,23 @@ the temperature of spec 9.3, which such a model did not apply.
 **Proposed change (9.2).** Under the OpenAI-compatible adapter: "when the endpoint refuses
 `max_tokens` or `temperature` by name, the adapter uses `max_completion_tokens` or the
 endpoint's default temperature for the rest of the run, and logs it."
+
+## Q-31: Output ceilings of reasoning models
+
+**Ambiguity.** Section 9.3 gives each prompt a `max_output_tokens`: 8,000 for P1, 16,000 for P2,
+P3 and P7, 4,000 for P4, P5 and P6. Reasoning models count their reasoning against the same limit
+as the answer, and OpenAI advises reserving at least 25,000 tokens for both. With reasoning on,
+P4 to P6 would be cut at `max_tokens`, which fails the call and discards the candidate (seen
+with Gemma 4 on Ollama before Q-26). Claude models that think before answering face the same
+limit.
+
+**What the code does.** `ai.min_output_tokens` (from 1,000 to 128,000) raises every prompt's
+ceiling to at least that value; the ceilings of 9.3 are never lowered. When it is unset and
+`ai.reasoning_effort` asks for reasoning (anything but `none`), the floor is 25,000. Otherwise
+the ceilings of 9.3 apply unchanged. The pre-call budget estimate uses the raised ceiling, so it
+stays a worst case (Q-22).
+
+**Proposed change (6.4 and 9.3).** Add to the table of 6.4: "`ai.min_output_tokens` | int or
+null | null | Least output ceiling of any prompt; 25,000 when `ai.reasoning_effort` asks for
+reasoning". In 9.3: "a prompt's `max_output_tokens` is raised to `ai.min_output_tokens` when that
+is higher".
