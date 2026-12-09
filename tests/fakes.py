@@ -34,10 +34,12 @@ class ScriptedLlm:
     model: str = "scripted-model"
     prompts: list[RenderedPrompt] = field(default_factory=list)
     temperatures: list[float] = field(default_factory=list)
+    max_output_tokens: list[int] = field(default_factory=list)
 
     def complete(self, prompt, output_model, *, temperature, max_output_tokens):
         self.prompts.append(prompt)
         self.temperatures.append(temperature)
+        self.max_output_tokens.append(max_output_tokens)
         answer = self.answers.pop(0)
         if isinstance(answer, ProviderError):
             raise answer

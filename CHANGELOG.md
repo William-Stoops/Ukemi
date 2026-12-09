@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ai.min_output_tokens`: the least output ceiling of any prompt, 25,000 by default when
+  `ai.reasoning_effort` asks for reasoning, so that reasoning models are not cut at
+  `max_tokens` on P4 to P6 (Q-31). The ceilings of spec 9.3 are never lowered.
 - The run report gives the verdict of the blind solve (P7) on its stage, counts only, for
   example "agent alone: passed, hidden tests 4/4, regressions 0", so the bench can follow H6
   without opening the seal.

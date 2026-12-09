@@ -94,6 +94,37 @@ def test_reasoning_effort_is_unset_by_default_and_only_for_compatible_endpoints(
         parse_config(local.replace("reasoning_effort: none", "reasoning_effort: extreme"))
 
 
+def test_output_ceilings_are_raised_when_the_model_reasons():
+    # A reasoning model spends its output tokens on reasoning first (Q-31).
+    assert parse_config(MINIMAL).ai.output_floor == 0
+    local = MINIMAL.replace(
+        "provider: anthropic,",
+        "provider: openai_compatible, base_url: 'https://api.openai.com/v1', ",
+    )
+    assert (
+        parse_config(
+            local.replace("model: m,", "model: m, reasoning_effort: none,")
+        ).ai.output_floor
+        == 0
+    )
+    assert (
+        parse_config(local.replace("model: m,", "model: m, reasoning_effort: low,")).ai.output_floor
+        == 25_000
+    )
+    explicit = local.replace(
+        "model: m,", "model: m, reasoning_effort: low, min_output_tokens: 40000,"
+    )
+    assert parse_config(explicit).ai.output_floor == 40_000
+    claude = MINIMAL.replace("model: m,", "model: m, min_output_tokens: 32000,")
+    assert parse_config(claude).ai.output_floor == 32_000
+
+
+@pytest.mark.parametrize("tokens", [999, 128_001])
+def test_min_output_tokens_is_bounded(tokens):
+    with pytest.raises(ConfigError, match="min_output_tokens"):
+        parse_config(MINIMAL.replace("model: m,", f"model: m, min_output_tokens: {tokens},"))
+
+
 def test_unsupported_python_is_rejected():
     with pytest.raises(ConfigError, match="python"):
         parse_config(MINIMAL.replace('"3.12"', '"3.9"'))

@@ -26,6 +26,20 @@
           "title": "Budget Eur",
           "type": "number"
         },
+        "min_output_tokens": {
+          "anyOf": [
+            {
+              "maximum": 128000,
+              "minimum": 1000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Min Output Tokens"
+        },
         "model": {
           "maxLength": 200,
           "minLength": 1,

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, Final, Literal, Self
 
 import yaml
 from pydantic import (
@@ -118,6 +118,10 @@ class Prices(_Section):
     output: float = Field(ge=0)
 
 
+# Output tokens OpenAI advises reserving for reasoning and answer together (Q-31).
+REASONING_OUTPUT_FLOOR: Final = 25_000
+
+
 class AiConfig(_Section):
     """The AI provider the client approved."""
 
@@ -132,6 +136,19 @@ class AiConfig(_Section):
     # A thinking model spends its output tokens on reasoning before it answers, and long answers
     # get cut; "none" turns the reasoning off on Ollama (Q-26). Sent only when set.
     reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
+    # A reasoning model counts its reasoning against the same output limit as its answer, so
+    # the 4,000 tokens of P4 to P6 cut it off (Q-31). Null: 25,000 when reasoning_effort asks
+    # for reasoning, as OpenAI advises, and the ceilings of spec 9.3 otherwise.
+    min_output_tokens: int | None = Field(default=None, ge=1_000, le=128_000)
+
+    @property
+    def output_floor(self) -> int:
+        """The least output ceiling of any prompt; 0 keeps the ceilings of spec 9.3."""
+        if self.min_output_tokens is not None:
+            return self.min_output_tokens
+        if self.reasoning_effort not in {None, "none"}:
+            return REASONING_OUTPUT_FLOOR
+        return 0
 
     @model_validator(mode="after")
     def _provider_specific_keys(self) -> Self:
