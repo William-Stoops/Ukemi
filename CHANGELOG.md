@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Series 2 of `bench/review_experiment.py` (`--series model`): the model plants a realistic
+  bug itself (forgotten case, wrong field, wrong unit, boundary on the wrong side, wrong
+  default) that contradicts the ticket, only in the lines the pull request adds; three
+  attempts, each told why the last was refused. The pull request now shows every file the
+  reference changes, and each sheet shows the planted bug for the manual check.
 - `bench/review_experiment.py`: the kill test of the next exercise type. It plants a
   mutation of spec 7.3 in the lines a validated change request adds, ships the result as
   an agent's pull request with the tests that do not catch it, and asks P7 for a test that

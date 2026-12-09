@@ -34,3 +34,19 @@ def test_added_lines_are_the_lines_the_change_inserts_or_rewrites():
     new = "a\nB\nc\nd\n"
     assert experiment.added_lines(old, new) == frozenset({2, 4})
     assert experiment.added_lines("", "x\ny\n") == frozenset({1, 2})
+
+
+BASE = "def f(x):\n    return x\n"
+HEALTHY = "def f(x):\n    return x\n\n\ndef fee(member):\n    if member:\n        return 2\n    return 5\n"
+
+
+def test_a_bug_in_the_lines_the_pull_request_adds_is_inside_it():
+    buggy = HEALTHY.replace("return 2", "return 5")
+    assert not experiment.outside_pr(BASE, HEALTHY, buggy)
+    forgotten = HEALTHY.replace("    if member:\n        return 2\n", "")
+    assert not experiment.outside_pr(BASE, HEALTHY, forgotten)
+
+
+def test_a_bug_in_the_code_the_pull_request_did_not_touch_is_outside_it():
+    assert experiment.outside_pr(BASE, HEALTHY, HEALTHY.replace("return x", "return -x"))
+    assert experiment.outside_pr(BASE, HEALTHY, "import os\n" + HEALTHY)
