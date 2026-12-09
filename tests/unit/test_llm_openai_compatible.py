@@ -137,6 +137,51 @@ def test_a_persistent_400_is_reported_and_structured_output_kept():
     assert "response_format" in server.body(2)
 
 
+def refused(param, code="unsupported_parameter"):
+    # OpenAI's shape: the error names the parameter it refuses.
+    return httpx.Response(
+        400,
+        json={
+            "error": {
+                "message": f"Unsupported parameter: '{param}' is not supported with this model.",
+                "type": "invalid_request_error",
+                "param": param,
+                "code": code,
+            }
+        },
+    )
+
+
+def test_reasoning_models_get_max_completion_tokens_and_their_default_temperature():
+    # OpenAI's reasoning models refuse max_tokens and any temperature but their default (Q-30).
+    server = Server(
+        refused("max_tokens"),
+        refused("temperature", code="unsupported_value"),
+        chat('{"titles": ["x"]}'),
+        chat('{"titles": ["y"]}'),
+    )
+    llm = adapter(server)
+    assert llm.complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10).output.titles == ["x"]
+    assert "max_completion_tokens" not in server.body(0)
+    assert server.body(1)["max_completion_tokens"] == 10
+    assert "max_tokens" not in server.body(1)
+    assert "temperature" not in server.body(2)
+    assert "response_format" in server.body(2)  # structured output kept
+    llm.complete(PROMPT, Ideas, temperature=0.7, max_output_tokens=20)
+    assert server.body(3)["max_completion_tokens"] == 20  # remembered, no new 400
+    assert "temperature" not in server.body(3)
+    assert len(server.requests) == 4
+
+
+def test_another_refused_parameter_is_reported_without_dropping_structured_output():
+    server = Server(refused("reasoning_effort", code="unsupported_value"))
+    with pytest.raises(ProviderError, match=r"HTTP 400 .*reasoning_effort"):
+        adapter(server, reasoning_effort="none").complete(
+            PROMPT, Ideas, temperature=0.2, max_output_tokens=10
+        )
+    assert len(server.requests) == 1
+
+
 def test_repair_then_success_shows_the_rejected_answer():
     server = Server(chat('{"wrong": 1}'), chat('{"titles": ["ok"]}'))
     completion = adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
