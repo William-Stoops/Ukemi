@@ -37,6 +37,7 @@ class StageReport(Contract):
     status: StageStatus
     duration_s: float = Field(ge=0)
     cost_eur: float = Field(ge=0, default=0.0)
+    repair_calls: int = Field(ge=0, default=0)
     candidate: int | None = None
     check: str | None = None
     reason: str | None = Field(default=None, max_length=500)

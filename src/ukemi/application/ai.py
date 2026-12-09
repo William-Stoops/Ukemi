@@ -30,6 +30,7 @@ class CallRecord:
     output_tokens: int
     cost_eur: float
     ok: bool
+    repair_calls: int = 0
 
 
 class BudgetedLlm:
@@ -47,6 +48,11 @@ class BudgetedLlm:
     def spent_eur(self) -> float:
         """Total spent so far, failed calls included."""
         return self._budget.spent_eur
+
+    @property
+    def repair_calls(self) -> int:
+        """Repair calls made so far (spec 9.2), failed calls included."""
+        return sum(call.repair_calls for call in self._calls)
 
     @property
     def calls(self) -> tuple[CallRecord, ...]:
@@ -75,7 +81,16 @@ class BudgetedLlm:
         except ProviderError as err:
             self._budget = self._budget.charge(err.cost_eur)
             self._calls.append(
-                CallRecord(prompt.id, prompt.version, self._model, 0, 0, err.cost_eur, ok=False)
+                CallRecord(
+                    prompt.id,
+                    prompt.version,
+                    self._model,
+                    0,
+                    0,
+                    err.cost_eur,
+                    ok=False,
+                    repair_calls=err.repair_calls,
+                )
             )
             raise
         self._budget = self._budget.charge(completion.cost_eur)
@@ -88,6 +103,7 @@ class BudgetedLlm:
                 completion.usage.output_tokens,
                 completion.cost_eur,
                 ok=True,
+                repair_calls=completion.repair_calls,
             )
         )
         return completion

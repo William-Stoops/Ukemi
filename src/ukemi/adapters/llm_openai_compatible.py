@@ -20,7 +20,9 @@ from pydantic import BaseModel
 
 from ukemi.adapters._llm_common import (
     RawAnswer,
+    Repair,
     complete_with_repair,
+    conversation,
     http_error,
     provider_schema,
     send_with_retries,
@@ -99,15 +101,15 @@ class OpenAICompatibleLlm:
         schema = provider_schema(output_model)
         name = output_model.__name__
 
-        def call(user: str) -> RawAnswer:
-            return self._call(prompt, user, name, schema, temperature, max_output_tokens)
+        def call(repair: Repair | None) -> RawAnswer:
+            return self._call(prompt, repair, name, schema, temperature, max_output_tokens)
 
         return complete_with_repair(prompt, output_model, self._prices, call)
 
     def _request(
         self,
         prompt: RenderedPrompt,
-        user: str,
+        repair: Repair | None,
         name: str,
         schema: dict[str, Any],
         temperature: float,
@@ -123,7 +125,7 @@ class OpenAICompatibleLlm:
             system = f"{prompt.context}\n\n{system}"  # shared prefix first, for prefix caching
         request: dict[str, Any] = {
             "model": self._model,
-            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "messages": [{"role": "system", "content": system}, *conversation(prompt.user, repair)],
             "temperature": temperature,
             "max_tokens": max_tokens,
         }
@@ -146,18 +148,21 @@ class OpenAICompatibleLlm:
     def _call(
         self,
         prompt: RenderedPrompt,
-        user: str,
+        repair: Repair | None,
         name: str,
         schema: dict[str, Any],
         temperature: float,
         max_tokens: int,
     ) -> RawAnswer:
-        response = self._post(self._request(prompt, user, name, schema, temperature, max_tokens))
+        def request() -> dict[str, Any]:
+            return self._request(prompt, repair, name, schema, temperature, max_tokens)
+
+        response = self._post(request())
         if response.status_code == httpx.codes.BAD_REQUEST and self._json_schema:
             # Maybe no native structured output here: try plain JSON instructions once, and
             # keep them for later calls only if that works.
             self._json_schema = False
-            retry = self._post(self._request(prompt, user, name, schema, temperature, max_tokens))
+            retry = self._post(request())
             if retry.status_code != httpx.codes.OK:
                 self._json_schema = True
                 raise http_error(response)

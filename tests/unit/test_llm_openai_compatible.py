@@ -137,11 +137,23 @@ def test_a_persistent_400_is_reported_and_structured_output_kept():
     assert "response_format" in server.body(2)
 
 
-def test_repair_then_success():
+def test_repair_then_success_shows_the_rejected_answer():
     server = Server(chat('{"wrong": 1}'), chat('{"titles": ["ok"]}'))
     completion = adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
     assert completion.output.titles == ["ok"]
-    assert "rejected" in server.body(1)["messages"][1]["content"]
+    assert completion.repair_calls == 1
+    messages = server.body(1)["messages"]
+    assert [m["role"] for m in messages] == ["system", "user", "assistant", "user"]
+    assert messages[:2] == server.body(0)["messages"]
+    assert messages[2]["content"] == '{"wrong": 1}'
+    assert "rejected" in messages[3]["content"]
+
+
+def test_a_first_valid_answer_needs_no_repair():
+    server = Server(chat('{"titles": ["ok"]}'))
+    completion = adapter(server).complete(PROMPT, Ideas, temperature=0.2, max_output_tokens=10)
+    assert completion.repair_calls == 0
+    assert len(server.requests) == 1
 
 
 @pytest.mark.parametrize(

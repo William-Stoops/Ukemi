@@ -9,7 +9,18 @@
       "status": "ok",
       "duration_s": 402.0,
       "cost_eur": 0.0,
+      "repair_calls": 0,
       "candidate": null,
+      "check": null,
+      "reason": null
+    },
+    {
+      "name": "write_tests",
+      "status": "ok",
+      "duration_s": 48.2,
+      "cost_eur": 0.21,
+      "repair_calls": 1,
+      "candidate": 1,
       "check": null,
       "reason": null
     },
@@ -18,6 +29,7 @@
       "status": "rejected",
       "duration_s": 61.5,
       "cost_eur": 0.0,
+      "repair_calls": 0,
       "candidate": 1,
       "check": "C3",
       "reason": "2 of 5 hidden tests pass on the base tree"

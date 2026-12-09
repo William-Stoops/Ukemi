@@ -89,6 +89,12 @@
           "default": null,
           "title": "Reason"
         },
+        "repair_calls": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Repair Calls",
+          "type": "integer"
+        },
         "status": {
           "$ref": "#/$defs/StageStatus"
         }

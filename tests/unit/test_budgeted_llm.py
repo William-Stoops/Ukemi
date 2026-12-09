@@ -1,7 +1,7 @@
 import pytest
 from pydantic import BaseModel
 
-from tests.fakes import ScriptedLlm
+from tests.fakes import Repaired, ScriptedLlm
 from ukemi.application.ai import BudgetedLlm
 from ukemi.domain.costs import Prices
 from ukemi.domain.errors import BudgetExceededError, ProviderError
@@ -45,3 +45,16 @@ def test_failed_calls_are_charged_too():
         llm.complete(PROMPT, Idea, temperature=0.2, max_output_tokens=100)
     assert llm.spent_eur == pytest.approx(0.3)
     assert llm.calls[0].ok is False
+
+
+def test_repair_calls_are_counted_for_the_run_report():
+    failed = ProviderError("did not validate", retryable=False, cost_eur=0.1, repair_calls=1)
+    inner = ScriptedLlm([{"title": "a"}, Repaired({"title": "b"}), failed])
+    llm = BudgetedLlm(inner, 1.0, Prices(3.0, 15.0), "m")
+    llm.complete(PROMPT, Idea, temperature=0.2, max_output_tokens=10)
+    assert llm.repair_calls == 0
+    llm.complete(PROMPT, Idea, temperature=0.2, max_output_tokens=10)
+    with pytest.raises(ProviderError):
+        llm.complete(PROMPT, Idea, temperature=0.2, max_output_tokens=10)
+    assert llm.repair_calls == 2
+    assert [c.repair_calls for c in llm.calls] == [0, 1, 1]

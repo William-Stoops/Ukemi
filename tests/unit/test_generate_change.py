@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from tests.fakes import ScriptedLlm, ScriptedScanner
+from tests.fakes import Repaired, ScriptedLlm, ScriptedScanner
 from ukemi.adapters.git_cli import GitCli
 from ukemi.application.ai import BudgetedLlm
 from ukemi.application.analyze import Analysis
@@ -254,7 +254,9 @@ def test_a_fence_around_the_hidden_tests_is_removed_before_the_checks(tmp_path):
     assert all(s.status is StageStatus.OK for s in report.build(RunOutcome.VALIDATED, None).stages)
 
 
-def test_a_test_file_that_does_not_parse_is_located_in_the_run_report(tmp_path):
+def test_a_test_file_still_broken_after_its_repair_is_located_in_the_run_report(tmp_path):
+    # P2's output model requires files that parse (Q-29): the adapter spends its repair call,
+    # then fails the stage with the problem, never with the file.
     broken = {
         "files": [{"path": HIDDEN_PATH, "content": "def test_a(:\n    pass\n"}],
         "fail_to_pass": F2P,
@@ -262,13 +264,20 @@ def test_a_test_file_that_does_not_parse_is_located_in_the_run_report(tmp_path):
     answers = [IDEAS, broken, TESTS, EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
     change, report, _, _ = generate(tmp_path, answers)
     assert change.idea.title == "Reject negative amounts in cap"
-    rejected = [
-        s
-        for s in report.build(RunOutcome.VALIDATED, None).stages
-        if s.status is StageStatus.REJECTED
+    failed = [
+        s for s in report.build(RunOutcome.VALIDATED, None).stages if s.status is StageStatus.FAILED
     ]
-    assert [(s.name, s.check) for s in rejected] == [("write_tests", "C2")]
-    assert rejected[0].reason == "a hidden test file does not parse (SyntaxError at line 1 of 2)"
+    assert [(s.name, s.repair_calls) for s in failed] == [("write_tests", 1)]
+    assert "files.0.content" in failed[0].reason
+    assert "SyntaxError at line 1 of 2: invalid syntax" in failed[0].reason
+    assert "def test_a" not in failed[0].reason
+
+
+def test_the_run_report_counts_repair_calls_per_stage(tmp_path):
+    change, report, _, _ = generate(tmp_path, [IDEAS, Repaired(TESTS), *FULL[2:]])
+    assert change.idea.title == "Raise the cap to three"
+    stages = report.build(RunOutcome.VALIDATED, None).stages
+    assert [(s.name, s.repair_calls) for s in stages if s.repair_calls] == [("write_tests", 1)]
 
 
 @pytest.mark.parametrize(

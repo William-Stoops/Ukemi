@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- P2's output model requires every hidden test file to parse once a wrapping Markdown fence is
+  removed, so a syntax error gets the single repair call of spec 9.2 instead of discarding the
+  candidate; the error names the file, line and parser message, never the code (Q-29).
+- The run report counts repair calls per stage (`repair_calls`), so the bench can tell
+  first-answer yield from yield after repair.
 - `ukemi try --keep-ai-io`: every AI prompt and answer (or provider error) of the run is
   written to `OUT/ai-io`, readable by its owner only, to see why a candidate was rejected;
   refused when `CI=true` and with `--type injected_bug`. Logs still carry no content (Q-28).
@@ -63,6 +68,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The repair call sends the rejected answer back as the model's own turn, followed by the
+  problems, so the model corrects it instead of drawing a new one (Q-29).
 - Spec sections 1.5 (market) and 1.6 (business model) revised on 9 December 2026: hiring,
   skills, productivity, code-analysis, review and understanding tools compared on four
   criteria; threats ranked; list price, value metric, rotation of participants, deployment

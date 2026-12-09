@@ -125,9 +125,9 @@ def test_hidden_layout_rejections(files, f2p, message):
 @pytest.mark.parametrize(
     ("content", "reason"),
     [
-        ("def test_a(:\n    pass\n", r"SyntaxError at line 1 of 2\)"),
-        ("def test_a():\npass\n", r"IndentationError at line 2 of 2\)"),
-        ("def test_a():\\n    assert 1\\n", r"line 1 of 1, line breaks look escaped\)"),
+        ("def test_a(:\n    pass\n", r"SyntaxError at line 1 of 2: invalid syntax\)"),
+        ("def test_a():\npass\n", r"IndentationError at line 2 of 2: expected an indented"),
+        ("def test_a():\\n    assert 1\\n", r"line 1 of 1, line breaks look escaped: "),
     ],
 )
 def test_parse_failures_say_where_without_quoting_the_file(content, reason):

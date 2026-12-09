@@ -38,7 +38,6 @@ from ukemi.prompts import PROMPTS, render
 from ukemi.prompts.schema import (
     ChangeIdea,
     Debrief,
-    HiddenTestFile,
     HiddenTests,
     ProposedChanges,
     ReferenceEdits,
@@ -151,7 +150,12 @@ class _Loop:
         self.tried: list[str] = []
 
     def stage(self, name: str, candidate: int) -> AbstractContextManager[None]:
-        return self.report.stage(name, candidate, spent=lambda: self.llm.spent_eur)
+        return self.report.stage(
+            name,
+            candidate,
+            spent=lambda: self.llm.spent_eur,
+            repairs=lambda: self.llm.repair_calls,
+        )
 
     def ask[T: BaseModel](self, prompt_id: str, output: type[T], **variables: object) -> T:
         spec = PROMPTS[prompt_id]
@@ -198,7 +202,7 @@ class _Loop:
     def candidate(self, idea: ChangeIdea, candidate: int) -> ValidatedChange:
         config = self.run_.config
         with self.stage("write_tests", candidate):
-            hidden = _unfenced(self.ask("P2", HiddenTests, idea=idea.model_dump()))
+            hidden = self.ask("P2", HiddenTests, idea=idea.model_dump())
             files = tuple((f.path, f.content) for f in hidden.files)
             change_request.check_hidden_layout(files, hidden.fail_to_pass)
             change_request.check_public_interface(files)
@@ -304,15 +308,6 @@ class _Loop:
                 target.read_text(encoding="utf-8") if inside and target.is_file() else None
             )
         return change_request.apply_edits(originals, edits)
-
-
-def _unfenced(hidden: HiddenTests) -> HiddenTests:
-    """P2's answer without the Markdown fences wrapped around whole files (Q-27)."""
-    files = [
-        HiddenTestFile(path=f.path, content=change_request.strip_code_fence(f.content))
-        for f in hidden.files
-    ]
-    return HiddenTests(files=files, fail_to_pass=hidden.fail_to_pass)
 
 
 def _ticket_text(ticket: Ticket) -> str:

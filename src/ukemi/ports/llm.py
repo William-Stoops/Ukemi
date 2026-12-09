@@ -50,6 +50,8 @@ class Completion[T: BaseModel]:
         cost_eur: Cost in EUR at the configured prices.
         model: Model that actually answered (it can differ after a server-side fallback).
         latency_s: Wall-clock time of the call, retries and repair included.
+        repair_calls: Repair calls needed to get a valid answer (0 or 1, spec 9.2), so the
+            bench can tell first-answer yield from yield after repair (Q-29).
     """
 
     output: T
@@ -57,6 +59,7 @@ class Completion[T: BaseModel]:
     cost_eur: float
     model: str
     latency_s: float
+    repair_calls: int = 0
 
 
 class Llm(Protocol):

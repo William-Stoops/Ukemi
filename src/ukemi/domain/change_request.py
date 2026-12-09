@@ -143,21 +143,31 @@ def strip_code_fence(content: str) -> str:
     return "\n".join(lines[1:-1]) + "\n"
 
 
-def _parse_failure(content: str, err: SyntaxError | ValueError) -> str:
-    """Where a hidden test file fails to parse, without quoting any of it.
+def parse_problem(content: str) -> str | None:
+    """Why a Python file does not parse, without quoting any of it; ``None`` when it parses.
 
-    The reason reaches logs and the run report, which never carry test content: it names the
-    error class and the line only, and says when line breaks look escaped (a single line holding
-    backslash-n sequences), the usual sign of a file encoded twice in JSON.
+    The text reaches the repair call, logs and the run report, which never carry test content
+    (Q-27, Q-29): it names the error class, the line and the parser's message, never the
+    offending line itself (``SyntaxError.text``). It also says when line breaks look escaped
+    (a single line holding backslash-n sequences), the usual sign of a file encoded twice in
+    JSON.
+
+    Args:
+        content: The file, once any Markdown fence around it is removed.
+
+    Returns:
+        For example ``"SyntaxError at line 9 of 27: invalid syntax"``, or ``None``.
     """
-    if not isinstance(err, SyntaxError):
-        return f"a hidden test file does not parse ({type(err).__name__})"
-    total = max(1, len(content.splitlines()))
-    line = "an unknown line" if err.lineno is None else f"line {err.lineno}"
-    where = f"{type(err).__name__} at {line} of {total}"
-    if total == 1 and "\\n" in content:
-        where += ", line breaks look escaped"
-    return f"a hidden test file does not parse ({where})"
+    try:
+        ast.parse(content)
+    except SyntaxError as err:
+        total = max(1, len(content.splitlines()))
+        line = "an unknown line" if err.lineno is None else f"line {err.lineno}"
+        escaped = ", line breaks look escaped" if total == 1 and "\\n" in content else ""
+        return f"{type(err).__name__} at {line} of {total}{escaped}: {err.msg}"
+    except ValueError as err:
+        return type(err).__name__
+    return None
 
 
 def check_hidden_layout(files: Sequence[tuple[str, str]], fail_to_pass: Sequence[str]) -> None:
@@ -179,11 +189,10 @@ def check_hidden_layout(files: Sequence[tuple[str, str]], fail_to_pass: Sequence
             name.startswith("test_") and name.endswith(".py")
         ):
             raise CheckFailedError("C2", "hidden test files must be tests/_ukemi/test_*.py")
-        try:
-            tree = ast.parse(content)
-        except (SyntaxError, ValueError) as err:
-            raise CheckFailedError("C2", _parse_failure(content, err)) from err
-        defined.update(f"{clean}::{test}" for test in _test_names(tree))
+        problem = parse_problem(content)
+        if problem is not None:
+            raise CheckFailedError("C2", f"a hidden test file does not parse ({problem})")
+        defined.update(f"{clean}::{test}" for test in _test_names(ast.parse(content)))
     if len(set(fail_to_pass)) < MIN_FAIL_TO_PASS:
         raise CheckFailedError("C2", "fewer than three FAIL_TO_PASS tests")
     unknown = [t for t in fail_to_pass if t.split("[", 1)[0] not in defined]

@@ -27,6 +27,8 @@ MAX_RETRIES: Final = 2
 BACKOFF_BASE_S: Final = 1.0
 MAX_RETRY_AFTER_S: Final = 60.0
 ERROR_MESSAGE_CHARS: Final = 200
+# Room for the problems of an invalid answer in a run report reason (at most 500 characters).
+ERROR_SUMMARY_CHARS: Final = 400
 # Keywords that provider-side JSON schema validation does not support; pydantic checks them
 # client-side after parsing, so dropping them from the schema loses nothing.
 _UNSUPPORTED_KEYWORDS: Final = frozenset(
@@ -97,11 +99,53 @@ def parse_output[T: BaseModel](text: str, model: type[T]) -> T:
         raise OutputInvalidError("; ".join(problems[:20])) from err
 
 
-def repair_request(user: str, summary: str) -> str:
-    """The user message of the single repair call (spec 9.2)."""
-    return (
-        f"{user}\n\nYour previous answer was rejected because it did not match the required "
-        f"schema: {summary}. Answer again, following the schema exactly."
+@dataclass(frozen=True, slots=True)
+class Repair:
+    """What the single repair call adds to the conversation (spec 9.2, Q-29).
+
+    Attributes:
+        previous_answer: The rejected answer, sent back as the model's own turn so that it can
+            correct it rather than start again from nothing.
+        problems: Why it was rejected: field paths and messages, never the offending values.
+    """
+
+    previous_answer: str
+    problems: str
+
+
+def conversation(user: str, repair: Repair | None) -> list[dict[str, str]]:
+    """The turns after the system prompt: the request, then for a repair the answer and why.
+
+    Args:
+        user: The user message of the prompt.
+        repair: The rejected answer and its problems, or ``None`` for the first call.
+
+    Returns:
+        Chat messages with string contents, in the shape both providers accept.
+    """
+    turns = [{"role": "user", "content": user}]
+    if repair is not None:
+        turns += [
+            {"role": "assistant", "content": repair.previous_answer or "(empty answer)"},
+            {
+                "role": "user",
+                "content": (
+                    "Your previous answer was rejected because it did not validate: "
+                    f"{repair.problems}. Send the whole answer again, corrected, following "
+                    "the schema exactly."
+                ),
+            },
+        ]
+    return turns
+
+
+def invalid_after_repair(problems: str, *, cost_eur: float) -> ProviderError:
+    """The error of an answer still invalid after the repair call; it names the problems only."""
+    return ProviderError(
+        f"the answer did not validate after one repair call: {problems}"[:ERROR_SUMMARY_CHARS],
+        retryable=False,
+        cost_eur=cost_eur,
+        repair_calls=1,
     )
 
 
@@ -181,22 +225,27 @@ def complete_with_repair[T: BaseModel](
     prompt: RenderedPrompt,
     output_model: type[T],
     prices: Prices,
-    call: Callable[[str], RawAnswer],
+    call: Callable[[Repair | None], RawAnswer],
 ) -> Completion[T]:
-    """Ask once with ``call(user)``, and once more with a repair message if needed (spec 9.2).
+    """Ask once with ``call(None)``, and repair once if the answer does not validate (spec 9.2).
+
+    The repair call sends the rejected answer back as the model's turn, followed by the problems
+    (Q-29), so the model corrects its answer instead of drawing a new one.
 
     Raises:
         ProviderError: The call failed, or the answer did not validate after the repair call.
-            ``cost_eur`` holds everything spent, the first answer included.
+            ``cost_eur`` holds everything spent, the first answer included, and
+            ``repair_calls`` whether a repair call was made.
     """
     started = time.monotonic()
     usage = TokenUsage(0, 0)
-    user = prompt.user
-    for attempt in ("first", "repair"):
+    repair: Repair | None = None
+    while True:
         try:
-            answer = call(user)
+            answer = call(repair)
         except ProviderError as err:
             err.cost_eur += cost_eur(usage, prices)  # an earlier answer was billed too
+            err.repair_calls = 0 if repair is None else 1
             log.warning(
                 "ai call prompt=%s v%d failed after %.1fs: %s",
                 prompt.id,
@@ -206,27 +255,24 @@ def complete_with_repair[T: BaseModel](
             )
             raise
         usage = add_usage(usage, answer.usage)
+        repairs = 0 if repair is None else 1
         try:
             output = parse_output(answer.text, output_model)
         except OutputInvalidError as err:
-            if attempt == "repair":
-                _log(prompt, answer.model, usage, prices, started, "invalid")
-                raise ProviderError(
-                    "the answer did not validate after one repair call",
-                    retryable=False,
-                    cost_eur=cost_eur(usage, prices),
-                ) from err
-            user = repair_request(prompt.user, err.summary)
+            if repair is not None:
+                _log(prompt, answer.model, usage, prices, started, "invalid", repairs)
+                raise invalid_after_repair(err.summary, cost_eur=cost_eur(usage, prices)) from err
+            repair = Repair(answer.text, err.summary)
             continue
-        _log(prompt, answer.model, usage, prices, started, "ok")
+        _log(prompt, answer.model, usage, prices, started, "ok", repairs)
         return Completion(
             output=output,
             usage=usage,
             cost_eur=cost_eur(usage, prices),
             model=answer.model,
             latency_s=time.monotonic() - started,
+            repair_calls=repairs,
         )
-    raise AssertionError("unreachable")  # pragma: no cover
 
 
 def _log(
@@ -236,10 +282,11 @@ def _log(
     prices: Prices,
     started: float,
     outcome: str,
+    repairs: int,
 ) -> None:
     log.info(
         "ai call prompt=%s v%d model=%s in=%d out=%d cache_read=%d cost_eur=%.4f "
-        "latency_s=%.1f outcome=%s",
+        "latency_s=%.1f repairs=%d outcome=%s",
         prompt.id,
         prompt.version,
         model,
@@ -248,6 +295,7 @@ def _log(
         usage.cache_read_input_tokens,
         cost_eur(usage, prices),
         time.monotonic() - started,
+        repairs,
         outcome,
     )
 
