@@ -61,6 +61,13 @@ All notable changes to this project are documented here. The format follows
   - CI: lint, types, import contracts, tests, zizmor, gitleaks, pip-audit, wheel smoke test.
 - Bench configurations for `mahmoud/boltons` and `wireservice/csvkit`.
 
+### Changed
+
+- Spec sections 1.5 (market) and 1.6 (business model) revised on 9 December 2026: hiring,
+  skills, productivity, code-analysis, review and understanding tools compared on four
+  criteria; threats ranked; list price, value metric, rotation of participants, deployment
+  target and a 90-day validation plan with stop criteria.
+
 ### Fixed
 
 - A hidden test file returned inside a Markdown code fence, as open-weight models often do,

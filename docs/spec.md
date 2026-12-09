@@ -112,25 +112,143 @@ ticket, the exercise measures the agent, not the team. The MVP measures this exp
 The product therefore reports per module, never per person, and only aggregates of at least
 three participants (k-anonymity, k = 3).
 
-### 1.5 Market and alternatives (checked on 8 December 2026)
+### 1.5 Market and alternatives (checked on 9 December 2026)
 
-| Category | Examples | Why it does not cover this need |
-|---|---|---|
-| Incident drills | Uptime Labs (London, founded 2021), Rootly Academy (launched March 2026 with Uptime Labs) | Exercises run on fictional systems, not on the client's code |
-| Cyber drills | Immersive | Security skills, not understanding of one's own system; proves that companies pay for drills |
-| Chaos engineering | Gremlin, Steadybit | Breaks infrastructure; does not test human understanding of code |
-| Engineering metrics | Jellyfish, DX, CodeScene | Measure flow and code health, not whether people understand the code |
-| Context and knowledge tools | Unblocked and similar | Help people understand; do not measure whether they do |
+| Category | Examples | What they do | Why it does not cover this need |
+|---|---|---|---|
+| Technical hiring assessments | CoderPad, HackerRank, CodeSignal, Codility | AI-allowed, multi-file projects. HackerRank generates bug-fix and feature tasks from an uploaded client repository (January and April 2026) | Score individual candidates, once, before hiring |
+| Employee skills platforms | CodeSignal Agentic Skills Intelligence (October 2026), Codility Skills Intelligence, Pluralsight Skill IQ Suite (October 2026) | Map employee skills from generic assessments or from work data in GitHub, Cursor or Claude | Generic content or inferred from activity; score individuals |
+| Developer productivity insight platforms | LinearB, Jellyfish, DX (Atlassian), Swarmia, Faros; Appfire Flow, formerly Pluralsight Flow, reported to shut down in 2027 | Delivery flow, DORA metrics, AI adoption and return on investment; first Gartner Magic Quadrant in 2026 | Measure the work, not whether people understand the code |
+| Behavioural code analysis | CodeScene | Code health; knowledge distribution and bus factor inferred from authorship | Authorship no longer shows understanding when agents write the code |
+| AI code review | CodeRabbit (USD 100M ARR, November 2026), Greptile, Qodo | Machines verify the code | Do not measure people |
+| Codebase understanding | Unblocked, DeepWiki, Swimm | Help people understand the code | Do not check that they did |
+| Incident and cyber drills | Uptime Labs, Rootly Academy, Immersive | Drills on fictional systems; prove that companies pay for drills | Not the client's code |
+| Chaos engineering | Gremlin, Steadybit | Break infrastructure | Do not test human understanding of code |
+| Small direct entrants | git-cognitive, Fathohm | Track unreviewed AI-written code, or map comprehension debt | Early and small; they confirm the need |
 
-The gap: drills generated from the client's own code, judged objectively, reported at team
-level.
+**Positioning.** Two axes place each player: which code it works on (generic or the client's
+own), and what it measures (the code and the flow, or what people can do). Only Ukemi meets all
+four criteria below:
 
-### 1.6 Business model (hypothesis, not validated)
+| | Client's own code | Objective test | Recurring | Team-level, no individual score |
+|---|---|---|---|---|
+| HackerRank | Yes | Yes | No (hiring, once) | No |
+| CodeSignal (work data) | Partly | No (inferred from activity) | Yes | No |
+| CodeScene | Yes | No (authorship) | Yes | Yes |
+| Codility Skills Intelligence | No | Yes | Partly | Partly |
+| LinearB, Jellyfish, DX | Yes | No | Yes | Yes |
+| **Ukemi** | **Yes** | **Yes** | **Yes** | **Yes** |
 
-Per-developer subscription in the range of 15 to 25 EUR per developer per month. Go-to-market:
-open-source command-line engine (this MVP), then a free diagnostic, then a self-serve team plan,
-then an enterprise plan (SSO, audit, compliance reporting for regulated sectors). The first ten
-customers are acquired by the founder through paid three-month pilots.
+**The gap, revised.** Generating exercises from a client's repository is no longer unique:
+HackerRank has shipped it for hiring since April 2026. What remains open is the combination of
+the four criteria above: recurring, team-level measurement of mastery per module on the
+client's own code, sold to the engineering leader rather than to recruiters. The defensible
+assets are the buyer relationship, the history of mastery maps and the refusal to score
+individuals, not the generator itself.
+
+**Threats, ranked.**
+
+1. **HackerRank.** The repository-to-task engine exists. A product for teams in post, on their
+   own repository, would close the technical gap.
+2. **CodeSignal.** Moving into employee measurement from work data, per person. In the EU this
+   is likely high-risk under Annex III, point 4(b), so Ukemi's team-level design is a selling
+   point against it.
+3. **CodeScene.** Owns the knowledge-distribution story in Europe, but its authorship proxy
+   breaks when agents write the code. Rival, partner or acquirer.
+4. **Developer productivity platforms** (LinearB, Jellyfish, DX, Faros). They write about
+   comprehension debt without an instrument to measure it. More likely acquirers than rivals:
+   Atlassian bought DX for USD 1 billion in 2025.
+
+Sources: [HackerRank, January 2026 release](https://www.hackerrank.com/release/jan-2026),
+[HackerRank, Spring 2026 release](https://www.hackerrank.com/release/apr-2026),
+[CodeSignal Agentic Skills Intelligence](https://codesignal.com/newsroom/press-releases/codesignals-new-agentic-skills-intelligence-validates-employee-skills-from-the-work-they-actually-do),
+[Gartner Magic Quadrant 2026](https://www.gartner.com/en/documents/7804517),
+[Waydev on the Appfire Flow shutdown](https://waydev.co/migrating-from-appfire-flow-a-practical-guide-for-engineering-teams/),
+[CodeScene knowledge distribution](https://codescene.com/knowledge-distribution),
+[The Substrate Collapse](https://arxiv.org/pdf/2606.20882),
+[Faros on comprehension debt](https://www.faros.ai/blog/comprehension-debt-in-software-engineering),
+[CodeRabbit at USD 100M ARR](https://coderabbit.ai/blog/coderabbit-100-million-arr),
+[git-cognitive](https://docs.rs/git-cognitive/).
+
+### 1.6 Business model (hypothesis, not validated; revised 9 December 2026)
+
+**Who pays and why.** The buyer is the engineering leader (CTO, VP Engineering), from the
+developer-tools and AI-rollout budget, not the training budget, which is cut first. Ukemi is sold
+as the measurement of a risk: keeping a team able to change its own system. In EU financial
+entities a second buyer is risk and compliance: DORA Article 13(6) makes digital operational
+resilience training compulsory for staff, and Article 5(2)(g) requires the management body to
+budget for it. Ukemi is one piece of that evidence, never compliance on its own.
+
+**Value metric.** Active developers on the covered repositories (anyone who committed in the
+last 90 days), not participants: exercises are voluntary, and charging per participant would
+penalise engagement.
+
+**Price list (to be tested in pilots).**
+
+| Offer | For | Price | Role |
+|---|---|---|---|
+| Open-source CLI | Any team | Free | Acquisition; proves that code never leaves the client |
+| Paid pilot, 3 months | One team, one critical repository, up to 50 developers | EUR 9,000 flat, credited against an annual contract | Proves willingness to pay before the product is complete |
+| Team | 10 to 100 developers | EUR 29 per active developer per month, billed annually | Core revenue |
+| Enterprise | 100+ developers, regulated sectors | EUR 39 to 49 per active developer per month, on quote | SSO, audit log, DORA evidence pack, self-hosted deployment |
+
+Benchmarks checked on 8 and 9 December 2026: CodeScene EUR 18 and 27 per active author per
+month; LinearB USD 29 (Essentials) and 59 (Enterprise) per user per month; Swarmia USD 45 and
+55 per developer per month; Secure Code Warrior USD 25,500 per year for 50 users on AWS
+Marketplace (USD 42.50 per user per month); Uptime Labs from 60 per user per month. The earlier
+hypothesis of EUR 15 to 25 is a pilot price, not a list price.
+
+**Expansion.** Repository by repository, then modules: an onboarding track for new hires, a
+quarterly agent-alone baseline report, a DORA evidence pack. A one-off cognitive-debt audit for
+acquisitions (technical due diligence) is a possible early source of cash, not the core.
+
+**The real cost for the client is developer time.** 80 developers spending 30 minutes every
+week is 40 hours per week, 1.14 full-time equivalents on a 35-hour week, against EUR 27,840 per
+year of licence at EUR 29. The team therefore gets one exercise per week, but participation
+rotates: each developer takes part about once a month (9.2 hours per week for 80 developers,
+0.26 FTE). Sampling is enough for a module-level map.
+
+**Unit economics.** In the MVP the client's CI and AI key run everything, so the cost of goods
+is near zero. With Claude Sonnet 5.5 at USD 2 and 10 per million input and output tokens, a
+candidate costs about USD 0.36 without caching, and a published exercise USD 0.45 to 1.10
+depending on yield: under 1% of revenue for an 80-developer client, even when hosted.
+
+**Getting paid.** Pilots and enterprise: purchase order, annual invoice paid in advance, bank
+transfer, licence key by email. Team plan: card payment (Stripe) that delivers a signed licence
+key. Later: GitHub Marketplace, which needs a GitHub App and a verified publisher. The licence
+key is checked offline; active developers are counted locally from Git history; going over the
+limit shows a warning and is settled at the yearly renewal, and never blocks the client's CI.
+
+**Deployment model (target; needs an ADR before any code).** The MVP stays zero-server
+(section 1.7). At scale, cloud by default (a GitHub App; exercises generated and judged in
+Ukemi's own sandboxes) removes per-client setup, and the current in-CI mode becomes the
+self-hosted Enterprise option, as CodeRabbit offers self-hosting in the customer's AWS or GCP
+account. Running client code on Ukemi's infrastructure makes sandbox security the first risk.
+
+**Where the venture-scale story is.** As an exercise tool, Ukemi is a feature that HackerRank,
+CodeScene or a productivity platform could add; the likely exit is an acquisition (Atlassian
+bought DX for USD 1 billion in 2025). The larger hypothesis: the mastery map becomes an input
+to agent governance. Agents move fast in modules the team masters; changes in modules nobody
+masters require human review or a targeted exercise. Not validated.
+
+**Path to a Series A (illustrative, not a forecast).** At EUR 29 and 80 developers per
+customer, a customer brings about EUR 28,000 per year; about 100 customers make EUR 2.9 million
+of annual recurring revenue, inside the USD 2 to 5 million range CRV gives for a competitive
+B2B SaaS Series A.
+
+**Validation plan and stop criteria (90 days from 9 December 2026).**
+
+1. Technical, 2 weeks: on 3 open-source repositories, at least 70% of exercises valid (H1),
+   and an agent alone failing at least one third of them (H6). If the agent alone solves almost
+   all of them, this form of the product stops.
+2. Market, 6 to 8 weeks: 20 conversations with CTOs or VPs of Engineering of French scale-ups
+   with 50 to 300 developers, financial services first, offering the paid pilot and the
+   agent-governance angle. Target: 3 signed paid pilots or written commitments with a price.
+   Zero out of 20 means stop or pivot.
+3. Founder: find a co-founder with a network of engineering leaders and enterprise sales
+   experience.
+
+If two of the three fail at day 90, the project stops in this form.
 
 ### 1.7 Hard constraints
 
