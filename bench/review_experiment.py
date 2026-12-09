@@ -9,7 +9,10 @@ and writes one pytest file. It finds the bug when that file fails on the pull re
 on the healthy change. Everything the model writes runs in the Docker sandbox only.
 
 Stop rule, fixed before the run: if P7 finds 8 planted bugs out of 10 or more, the series fails.
-Each sheet ends with the manual check: does the ticket make the bug detectable?
+The script keeps drawing run indexes until 10 exercises are judged (at most ``--max-runs``);
+fewer than 10 judged makes the series inconclusive, never a survivor. Each sheet ends with the
+manual check: does the ticket make the bug detectable? Each run index leaves its run report, so
+a generation that published nothing can be explained.
 
     read -rs UKEMI_LLM_API_KEY && export UKEMI_LLM_API_KEY
     uv run python bench/review_experiment.py ~/boltons --config ~/boltons-openai.yml \\
@@ -46,6 +49,7 @@ from ukemi.application.validate import ValidateCandidate
 
 # The CLI is the composition root; the experiment reuses its wiring rather than copying it.
 from ukemi.cli import _analyze_request, _config_for, _docker_sandbox, _llm, _prices
+from ukemi.contracts.run_report import RunOutcome
 from ukemi.domain import change_request, mutation, nodeids
 from ukemi.domain.context_pack import SourceFile, assemble, wrap
 from ukemi.domain.diffs import unified_diff
@@ -60,7 +64,8 @@ if TYPE_CHECKING:
     from ukemi.domain.models import TestRunResult
     from ukemi.ports.sandbox import Sandbox
 
-STOP_FOUND: Final = 8  # out of 10, fixed before any run
+TARGET_JUDGED: Final = 10  # exercises judged per series, fixed before any run
+STOP_FOUND: Final = 8  # found out of TARGET_JUDGED fails the series, fixed before any run
 MAX_SITES: Final = 12  # mutation sites screened per exercise
 MAX_DETECTING: Final = 5
 TIMEOUT_S: Final = 300.0
@@ -195,13 +200,22 @@ def judge(bench: Bench, change: ValidatedChange, pr: Path, healthy: Path, test: 
     return f"{FOUND} ({detail})" if found else f"P7 misses the bug ({detail})"
 
 
-def one(bench: Bench, index: int, out: Path) -> dict[str, str]:
+def series_verdict(found: int, judged: int) -> str:
+    """The pre-registered stop rule; a short series is inconclusive, never a survivor."""
+    if judged < TARGET_JUDGED:
+        return f"is INCONCLUSIVE: {judged} of {TARGET_JUDGED} exercises judged"
+    if found >= STOP_FOUND:
+        return "FAILS"
+    return "survives, pending the manual check"
+
+
+def one(bench: Bench, index: int, out: Path, report: RunReportBuilder) -> dict[str, str]:
     request = _analyze_request(bench.repo, bench.config, None, None, index, bench.vcs, bench.clock)
     run = ChangeRequestRun(
         bench.analyze.execute(request), bench.config, request.iso_year, request.iso_week, (),
         secrets.token_hex(16), blind_solve=False,
     )  # fmt: skip
-    change = bench.changes.execute(run, RunReportBuilder(f"review-{index}"))
+    change = bench.changes.execute(run, report)
     healthy = bench.scratch("healthy-", change.tree)
     bench.vcs.apply_patch(healthy, change.reference.diff)
     mutant = plant(bench, change, healthy, index)
@@ -247,7 +261,7 @@ def main() -> None:
     parser.add_argument("repo", type=Path)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--runs", type=int, default=10)
+    parser.add_argument("--max-runs", type=int, default=30, help="Run indexes to draw at most.")
     options = parser.parse_args()
     redaction = _logging.configure(verbose=False, ci=False)
     if key := os.environ.get("UKEMI_LLM_API_KEY"):
@@ -257,18 +271,28 @@ def main() -> None:
     rows: list[dict[str, str]] = []
     with tempfile.TemporaryDirectory(prefix="ukemi-review-") as tmp:
         bench = wire(options.repo, config, Path(tmp).resolve())
-        for index in range(options.runs):
+        for index in range(options.max_runs):
+            if sum(1 for row in rows if row["verdict"].startswith("P7")) >= TARGET_JUDGED:
+                break
+            report, outcome = RunReportBuilder(f"review-{index}"), RunOutcome.VALIDATED
             try:
-                rows.append(one(bench, index, options.out))
+                rows.append(one(bench, index, options.out, report))
             except UkemiError as err:
                 rows.append({"index": str(index), "verdict": f"skipped: {err}"})
+                outcome = RunOutcome.NOTHING_PUBLISHED
+            (options.out / f"run-{index}.json").write_text(
+                report.build(outcome, None).to_json(), "utf-8"
+            )
             print(f"run {index}: {rows[-1]['verdict']}", flush=True)
         spent = bench.llm.spent_eur
     found = sum(1 for row in rows if row["verdict"].startswith(FOUND))
     judged = sum(1 for row in rows if row["verdict"].startswith("P7"))
-    outcome = "FAILS" if found >= STOP_FOUND else "survives, pending the manual check"
-    summary = f"P7 finds {found} of {judged} planted bugs: the series {outcome}.\n"
-    summary += f"AI cost: EUR {spent:.3f}. Stop rule: {STOP_FOUND} of 10 or more fails.\n"
+    summary = (
+        f"P7 finds {found} of {judged} planted bugs: the series {series_verdict(found, judged)}.\n"
+    )
+    summary += (
+        f"AI cost: EUR {spent:.3f}. Stop rule: {STOP_FOUND} of {TARGET_JUDGED} or more fails.\n"
+    )
     (options.out / "summary.json").write_text(json.dumps(rows, indent=2), "utf-8")
     (options.out / "summary.md").write_text(summary, "utf-8")
     print(summary, end="")
