@@ -11,15 +11,16 @@ setup:  ## Install the locked environment and the git hooks
 check: lint types imports unit  ## Format, lint, types, architecture, fast tests: run before every commit
 
 format:
-	$(UV) ruff format src tests scripts
-	$(UV) ruff check --fix src tests scripts
+	$(UV) ruff format src tests scripts bench
+	$(UV) ruff check --fix src tests scripts bench
 
 lint:
-	$(UV) ruff format --check src tests scripts
-	$(UV) ruff check src tests scripts
+	$(UV) ruff format --check src tests scripts bench
+	$(UV) ruff check src tests scripts bench
 
 types:
 	$(UV) mypy
+	$(UV) mypy bench
 
 imports:
 	$(UV) lint-imports
