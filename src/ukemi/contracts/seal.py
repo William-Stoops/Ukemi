@@ -13,7 +13,9 @@ class GenerationInfo(Contract):
     """How the exercise was generated; enough to regenerate it.
 
     ``provider``, ``model``, ``review_scores`` and ``blind_solve`` are None when no AI was used
-    (injected bugs in milestone M0).
+    (injected bugs in milestone M0). ``blind_solve`` is the verdict of P7 (``passed``,
+    ``partial`` or ``failed``), ``skipped`` when P7 is off, or ``error`` when the provider
+    failed it.
     """
 
     provider: str | None

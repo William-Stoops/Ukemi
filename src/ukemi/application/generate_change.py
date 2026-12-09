@@ -51,7 +51,7 @@ if TYPE_CHECKING:
     from ukemi.application.ai import BudgetedLlm
     from ukemi.application.analyze import Analysis
     from ukemi.application.context import BuildContextPack
-    from ukemi.application.run_report import RunReportBuilder
+    from ukemi.application.run_report import RunReportBuilder, StageNote
     from ukemi.application.validate import ValidateCandidate
     from ukemi.config import UkemiConfig
 
@@ -149,7 +149,7 @@ class _Loop:
         self.queue: list[ChangeIdea] = []
         self.tried: list[str] = []
 
-    def stage(self, name: str, candidate: int) -> AbstractContextManager[None]:
+    def stage(self, name: str, candidate: int) -> AbstractContextManager[StageNote]:
         return self.report.stage(
             name,
             candidate,
@@ -284,19 +284,33 @@ class _Loop:
         return review
 
     def _blind_solve(self, ticket: Ticket, suite: HiddenSuite, candidate: int) -> str:
-        """P7: an early estimate of agent solvability (a signal, not a gate, in M1)."""
+        """P7: an early estimate of agent solvability (a signal, not a gate, in M1).
+
+        Its verdict goes to the run report as counts only, so the bench can follow H6. A
+        provider failure is recorded as ``"error"`` and never discards the candidate.
+        """
         if not self.run_.blind_solve:
             return "skipped"
-        with self.stage("blind_solve", candidate):
-            edits = self.ask(
-                "P7", ReferenceEdits, ticket=_ticket_text(ticket),
-                sources=list(self.run_.config.sources),
-            )  # fmt: skip
-            try:
-                diff = self._reference_diff(edits)
-            except CheckFailedError:
-                return "failed"
-            return str(self.validator.judge_patch(self.tree, suite, diff, self.run_.config).value)
+        try:
+            with self.stage("blind_solve", candidate) as note:
+                edits = self.ask(
+                    "P7", ReferenceEdits, ticket=_ticket_text(ticket),
+                    sources=list(self.run_.config.sources),
+                )  # fmt: skip
+                try:
+                    diff = self._reference_diff(edits)
+                except CheckFailedError:
+                    note.reason = "agent alone: failed, its edits do not apply"
+                    return "failed"
+                verdict = self.validator.judge_patch(self.tree, suite, diff, self.run_.config)
+                note.reason = (
+                    f"agent alone: {verdict.outcome.value}, hidden tests "
+                    f"{verdict.hidden_passed}/{verdict.hidden_total}, "
+                    f"regressions {verdict.regressions}"
+                )
+                return str(verdict.outcome.value)
+        except ProviderError:
+            return "error"  # the stage is already recorded as failed, with the reason
 
     def _reference_diff(self, answer: ReferenceEdits) -> str:
         edits = [change_request.Edit(e.path, e.old_text, e.new_text) for e in answer.edits]
