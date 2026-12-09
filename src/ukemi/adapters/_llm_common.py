@@ -12,7 +12,7 @@ import httpx
 from pydantic import BaseModel, ValidationError
 
 from ukemi.domain.costs import TokenUsage, cost_eur
-from ukemi.domain.errors import ProviderError
+from ukemi.domain.errors import ConfigError, ProviderError, UkemiError
 from ukemi.ports.llm import Completion
 
 if TYPE_CHECKING:
@@ -300,8 +300,18 @@ def _log(
     )
 
 
-def http_error(response: httpx.Response) -> ProviderError:
-    """A ``ProviderError`` naming the status and the provider's error type, never the key."""
+def http_error(response: httpx.Response) -> UkemiError:
+    """A ``ProviderError`` naming the status and the provider's error type, never the key.
+
+    A refusal of the credentials (HTTP 401 or 403) is a ``ConfigError`` instead: no candidate can
+    succeed, so the run stops at once. Its message does not quote the provider, which may echo
+    part of the key.
+    """
+    if response.status_code in {httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN}:
+        return ConfigError(
+            f"the AI provider refused the credentials (HTTP {response.status_code}): "
+            "check UKEMI_LLM_API_KEY and ai.base_url"
+        )
     try:
         payload = response.json()
     except ValueError:

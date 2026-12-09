@@ -102,6 +102,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- An AI provider refusing the credentials (HTTP 401 or 403) failed each candidate in turn,
+  so a missing key cost every candidate of the run, and the error quoted the provider,
+  which may echo part of the key. It now stops the run at once as a configuration error
+  (exit code 2) that names `UKEMI_LLM_API_KEY` and quotes nothing; the bench experiment
+  stops its series the same way.
 - `bench/review_experiment.py` applied its stop rule to an absolute count: four bugs found
   out of four judged read as "the series survives". A series now keeps drawing run indexes
   until ten exercises are judged, is inconclusive below ten, and each run index leaves its

@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from ukemi.adapters._llm_common import OutputInvalidError, invalid_after_repair, parse_output
 from ukemi.domain.costs import TokenUsage
-from ukemi.domain.errors import ProviderError
+from ukemi.domain.errors import UkemiError
 from ukemi.ports.llm import Completion, RenderedPrompt
 from ukemi.ports.scanner import SecretFinding
 
@@ -29,7 +29,7 @@ class ScriptedLlm:
     failed repair call, and a ``Repaired`` answer reports one repair call.
     """
 
-    answers: list[dict | str | Repaired | ProviderError]
+    answers: list[dict | str | Repaired | UkemiError]
     cost_eur: float = 0.01
     model: str = "scripted-model"
     prompts: list[RenderedPrompt] = field(default_factory=list)
@@ -41,7 +41,7 @@ class ScriptedLlm:
         self.temperatures.append(temperature)
         self.max_output_tokens.append(max_output_tokens)
         answer = self.answers.pop(0)
-        if isinstance(answer, ProviderError):
+        if isinstance(answer, UkemiError):
             raise answer
         repairs = 0
         if isinstance(answer, Repaired):
