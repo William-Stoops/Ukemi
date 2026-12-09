@@ -227,6 +227,7 @@ def test_first_valid_candidate_wins(tmp_path):
     ]
     assert stages[1].cost_eur == pytest.approx(0.01)
     assert all(s.status is StageStatus.OK for s in stages)
+    assert stages[7].reason == "agent alone: passed, hidden tests 3/3, regressions 0"
 
 
 def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp_path):
@@ -312,6 +313,33 @@ def test_the_blind_solve_can_be_skipped_and_its_failure_is_only_a_signal(tmp_pat
         tmp_path / "again", [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, wrong, DEBRIEF]
     )
     assert change.blind_solve == "failed"
+
+
+def test_blind_solve_edits_that_do_not_apply_are_reported_as_such(tmp_path):
+    lost = {"edits": [{"path": MODULE, "old_text": "no such text", "new_text": "x"}]}
+    change, report, _, _ = generate(
+        tmp_path, [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, lost, DEBRIEF]
+    )
+    assert change.blind_solve == "failed"
+    blind = [s for s in report.build(RunOutcome.VALIDATED, None).stages if s.name == "blind_solve"]
+    assert blind[0].reason == "agent alone: failed, its edits do not apply"
+
+
+def test_a_provider_failure_in_the_blind_solve_keeps_the_candidate(tmp_path):
+    # P7 is a signal, not a gate, in M1 (spec 7.2, step 8).
+    cut = ProviderError("the answer was cut at max_tokens", retryable=False, cost_eur=0.01)
+    change, report, _, _ = generate(
+        tmp_path, [IDEAS, TESTS, EDITS, TICKET, REVIEW_OK, cut, DEBRIEF]
+    )
+    assert change.idea.title == "Raise the cap to three"
+    assert change.blind_solve == "error"
+    stages = report.build(RunOutcome.VALIDATED, None).stages
+    blind = [s for s in stages if s.name == "blind_solve"]
+    assert (blind[0].status, blind[0].reason) == (
+        StageStatus.FAILED,
+        "the answer was cut at max_tokens",
+    )
+    assert stages[-1].name == "write_debrief"
 
 
 def test_provider_errors_discard_the_candidate(tmp_path):

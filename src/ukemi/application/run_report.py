@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ukemi.contracts.run_report import (
@@ -17,6 +18,13 @@ from ukemi.domain.errors import CheckFailedError, UkemiError
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+
+
+@dataclass(slots=True)
+class StageNote:
+    """What a successful stage adds to its line of the report: counts only, never content."""
+
+    reason: str | None = None
 
 
 class RunReportBuilder:
@@ -62,8 +70,11 @@ class RunReportBuilder:
         candidate: int | None = None,
         spent: Callable[[], float] | None = None,
         repairs: Callable[[], int] | None = None,
-    ) -> Iterator[None]:
+    ) -> Iterator[StageNote]:
         """Time a stage; a ``UkemiError`` is recorded as rejected or failed, then re-raised.
+
+        The stage gets a ``StageNote``: what it writes there becomes the reason of its line
+        when it succeeds, for example the verdict of the blind solve.
 
         Args:
             name: Stage name.
@@ -82,8 +93,9 @@ class RunReportBuilder:
         def repaired() -> int:
             return repairs() - repairs_before if repairs else 0
 
+        note = StageNote()
         try:
-            yield
+            yield note
         except CheckFailedError as err:
             self.add(
                 name,
@@ -112,6 +124,7 @@ class RunReportBuilder:
             StageStatus.OK,
             time.monotonic() - started,
             candidate=candidate,
+            reason=note.reason,
             cost_eur=cost(),
             repair_calls=repaired(),
         )

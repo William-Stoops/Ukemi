@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The run report gives the verdict of the blind solve (P7) on its stage, counts only, for
+  example "agent alone: passed, hidden tests 4/4, regressions 0", so the bench can follow H6
+  without opening the seal.
 - OpenAI's reasoning models work through the OpenAI-compatible adapter: an HTTP 400 naming
   `max_tokens` or `temperature` switches to `max_completion_tokens` or to the model's default
   temperature for the rest of the run (Q-30).
@@ -80,6 +83,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A provider failure in the blind solve (P7) discarded a validated candidate, although P7
+  is a signal, not a gate, in M1 (spec 7.2, step 8): the stage is now recorded as failed,
+  the seal says `error`, and the candidate goes on to the debrief.
 - A hidden test file returned inside a Markdown code fence, as open-weight models often do,
   failed check C2 and wasted the candidate. The fence around a whole file is now removed
   before any check (Q-27), and a file that still does not parse is reported with its error

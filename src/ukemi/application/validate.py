@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Final
 from ukemi.application.evaluation import copy_tree, write_files
 from ukemi.domain import checks
 from ukemi.domain.errors import CheckFailedError, VcsError
-from ukemi.domain.models import HiddenSuite, TestRunResult, VerdictOutcome
+from ukemi.domain.models import HiddenSuite, TestRunResult, Verdict, VerdictOutcome
 from ukemi.domain.verdict import judge_run
 
 if TYPE_CHECKING:
@@ -150,10 +150,10 @@ class ValidateCandidate:
 
     def judge_patch(
         self, exercise_tree: Path, hidden: HiddenSuite, diff: str, config: UkemiConfig
-    ) -> VerdictOutcome:
+    ) -> Verdict:
         """Judge a patch the way a participant's submission is judged (the blind solve, P7).
 
-        A patch that does not apply fails.
+        A patch that does not apply fails with no hidden test passed.
         """
         env = self.environment(exercise_tree, config)
         scratch = Path(tempfile.mkdtemp(prefix="blind-", dir=self._work_root))
@@ -163,7 +163,7 @@ class ValidateCandidate:
             try:
                 self._vcs.apply_patch(tree, diff)
             except VcsError:
-                return VerdictOutcome.FAILED
+                return Verdict(VerdictOutcome.FAILED, 0, len(hidden.test_ids), 0)
             write_files(tree, hidden.files, config.tests.paths)
             run = self._sandbox.run_pytest(
                 tree,
@@ -171,7 +171,7 @@ class ValidateCandidate:
                 (*config.pytest_args, *config.tests.paths),
                 config.tests.timeout_minutes * 60.0,
             )
-            return judge_run(run, hidden.test_ids, hidden.pass_to_pass).outcome
+            return judge_run(run, hidden.test_ids, hidden.pass_to_pass)
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 

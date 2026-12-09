@@ -2,7 +2,7 @@
   "$defs": {
     "GenerationInfo": {
       "additionalProperties": false,
-      "description": "How the exercise was generated; enough to regenerate it.\n\n``provider``, ``model``, ``review_scores`` and ``blind_solve`` are None when no AI was used\n(injected bugs in milestone M0).",
+      "description": "How the exercise was generated; enough to regenerate it.\n\n``provider``, ``model``, ``review_scores`` and ``blind_solve`` are None when no AI was used\n(injected bugs in milestone M0). ``blind_solve`` is the verdict of P7 (``passed``,\n``partial`` or ``failed``), ``skipped`` when P7 is off, or ``error`` when the provider\nfailed it.",
       "properties": {
         "blind_solve": {
           "anyOf": [
