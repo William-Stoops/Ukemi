@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import filecmp
+import re
 import subprocess
 from datetime import UTC, datetime, timedelta
 
@@ -288,7 +289,9 @@ def test_the_script_hands_in_the_sources_and_both_times_in_one_zip(drill, tmp_pa
     assert "__pycache__" not in answer.patch
     assert "tests/" not in answer.patch
     reflog = git(solve, "reflog", "--date=iso-strict").splitlines()[-1]
-    assert f"@{{{answer.opened_at.isoformat()}}}: clone: from" in reflog
+    cloned = re.search(r"@\{([^}]+)\}: clone: from", reflog)  # git writes UTC as Z or +00:00
+    assert cloned is not None
+    assert answer.opened_at == datetime.fromisoformat(cloned.group(1))
     assert answer.opened_at <= answer.submitted_at <= datetime.now(UTC)
 
     record = use_case.submit_answer(EXERCISE, answer, keys.secret, SALT).record
