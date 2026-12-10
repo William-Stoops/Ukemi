@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- An exercise page for local drills: with `ukemi try --drill`, the `EXERCISE.md` of the
+  exercise branch explains `ukemi drill` instead of `/start` and pull requests, asks for
+  every AI assistant and editor completion to be off, and gives the 45-minute slot of the
+  pre-registered test. Without `--drill` the page is unchanged.
 - Drills on an exercise generated earlier: `ukemi try --drill` keeps the key of the seal and
   the salt of the pseudonyms in `drill-secrets.json` (created owner-only, refused once
   readable by others, redacted from logs); `ukemi drill start` opens the exercise for a

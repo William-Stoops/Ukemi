@@ -42,6 +42,7 @@ def test_participants_start_and_are_judged_without_generating_again(shop_repo, t
     branch = f"answer/{saved['exercise_id']}/alice"
     git(tmp_path, "clone", "--quiet", "--branch", branch, str(out / "forge/exercises.git"), "solve")
     exercise = json.loads((solve / ".ukemi" / "exercise.json").read_text())
+    assert "ukemi drill submit" in (solve / "EXERCISE.md").read_text()
     wrong = tmp_path / "wrong.patch"
     (solve / "src/shop/notes.py").write_text("NOTE = 1\n")
     git(solve, "add", "src/shop/notes.py")

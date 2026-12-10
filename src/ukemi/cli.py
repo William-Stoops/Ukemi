@@ -53,7 +53,7 @@ from ukemi.application.local_cycle import (
     RunLocalCycle,
     TryRequest,
 )
-from ukemi.application.publish import PublishExercise
+from ukemi.application.publish import ExercisePage, PublishExercise
 from ukemi.application.record import RecordResult
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
@@ -424,7 +424,9 @@ def try_(
         use_cases = LocalCycleUseCases(
             analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
             generate=generate,
-            publish=PublishExercise(forge, crypto, clock, scanner),
+            publish=PublishExercise(
+                forge, crypto, clock, scanner, ExercisePage.DRILL if drill else ExercisePage.GITHUB
+            ),
             start=StartAttempt(forge),
             evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
             record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
