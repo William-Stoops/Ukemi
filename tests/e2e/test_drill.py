@@ -54,19 +54,32 @@ class Drill:
 
 @pytest.fixture(scope="module")
 def drill(tmp_path_factory):
-    """One exercise kept by ``ukemi try --drill``, shared by the tests below (generation is slow)."""
+    """One drill made by ``ukemi drill new``, shared by the tests below (generation is slow)."""
     root = tmp_path_factory.mktemp("drill")
     repo = make_repo(FIXTURES / "shop", root / "shop")
     out = root / "out"
-    result = invoke("try", repo, "--out", out, "--week", "2026-W51", "--unsafe", "--drill")
+    new = ("drill", "new", repo, "--for", "carol,dave", "--type", "injected_bug", "--out", out)
+    result = invoke(*new, "--week", "2026-W51", "--unsafe")
     assert result.exit_code == 0, result.output
     return Drill(repo, out, result.output)
 
 
-def test_try_drill_keeps_the_seal_key_owner_only(drill):
-    assert f"ukemi drill start {drill.out} --login <login>" in drill.output
+def test_drill_new_bundles_the_exercise_for_each_participant(drill):
+    for login in ("carol", "dave"):
+        folder = drill.out / "send" / login
+        assert f"  {login}: {folder} ({login}.bundle, {login}.md, {login}-rendu.sh)" in drill.output
+        assert sorted(path.name for path in folder.iterdir()) == [
+            f"{login}-rendu.sh",
+            f"{login}.bundle",
+            f"{login}.md",
+        ]
+    assert (drill.out / "inbox").is_dir()
+    assert f"ukemi drill judge {drill.out}" in drill.output
     assert (drill.out / DRILL_SECRETS).stat().st_mode & 0o777 == 0o600
     assert not drill.leaks(drill.output)
+    again = invoke("drill", "new", drill.repo, "--for", "erin", "--out", drill.out)
+    assert again.exit_code == 2
+    assert "already holds a drill" in again.output
 
 
 def test_a_participant_on_the_forge_is_started_judged_and_timed(drill, tmp_path, caplog):
@@ -112,33 +125,36 @@ def test_a_participant_on_the_forge_is_started_judged_and_timed(drill, tmp_path,
     assert not drill.leaks(result.output, caplog.text)
 
 
-def test_a_participant_from_a_bundle_hands_in_one_file_judged_as_it_is(drill, tmp_path, caplog):
-    caplog.set_level(logging.DEBUG)
-    out, branch = drill.out, drill.branch("carol")
-    sent = tmp_path / "sent"
-    sent.mkdir()
-    result = invoke("drill", "start", out, "--login", "carol", "--bundle", sent / "carol.bundle")
-    assert result.exit_code == 0, result.output
-    assert "send them carol.bundle, carol.md, carol-rendu.sh, nothing else" in result.output
-    heads = git(tmp_path, "bundle", "list-heads", str(sent / "carol.bundle")).split()
-    assert heads[1::2] == [f"refs/heads/{branch}"]
-
-    home = tmp_path / "carol"  # carol's machine: the three files, then her clone
+def hand_in(drill, sent, home, *, fix=True):
+    """A participant's machine: the files received, the clone, the work, then the script."""
+    login = sent.name
     shutil.copytree(sent, home)
-    git(home, "clone", "--quiet", "--branch", branch, "carol.bundle", "solve")
-    drill.fix(home / "solve", tmp_path / "unused.patch")
+    git(home, "clone", "--quiet", "--branch", drill.branch(login), f"{login}.bundle", "solve")
+    if fix:
+        drill.fix(home / "solve", home / "unused.patch")
+    else:  # a change that misses the bug
+        (home / "solve/src/shop/notes.py").write_text("NOTE = 1\n")
     done = subprocess.run(
-        ["sh", "carol-rendu.sh", "solve"], cwd=home, capture_output=True, text=True, check=False
+        ["sh", f"{login}-rendu.sh", "solve"], cwd=home, capture_output=True, text=True, check=False
     )
     assert done.returncode == 0, done.stderr
-    answer = home / "carol-reponse.zip"
+    return home / f"{login}-reponse.zip"
+
+
+def test_a_participant_from_a_bundle_hands_in_one_file_judged_as_it_is(drill, tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+    out = drill.out
+    heads = git(tmp_path, "bundle", "list-heads", str(out / "send/carol/carol.bundle")).split()
+    assert heads[1::2] == [f"refs/heads/{drill.branch('carol')}"]
+    answer = hand_in(drill, out / "send" / "carol", tmp_path / "carol")
 
     result = invoke("drill", "submit", out, "--answer", answer, "--login", "carol")
     assert result.exit_code == 2
     assert "give it alone" in result.output
     result = invoke("drill", "submit", out, "--answer", answer, "--unsafe")
     assert result.exit_code == 0, result.output
-    assert "attempt 1 of" in result.output
+    assert "carol, attempt 1 of 2, 0 min" in result.output
+    assert "by their clock: passed" in result.output
 
     result = invoke("drill", "status", out)
     assert "carol: bundle made" in result.output
@@ -149,3 +165,27 @@ def test_a_participant_from_a_bundle_hands_in_one_file_judged_as_it_is(drill, tm
     (judgment,) = timelines["carol"]["judgments"]
     assert (judgment["outcome"], judgment["within_slot"]) == ("passed", True)
     assert not drill.leaks(result.output, caplog.text)
+
+
+def test_drill_judge_judges_each_answer_in_the_inbox_once(drill, tmp_path):
+    out, inbox = drill.out, drill.out / "inbox"
+    missed = hand_in(drill, out / "send" / "dave", tmp_path / "first", fix=False)
+    shutil.copy(missed, inbox / "dave-1.zip")  # handed in within a second: the name decides
+    fixed = hand_in(drill, out / "send" / "dave", tmp_path / "second")
+    shutil.copy(fixed, inbox / "dave-2.zip")
+    (inbox / "junk.zip").write_bytes(b"not a zip")
+
+    result = invoke("drill", "judge", out, "--unsafe")
+    assert result.exit_code == 2, result.output  # the junk is refused, the rest judged
+    assert "junk.zip: refused, the answer is not a zip file" in result.output
+    lines = [line for line in result.output.splitlines() if line.startswith("dave-")]
+    assert lines[0].startswith("dave-1.zip: dave, attempt 1 of 2")  # handed in first
+    assert ": failed" in lines[0]
+    assert lines[1].startswith("dave-2.zip: dave, attempt 2 of 2")
+    assert ": passed" in lines[1]
+    assert "2 judged now, 0 before, 1 refused" in result.output
+
+    (inbox / "junk.zip").unlink()
+    result = invoke("drill", "judge", out, "--unsafe")
+    assert result.exit_code == 0, result.output
+    assert "0 judged now, 2 before, 0 refused" in result.output

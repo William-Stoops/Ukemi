@@ -73,6 +73,8 @@ class _Declared(_Entry):
     head_sha: str = Field(min_length=1)
     opened_at: AwareDatetime
     submitted_at: AwareDatetime
+    # The SHA-256 of the answer file, when the times came in one: judged once, never twice.
+    answer_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
 
 
 _ENTRY: Final[TypeAdapter[_BundleIssued | _Declared]] = TypeAdapter(
@@ -228,6 +230,7 @@ class RunDrill:
         identity: str,
         salt: bytes,
         declared: ParticipantClock | None = None,
+        answer_sha256: str | None = None,
     ) -> Evaluation:
         """Judge ``patch``, a diff against the exercise branch, as the next attempt of ``login``.
 
@@ -271,14 +274,22 @@ class RunDrill:
                 head_sha=pull.head_sha,
                 opened_at=declared.opened_at,
                 submitted_at=declared.submitted_at,
+                answer_sha256=answer_sha256,
             )
             self._journal.append(entry.model_dump_json())
         return evaluation
 
     def submit_answer(
-        self, exercise_id: str, answer: Answer, identity: str, salt: bytes
+        self,
+        exercise_id: str,
+        answer: Answer,
+        identity: str,
+        salt: bytes,
+        answer_sha256: str | None = None,
     ) -> Evaluation:
         """Judge an answer file as the next attempt of the participant it names.
+
+        ``answer_sha256``, the digest of the file, is kept so that ``judged_answers`` knows it.
 
         Raises:
             ConfigError: The answer is for another exercise, or as ``submit``.
@@ -289,7 +300,17 @@ class RunDrill:
                 f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
             )
         declared = ParticipantClock(answer.opened_at, answer.submitted_at)
-        return self.submit(exercise_id, answer.login, answer.patch, identity, salt, declared)
+        return self.submit(
+            exercise_id, answer.login, answer.patch, identity, salt, declared, answer_sha256
+        )
+
+    def judged_answers(self, exercise_id: str) -> frozenset[str]:
+        """The SHA-256 of every answer file already judged for ``exercise_id``."""
+        return frozenset(
+            entry.answer_sha256
+            for entry in self._entries(exercise_id)
+            if isinstance(entry, _Declared) and entry.answer_sha256 is not None
+        )
 
     def _check_declared(
         self,

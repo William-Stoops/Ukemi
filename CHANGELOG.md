@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi drill new REPO --for alice,bob`: generates one exercise (change request by default)
+  through the same cycle as `ukemi try --drill`, refuses to make bundles when its reference
+  change does not pass, then writes one folder per participant in `OUT/send/` (bundle,
+  instructions, hand-in script) and creates `OUT/inbox/`. Logins are checked before anything
+  is generated, and a directory that already holds a drill is never overwritten.
+- `ukemi drill judge OUT`: judges every answer in `OUT/inbox`, in the order the participants
+  handed them in, each timed by their own clock. An answer already judged, known by the
+  SHA-256 kept in the drill journal, is never judged twice; one refused is listed and left
+  for next time, and the exit code is then 2. `drill submit --answer` now prints the time by
+  the participant's clock too.
+
 - `ukemi init REPO`: checks Docker, gitleaks and the repository's Python, reads the Python
   version (`.python-version` or `requires-python`), the sources, the tests and the install
   command, and writes a minimal `.ukemi.yml` that it loads before writing. It asks one

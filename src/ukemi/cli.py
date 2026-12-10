@@ -6,6 +6,7 @@ adapters and injects them into the use cases. Errors map to exit codes (spec 5.6
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -16,7 +17,8 @@ import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
@@ -77,7 +79,7 @@ from ukemi.domain.errors import (
     SecurityViolationError,
     UkemiError,
 )
-from ukemi.domain.models import ExerciseType
+from ukemi.domain.models import ExerciseType, VerdictOutcome
 from ukemi.ports.host import ToolStatus
 
 if TYPE_CHECKING:
@@ -100,6 +102,9 @@ EXIT_INTERNAL: Final = 70
 _WEEK: Final = re.compile(r"^(\d{4})-W(\d{2})$")
 _REFLOG_TIME: Final = re.compile(r"@\{([^}]+)\}")
 DRILL_SECRETS: Final = "drill-secrets.json"
+INBOX: Final = "inbox"  # where the organiser puts the answers participants send back
+OUTBOX: Final = "send"  # one folder per participant: what to send them
+SELF_TEST_LOGIN: Final = "operator"
 MAX_ANSWER_FILE_BYTES: Final = 16 * 1024 * 1024
 _PROXY_VARIABLES: Final = (
     "HTTP_PROXY",
@@ -462,7 +467,9 @@ def try_(
     submission: Annotated[
         Path | None, typer.Option(help="Unified diff to submit (default: the reference change).")
     ] = None,
-    login: Annotated[str, typer.Option(help="Participant login in the local forge.")] = "operator",
+    login: Annotated[
+        str, typer.Option(help="Participant login in the local forge.")
+    ] = SELF_TEST_LOGIN,
     repository: RepositoryOpt = None,
     week: WeekOpt = None,
     run_index: RunIndexOpt = 0,
@@ -486,69 +493,109 @@ def try_(
 ) -> None:
     """Run the whole cycle locally, without GitHub: generate, publish, start, submit, judge."""
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
-        if keep_ai_io:
-            _check_keep_ai_io(exercise_type)
-        loaded = _config_for(repo, config)
-        if exercise_type not in loaded.exercises.types:
-            raise ConfigError(f"ukemi try --type {exercise_type} needs it in exercises.types")
-        patch = submission.read_text(encoding="utf-8") if submission else None
-        out.mkdir(parents=True, exist_ok=True)
-        forge_dir = out / "forge"
-        shutil.rmtree(forge_dir, ignore_errors=True)
-        (out / DRILL_SECRETS).unlink(missing_ok=True)  # it would name an exercise just removed
-        vcs, clock, crypto = GitCli(), SystemClock(), AgeCrypto()
-        scanner = GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
-        factory, runner = PytestEnvironmentFactory(work), PytestRunner(work)
-        sandbox = _sandbox(loaded.python, work, unsafe=unsafe)
-        forge = LocalForge(forge_dir, clock, vcs)
-        randomness = SeededRandomSource()
-        validator = ValidateCandidate(sandbox, vcs, work)
-        request = TryRequest(
-            analyze=_analyze_request(repo, loaded, repository, week, run_index, vcs, clock),
-            submission=patch,
+        run = _TryRun(
+            repo=repo,
+            config=config,
+            out=out,
             login=login,
-            run_id=f"local-{clock.now():%Y%m%dT%H%M%SZ}",
+            repository=repository,
+            week=week,
+            run_index=run_index,
+            exercise_type=exercise_type,
+            unsafe=unsafe,
+            keep_ai_io=keep_ai_io,
+            drill=drill,
+            submission=submission.read_text(encoding="utf-8") if submission else None,
         )
-        year, iso_week = request.analyze.iso_year, request.analyze.iso_week
-        generate: ExerciseGenerator
-        if exercise_type is ExerciseType.CHANGE_REQUEST:
-            ai_io = out / "ai-io" if keep_ai_io else None
-            generate = _change_requests(loaded, scanner, validator, work, (year, iso_week), ai_io)
-        else:
-            bugs = GenerateInjectedBug(runner, validator, randomness, work)
-
-            def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
-                return bugs.execute(analysis, loaded, year, iso_week, report)
-
-        use_cases = LocalCycleUseCases(
-            analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
-            generate=generate,
-            publish=PublishExercise(
-                forge, crypto, clock, scanner, ExercisePage.DRILL if drill else ExercisePage.GITHUB
-            ),
-            start=StartAttempt(forge),
-            evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
-            record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
-        )
-        keys, salt = crypto.generate(), secrets.token_bytes(32)
-        if _State.redaction is not None:
-            _State.redaction.add(keys.secret)
-            _State.redaction.add(salt.hex())
-        result = RunLocalCycle(use_cases, forge, vcs, work).execute(request, keys, salt)
-        _write_try_outputs(out, result)
-        if drill and result.publication is not None:
-            _save_drill_secrets(
-                out,
-                _DrillSecrets(
-                    exercise_id=result.publication.exercise.id,
-                    self_test_login=login,
-                    identity=keys.secret,
-                    salt=salt.hex(),
-                ),
-            )
-        _print_try(result, out, forge_dir, drill=drill)
+        result = _try(run, work)
+        _print_try(result, out, out / "forge", drill=drill)
         if result.evaluation is None:
             raise typer.Exit(EXIT_NOTHING)
+
+
+@dataclass(frozen=True, slots=True)
+class _TryRun:
+    """What one local cycle is run with, from ``try`` or ``drill new``."""
+
+    repo: Path
+    config: Path | None
+    out: Path
+    login: str
+    repository: str | None
+    week: str | None
+    run_index: int
+    exercise_type: ExerciseType
+    unsafe: bool
+    keep_ai_io: bool
+    drill: bool
+    submission: str | None = None
+
+
+def _try(run: _TryRun, work: Path) -> TryResult:
+    """Generate, publish and self-test one exercise in ``run.out``, emptied first."""
+    if run.keep_ai_io:
+        _check_keep_ai_io(run.exercise_type)
+    loaded = _config_for(run.repo, run.config)
+    if run.exercise_type not in loaded.exercises.types:
+        raise ConfigError(f"--type {run.exercise_type} needs it in exercises.types")
+    out = run.out
+    out.mkdir(parents=True, exist_ok=True)
+    forge_dir = out / "forge"
+    shutil.rmtree(forge_dir, ignore_errors=True)
+    (out / DRILL_SECRETS).unlink(missing_ok=True)  # it would name an exercise just removed
+    vcs, clock, crypto = GitCli(), SystemClock(), AgeCrypto()
+    scanner = GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
+    factory, runner = PytestEnvironmentFactory(work), PytestRunner(work)
+    sandbox = _sandbox(loaded.python, work, unsafe=run.unsafe)
+    forge = LocalForge(forge_dir, clock, vcs)
+    randomness = SeededRandomSource()
+    validator = ValidateCandidate(sandbox, vcs, work)
+    analyze = _analyze_request(
+        run.repo, loaded, run.repository, run.week, run.run_index, vcs, clock
+    )
+    request = TryRequest(
+        analyze=analyze,
+        submission=run.submission,
+        login=run.login,
+        run_id=f"local-{clock.now():%Y%m%dT%H%M%SZ}",
+    )
+    year, iso_week = request.analyze.iso_year, request.analyze.iso_week
+    generate: ExerciseGenerator
+    if run.exercise_type is ExerciseType.CHANGE_REQUEST:
+        ai_io = out / "ai-io" if run.keep_ai_io else None
+        generate = _change_requests(loaded, scanner, validator, work, (year, iso_week), ai_io)
+    else:
+        bugs = GenerateInjectedBug(runner, validator, randomness, work)
+
+        def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
+            return bugs.execute(analysis, loaded, year, iso_week, report)
+
+    page = ExercisePage.DRILL if run.drill else ExercisePage.GITHUB
+    use_cases = LocalCycleUseCases(
+        analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
+        generate=generate,
+        publish=PublishExercise(forge, crypto, clock, scanner, page),
+        start=StartAttempt(forge),
+        evaluate=EvaluateSubmission(forge, vcs, sandbox, crypto, clock, work),
+        record=RecordResult(forge, JsonlStore(forge_dir / "results.jsonl")),
+    )
+    keys, salt = crypto.generate(), secrets.token_bytes(32)
+    if _State.redaction is not None:
+        _State.redaction.add(keys.secret)
+        _State.redaction.add(salt.hex())
+    result = RunLocalCycle(use_cases, forge, vcs, work).execute(request, keys, salt)
+    _write_try_outputs(out, result)
+    if run.drill and result.publication is not None:
+        _save_drill_secrets(
+            out,
+            _DrillSecrets(
+                exercise_id=result.publication.exercise.id,
+                self_test_login=run.login,
+                identity=keys.secret,
+                salt=salt.hex(),
+            ),
+        )
+    return result
 
 
 def _change_requests(
@@ -807,12 +854,13 @@ def drill_submit(
             handed_in = _read_answer(answer)
             _participant(handed_in.login, saved)
             evaluation = drill.submit_answer(exercise.id, handed_in, identity, salt)
-        elif login is not None and patch is not None:
-            text = patch.read_text(encoding="utf-8")
-            participant = _participant(login, saved)
-            evaluation = drill.submit(exercise.id, participant, text, identity, salt, declared)
-        else:
+            typer.echo(_answer_line(evaluation.record, handed_in, exercise.max_attempts))
+            return
+        if login is None or patch is None:
             raise ConfigError("give --answer, or --login with --patch")
+        text = patch.read_text(encoding="utf-8")
+        participant = _participant(login, saved)
+        evaluation = drill.submit(exercise.id, participant, text, identity, salt, declared)
         _print_drill_verdict(evaluation.record, exercise.max_attempts)
 
 
@@ -843,6 +891,156 @@ def _moment(value: str, option: str) -> datetime:
     if moment.tzinfo is None:
         raise ConfigError(f"{option} needs its time zone, for example {text}Z or {text}+01:00")
     return moment
+
+
+@drill_app.command(name="new")
+def drill_new(
+    repo: RepoArg = Path(),
+    *,
+    participants: Annotated[
+        str,
+        typer.Option(
+            "--for", help="Participants' logins, comma separated: one bundle to send each."
+        ),
+    ],
+    out: Annotated[
+        Path,
+        typer.Option(help=f"Drill directory: the forge, {OUTBOX}/ to send, {INBOX}/ to judge."),
+    ] = Path("ukemi-drill"),
+    config: ConfigOpt = None,
+    exercise_type: TypeOpt = ExerciseType.CHANGE_REQUEST,
+    repository: RepositoryOpt = None,
+    week: WeekOpt = None,
+    run_index: RunIndexOpt = 0,
+    unsafe: UnsafeOpt = False,
+    keep_work: KeepOpt = False,
+) -> None:
+    """Generate one exercise, check it against its own reference, then bundle it for each one."""
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        logins = _logins(participants)
+        if (out / DRILL_SECRETS).exists():
+            raise ConfigError(f"{out} already holds a drill, whose results would be lost: --out")
+        run = _TryRun(
+            repo=repo,
+            config=config,
+            out=out,
+            login=SELF_TEST_LOGIN,
+            repository=repository,
+            week=week,
+            run_index=run_index,
+            exercise_type=exercise_type,
+            unsafe=unsafe,
+            keep_ai_io=False,
+            drill=True,
+        )
+        result = _try(run, work)
+        if result.publication is None or result.evaluation is None:
+            _print_try(result, out, out / "forge", drill=True)
+            raise typer.Exit(EXIT_NOTHING)
+        exercise, self_test = result.publication.exercise, result.evaluation.record
+        typer.echo(
+            f"exercise {exercise.id} ({exercise.type}, {exercise.difficulty}): {exercise.title}"
+        )
+        if self_test.outcome is not VerdictOutcome.PASSED:
+            typer.echo(f"its reference change is {self_test.outcome}: no bundle made", err=True)
+            raise typer.Exit(EXIT_NOTHING)
+        drill, _ = _open_drill(out, work, unsafe=unsafe)
+        (out / INBOX).mkdir(exist_ok=True)
+        typer.echo("send each participant their folder, and nothing else:")
+        for login in logins:
+            folder = out / OUTBOX / login
+            folder.mkdir(parents=True, exist_ok=True)
+            issued = drill.bundle(exercise.id, login, folder / f"{login}.bundle")
+            sent = ", ".join(
+                path.name for path in (issued.path, issued.instructions, issued.script)
+            )
+            typer.echo(f"  {login}: {folder} ({sent})")
+        typer.echo(
+            f"put the answers you receive in {out / INBOX}, then run: ukemi drill judge {out}"
+        )
+
+
+def _logins(text: str) -> tuple[str, ...]:
+    """The participants of ``drill new``, checked before anything is generated."""
+    logins = tuple(login.strip() for login in text.split(",") if login.strip())
+    if not logins:
+        raise ConfigError("--for names no participant")
+    for login in logins:
+        if not LOGIN.match(login):
+            raise ConfigError(f"invalid login {login!r}: letters, digits and single hyphens")
+        if login == SELF_TEST_LOGIN:
+            raise ConfigError(f"{login} is the login of the self-test: give the participant's own")
+    if len({login.lower() for login in logins}) != len(logins):
+        raise ConfigError("--for names a participant twice")
+    return logins
+
+
+@drill_app.command(name="judge")
+def drill_judge(
+    out: DrillOutArg = Path("ukemi-drill"),
+    *,
+    unsafe: UnsafeOpt = False,
+    keep_work: KeepOpt = False,
+) -> None:
+    """Judge every answer in OUT/inbox not judged yet, in the order they were handed in.
+
+    An answer already judged is never judged again; one that is refused is said and left
+    for next time. Exits with 2 when any was refused.
+    """
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        drill, saved = _open_drill(out, work, unsafe=unsafe)
+        exercise = drill.exercise(saved.exercise_id)
+        inbox = out / INBOX
+        files = sorted(inbox.glob("*.zip")) if inbox.is_dir() else []
+        judged_before = drill.judged_answers(exercise.id)
+        pending: dict[str, tuple[Path, Answer]] = {}
+        before = refused = judged = 0
+        for path in files:
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            if digest in judged_before or digest in pending:
+                typer.echo(f"{path.name}: judged before")
+                before += 1
+                continue
+            try:
+                pending[digest] = (path, _read_answer(path))
+                _participant(pending[digest][1].login, saved)
+            except ConfigError as err:
+                pending.pop(digest, None)
+                typer.echo(f"{path.name}: refused, {err}")
+                refused += 1
+        order = sorted(pending.items(), key=lambda item: (item[1][1].submitted_at, item[1][0].name))
+        identity, salt = saved.identity, bytes.fromhex(saved.salt)
+        for digest, (path, answer) in order:
+            try:
+                evaluation = drill.submit_answer(exercise.id, answer, identity, salt, digest)
+            except ConfigError as err:
+                typer.echo(f"{path.name}: refused, {err}")
+                refused += 1
+                continue
+            judged += 1
+            typer.echo(
+                f"{path.name}: {_answer_line(evaluation.record, answer, exercise.max_attempts)}"
+            )
+        if not files:
+            typer.echo(f"no answer in {inbox} yet")
+        else:
+            typer.echo(f"{judged} judged now, {before} before, {refused} refused, in {inbox}")
+        if refused:
+            raise typer.Exit(EXIT_CONFIG)
+
+
+def _answer_line(record: ResultRecord, answer: Answer, max_attempts: int) -> str:
+    """A verdict timed by the participant's clock, the exercise time from a bundle."""
+    spent = answer.submitted_at - answer.opened_at
+    minutes, seconds = divmod(int(spent.total_seconds()), 60)
+    late = "" if spent <= timedelta(minutes=DRILL_SLOT_MINUTES) else " (after the slot)"
+    reason = f" ({record.reason})" if record.reason else ""
+    return (
+        f"{answer.login}, attempt {record.attempt} of {max_attempts}, "
+        f"{minutes} min {seconds:02d} s by their clock{late}: {record.outcome}{reason}, "
+        f"hidden tests {record.hidden_passed}/{record.hidden_total}, "
+        f"regressions {record.regressions}"
+    )
 
 
 @drill_app.command(name="status")

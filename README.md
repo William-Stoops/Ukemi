@@ -181,6 +181,26 @@ export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bund
 
 ### Run a drill: several participants, judged later
 
+Two commands do the whole drill for participants working on their own machines. The first
+generates one exercise, checks it against its own reference change, and makes a folder for each
+participant in `drill-1/send/`, holding their bundle, the instructions and the hand-in script:
+
+```bash
+ukemi drill new . --for alice,bob --out drill-1
+```
+
+Send each participant their folder. Put the `<login>-reponse.zip` files they send back in
+`drill-1/inbox/`, then judge them all, in the order they were handed in:
+
+```bash
+ukemi drill judge drill-1
+```
+
+`drill judge` can run as often as answers arrive: an answer already judged is never judged
+again, and one it refuses (not a zip, another exercise, a patch that does not apply) is listed
+and left for next time. `ukemi drill status drill-1` gives the times. The rest of this section
+details each step, and the commands to run a drill by hand.
+
 AI generation does not repeat, so `--submission` cannot judge a participant on an AI exercise
 generated earlier. `--drill` keeps what judging it later needs: the key that opens the sealed
 hidden tests and the salt of the pseudonyms, in `ukemi-try/drill-secrets.json`, readable by you
@@ -259,6 +279,8 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 | `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
+| `ukemi drill new REPO --for A,B` | Generates one exercise and a folder to send each participant |
+| `ukemi drill judge OUT` | Judges every answer in `OUT/inbox` not judged yet, in hand-in order |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
 | `ukemi drill submit OUT --answer F` or `--login L --patch P` | Judges a participant's answer as their next attempt |
 | `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |
