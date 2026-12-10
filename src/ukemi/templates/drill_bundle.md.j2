@@ -1,0 +1,21 @@
+# Drill {{ exercise_id }}: how to start
+
+`{{ bundle_name }}` holds the code of a training drill. Nothing is scored: the drill measures
+the exercise, not you.
+
+1. **Clone it only when you are ready to work for {{ slot_minutes }} minutes in one go.** The
+   moment you clone it is your start, and the ticket is inside.
+2. Switch off every AI assistant first: no chat, no agent, and no completion in your editor.
+3. Clone it, then read `solve/EXERCISE.md`:
+
+       git clone --branch {{ branch }} {{ bundle_name }} solve
+
+4. When you are done, `git add` any file you created, then run these three commands:
+
+       git -C solve diff origin/{{ branch }} > fix.patch
+       git -C solve reflog --date=iso-strict | tail -n 1
+       date -u +%Y-%m-%dT%H:%M:%SZ
+
+5. Send `fix.patch` and the two lines the last two commands print (when you cloned, and now)
+   to the organiser. The verdict comes back once they have judged it; if it is not `passed`
+   and attempts remain, you may send another patch, with the time you wrote it.

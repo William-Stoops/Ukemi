@@ -23,10 +23,21 @@ asks what you can do without them; an attempt made with one tells us nothing.
    how to clone it.
 2. Change the source code. The visible tests run with {{ exercise.test_command | md_code }}.
 3. When you are done, `git add` any file you created, then write your patch from the clone:
-   `git diff origin/{{ exercise.branch }} > fix.patch`.
+   `git diff origin/answer/{{ exercise.id }}/<your-login> > fix.patch`.
 4. Submit it: `ukemi drill submit <drill> --login <your-login> --patch fix.patch`. The verdict
    comes back in a few minutes. If it is not `passed`, you may submit again while attempts
    remain.
+
+## On your own machine, from a bundle
+
+If the organiser sent you a `.bundle` file, the moment you cloned it is your start: the
+instructions sent with it asked you to clone it only when ready. When you are done, write the
+patch as in step 3, then print when you cloned and the time now:
+
+    git reflog --date=iso-strict | tail -n 1
+    date -u +%Y-%m-%dT%H:%M:%SZ
+
+Send `fix.patch` and both lines to the organiser, who submits it for you.
 
 ## Rules
 

@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import filecmp
 from datetime import timedelta
 
 import pytest
 
+from tests.conftest import git
 from tests.fakes import ScriptedScanner
 from tests.integration.test_judge import CANARY, CONFIG, HIDDEN, VISIBLE, Clock, ScriptedSandbox
 from ukemi.adapters.age_crypto import AgeCrypto
 from ukemi.adapters.git_cli import GitCli
 from ukemi.adapters.jsonl_store import JsonlStore
 from ukemi.adapters.local_forge import LocalForge
-from ukemi.application.drill import RunDrill
+from ukemi.application.drill import ParticipantClock, RunDrill
 from ukemi.application.generate import ExerciseBundle
 from ukemi.application.judge import EvaluateSubmission
 from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishExercise
@@ -68,8 +70,10 @@ def drill(tmp_path):
     work.mkdir()
     store = JsonlStore(tmp_path / "forge" / "results.jsonl")
     evaluate = EvaluateSubmission(forge, vcs, ScriptedSandbox(), crypto, clock, work)
+    journal = JsonlStore(tmp_path / "forge" / "drill.jsonl")
+    record = RecordResult(forge, store)
     use_case = RunDrill(
-        forge, vcs, StartAttempt(forge), evaluate, RecordResult(forge, store), store, work
+        forge, vcs, StartAttempt(forge), evaluate, record, store, journal, clock, work
     )
     return use_case, keys, clock
 
@@ -133,7 +137,8 @@ def test_the_exercise_page_explains_the_local_drill_without_assistant(drill, tmp
     assert f"{DRILL_SLOT_MINUTES} minutes from your start" in page
     assert "Switch off every AI assistant" in page
     assert "f should return 2" in page  # the ticket
-    assert f"git diff origin/{branch} > fix.patch" in page
+    assert f"git diff origin/answer/{EXERCISE}/<your-login> > fix.patch" in page
+    assert "git reflog --date=iso-strict | tail -n 1" in page  # when a bundle was cloned
     assert "ukemi drill submit <drill> --login <your-login> --patch fix.patch" in page
     assert "/start" not in page
     assert "pull request" not in page
@@ -161,3 +166,90 @@ def test_timelines_give_each_opening_and_judgment_from_trusted_times(drill):
     assert bob.opened_at == opened + timedelta(minutes=3)
     other_salt = bytes(32)
     assert all(not t.judgments for t in use_case.timelines(EXERCISE, other_salt))
+
+
+def clone(source, dest, branch, *extra):
+    git(dest.parent, "clone", "--quiet", *extra, "--branch", branch, str(source), dest.name)
+    return dest
+
+
+def same_files(left, right):
+    """True when both trees hold the same files with the same bytes, ``.git`` aside."""
+    compared = filecmp.dircmp(left, right, ignore=[".git"])
+    pending = [compared]
+    while pending:
+        current = pending.pop()
+        _, mismatch, errors = filecmp.cmpfiles(
+            current.left, current.right, current.common_files, shallow=False
+        )
+        if current.left_only or current.right_only or mismatch or errors:
+            return False
+        pending.extend(current.subdirs.values())
+    return True
+
+
+def test_a_bundle_holds_the_participant_branch_and_nothing_else(drill, tmp_path):
+    use_case, keys, _ = drill
+    use_case.start(EXERCISE, "operator")
+    use_case.start(EXERCISE, "ada")
+    use_case.submit(EXERCISE, "ada", WRONG, keys.secret, SALT)
+    issued = use_case.bundle(EXERCISE, "carol", tmp_path / "carol.bundle")
+    heads = git(tmp_path, "bundle", "list-heads", str(issued.path)).splitlines()
+    branch = f"answer/{EXERCISE}/carol"
+    assert [line.split()[1] for line in heads] == [f"refs/heads/{branch}"]
+    assert heads[0].split()[0] == issued.start.start.sha
+
+    from_bundle = clone(issued.path, tmp_path / "from-bundle", branch)
+    forge = tmp_path / "forge" / "exercises.git"
+    local = clone(forge, tmp_path / "local", branch, "--single-branch")
+    assert git(from_bundle, "rev-parse", "HEAD") == git(local, "rev-parse", "HEAD")
+    refs = ("for-each-ref", "--format=%(refname) %(objectname)")
+    assert git(from_bundle, *refs) == git(local, *refs)
+    assert same_files(from_bundle, local)
+    assert git(from_bundle, "log", "--format=%s").splitlines() == [
+        f"ukemi: start {EXERCISE} carol",
+        f"ukemi: exercise {EXERCISE}",
+    ]
+
+
+def test_the_bundle_comes_with_instructions_that_hold_no_ticket(drill, tmp_path):
+    use_case, _, _ = drill
+    issued = use_case.bundle(EXERCISE, "carol", tmp_path / "carol.bundle")
+    assert issued.instructions == tmp_path / "carol.md"
+    text = issued.instructions.read_text()
+    assert "Clone it only when you are ready" in text
+    assert f"git clone --branch answer/{EXERCISE}/carol carol.bundle solve" in text
+    assert "f should return 2" not in text
+    with pytest.raises(ConfigError, match=r"\.bundle"):
+        use_case.bundle(EXERCISE, "carol", tmp_path / "carol.zip")
+
+
+def test_from_a_bundle_the_exercise_time_is_the_one_the_participant_declared(drill, tmp_path):
+    use_case, keys, clock = drill
+    made = clock.value
+    use_case.bundle(EXERCISE, "carol", tmp_path / "carol.bundle")
+    clock.value = made + timedelta(days=1)  # the patch arrives the next day
+    times = ParticipantClock(made + timedelta(hours=2), made + timedelta(hours=2, minutes=39))
+    with pytest.raises(ConfigError, match="works from a bundle"):
+        use_case.submit(EXERCISE, "carol", FIX, keys.secret, SALT)
+    for wrong in (
+        ParticipantClock(times.submitted_at, times.opened_at),
+        ParticipantClock(made - timedelta(minutes=11), times.submitted_at),
+        ParticipantClock(times.opened_at, clock.value + timedelta(minutes=11)),
+    ):
+        with pytest.raises(ConfigError, match="declared"):
+            use_case.submit(EXERCISE, "carol", FIX, keys.secret, SALT, wrong)
+    record = use_case.submit(EXERCISE, "carol", FIX, keys.secret, SALT, times).record
+    assert (record.attempt, record.outcome) == (1, VerdictOutcome.PASSED)  # nothing consumed
+
+    use_case.start(EXERCISE, "ada")
+    with pytest.raises(ConfigError, match="works on the forge"):
+        use_case.submit(EXERCISE, "ada", FIX, keys.secret, SALT, times)
+
+    ada, carol = use_case.timelines(EXERCISE, SALT)
+    assert (ada.remote, carol.remote) == (False, True)
+    (judgment,) = carol.judgments
+    assert judgment.declared == times
+    assert judgment.elapsed == timedelta(days=1)  # start to judge: not the exercise
+    assert judgment.exercise_time == timedelta(minutes=39)
+    assert judgment.within_slot is True

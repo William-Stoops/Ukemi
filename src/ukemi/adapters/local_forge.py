@@ -130,6 +130,17 @@ class LocalForge:
         out = git(["--git-dir", str(self._repo), *listing]).stdout.decode()
         return tuple(sorted(name for name in out.splitlines() if name.startswith(prefix)))
 
+    def export_bundle(self, branch: str, dest: Path) -> None:
+        """Write a git bundle of ``branch`` alone, with its history, to the file ``dest``.
+
+        Only ``refs/heads/<branch>`` is named, so the bundle holds no other branch: not the
+        exercise branch by name, and never another participant's answer.
+        """
+        self._require(branch)
+        dest.unlink(missing_ok=True)
+        bundle = ["bundle", "create", "--quiet", str(dest.resolve()), f"refs/heads/{branch}"]
+        git(["--git-dir", str(self._repo), *bundle])
+
     def _require(self, name: str) -> BranchHead:
         found = self.branch(name)
         if found is None:

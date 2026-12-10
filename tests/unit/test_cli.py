@@ -215,3 +215,24 @@ def test_a_participant_is_neither_the_self_test_nor_an_invalid_login(login):
     with pytest.raises(ConfigError):
         _participant(login, drill_secrets())
     assert _participant("alice-b", drill_secrets()) == "alice-b"
+
+
+def test_declared_times_need_each_other_and_a_time_zone():
+    from datetime import UTC, datetime
+
+    from ukemi.cli import _declared
+    from ukemi.domain.errors import ConfigError
+
+    assert _declared(None, None) is None
+    reflog = "9f43d9f HEAD@{2026-12-10T20:56:54+00:00}: clone: from /tmp/carol.bundle"
+    declared = _declared(reflog, "2026-12-10T21:40:00Z")
+    assert declared is not None
+    assert declared.opened_at == datetime(2026, 12, 10, 20, 56, 54, tzinfo=UTC)
+    assert declared.submitted_at == datetime(2026, 12, 10, 21, 40, tzinfo=UTC)
+    for opened, submitted, message in (
+        ("2026-12-10T20:56:54Z", None, "go together"),
+        ("2026-12-10T20:56:54", "2026-12-10T21:40:00Z", "time zone"),
+        ("yesterday", "2026-12-10T21:40:00Z", "ISO 8601"),
+    ):
+        with pytest.raises(ConfigError, match=message):
+            _declared(opened, submitted)

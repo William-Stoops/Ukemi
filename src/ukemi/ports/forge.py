@@ -77,6 +77,10 @@ class Forge(Protocol):
         """Write the tree of ``branch`` into the empty directory ``dest``."""
         ...
 
+    def export_bundle(self, branch: str, dest: Path) -> None:
+        """Write a git bundle of ``branch`` alone, with its history, to the file ``dest``."""
+        ...
+
     def open_issue(self, title: str, body: str, labels: Sequence[str]) -> int:
         """Open an issue and return its number."""
         ...
