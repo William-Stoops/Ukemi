@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Second bench finding (`docs/findings/2026-12-10-planted-pull-requests.md`): an agent
+  alone finds the bug planted in an agent's pull request, 10 of 10 for spec 7.3 mutations
+  and 8 of 10 for realistic bugs the model plants, because the ticket states the behaviour
+  the bug breaks. Both series fail their pre-registered stop rule; what remains is a
+  product decision between giving up AI during exercises, generation from the repository
+  alone, or automatic judging.
 - Series 2 of `bench/review_experiment.py` (`--series model`): the model plants a realistic
   bug itself (forgotten case, wrong field, wrong unit, boundary on the wrong side, wrong
   default) that contradicts the ticket, only in the lines the pull request adds; three
