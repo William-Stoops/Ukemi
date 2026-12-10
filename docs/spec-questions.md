@@ -476,3 +476,42 @@ stays a worst case (Q-22).
 null | null | Least output ceiling of any prompt; 25,000 when `ai.reasoning_effort` asks for
 reasoning". In 9.3: "a prompt's `max_output_tokens` is raised to `ai.min_output_tokens` when that
 is higher".
+
+## Q-32: The client names a provider, not a model
+
+**Ambiguity.** Section 6.4 makes the client write the whole `ai` section: provider, model, URL,
+prices, and since Q-25, Q-26 and Q-31 a timeout, a reasoning effort and an output floor. Which
+model to use, at which effort and price, is what Ukemi's bench measures; asking each client to
+know it is the main friction of a first run, and a stale price in their file goes unnoticed.
+Sections 6.4 and 7.4 also require `exercise_repository` and `seal.public_key`, which only the
+GitHub flow of M2 reads: a local `try` or drill seals with a key it generates.
+
+**What the code does.**
+
+- `ai` takes three forms. A provider name, `ai: openai` (or `anthropic`), stands for its entry
+  in `ukemi/ai_catalog.json`: URL, default model, reasoning effort, timeout and prices. A
+  self-hosted OpenAI-compatible server, `ai: {url: ...}` (Ollama, vLLM, an internal gateway),
+  gets a 900-second timeout and no price; its model is read from `/v1/models` (the only one
+  served, or `ai.model` among several), and when the server gives a context window shorter
+  than 65,536 tokens the run stops. The long form of 6.4 stays valid.
+- Any catalog value can be set in the file. A model other than the catalog's takes none of the
+  catalog's model values: its prices must be given, and no effort is assumed.
+- The catalog is versioned by date. Each default model is chosen from a bench run, which the
+  entry cites, and each price is dated and sourced from the provider's own page; the prices are
+  in USD counted as EUR, which overstates the cost. A provider no bench has measured has no
+  default model: `ai: anthropic` asks for `ai.model` and `ai.price_eur_per_mtok`.
+- The key is read from `UKEMI_LLM_API_KEY`, or else from the provider's usual variable
+  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); both leave the environment once read.
+- The run report gains `ai`: the provider, the model called, the models that actually
+  answered, and the catalog version.
+- `exercise_repository` defaults to `local/exercises` and `seal` is optional.
+- `ukemi init REPO` writes a minimal file from what the repository says (Python version,
+  sources, tests, install command) and asks one question, the provider, which it never picks.
+
+**Proposed change (6.4, 7.4 and 11.5).** In 6.4: "`ai` is a provider name from Ukemi's AI
+catalog, `{url: ...}` for an OpenAI-compatible server, or the object below; values the file
+leaves out come from the catalog, or for a server from its `/v1/models`"; mark
+`exercise_repository` and `seal.public_key` "required for the GitHub flow (M2)". In 11.5: add
+`ai` to the run report. Add a short section on the catalog: versioned, one entry per provider,
+default model from the bench, prices dated with their source.
+

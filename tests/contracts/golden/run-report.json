@@ -42,5 +42,13 @@
     "packages": [
       "pytest==8.3.4"
     ]
+  },
+  "ai": {
+    "provider": "openai",
+    "model": "gpt-6-luna",
+    "models_used": [
+      "gpt-6-luna"
+    ],
+    "catalog_version": "2026-12-10"
   }
 }

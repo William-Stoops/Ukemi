@@ -310,7 +310,7 @@ def http_error(response: httpx.Response) -> UkemiError:
     if response.status_code in {httpx.codes.UNAUTHORIZED, httpx.codes.FORBIDDEN}:
         return ConfigError(
             f"the AI provider refused the credentials (HTTP {response.status_code}): "
-            "check UKEMI_LLM_API_KEY and ai.base_url"
+            "check the key (UKEMI_LLM_API_KEY, or the provider's usual variable) and ai.base_url"
         )
     try:
         payload = response.json()

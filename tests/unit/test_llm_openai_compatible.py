@@ -254,3 +254,52 @@ def test_refused_credentials_end_the_run_without_quoting_the_provider(status):
         )
     assert "sk-" not in str(caught.value)
     assert len(server.requests) == 1
+
+
+def test_the_models_of_a_server_and_their_context_windows():
+    from ukemi.adapters.llm_openai_compatible import OpenAICompatibleModels
+
+    def listing(request):
+        assert request.url.path == "/v1/models"
+        assert request.headers["authorization"] == "Bearer sk-local"
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {"id": "qwen3", "max_model_len": 32_768},
+                    {"id": "router/q", "context_length": 131_072},
+                    {"id": "gemma4:12b", "owned_by": "library"},
+                    {"object": "model"},
+                ]
+            },
+        )
+
+    directory = OpenAICompatibleModels(
+        base_url="https://llm.example/v1",
+        api_key="sk-local",
+        transport=httpx.MockTransport(listing),
+    )
+    assert [(m.id, m.context_tokens) for m in directory.models()] == [
+        ("qwen3", 32_768),
+        ("router/q", 131_072),
+        ("gemma4:12b", None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (httpx.Response(401, json={}), ConfigError),
+        (httpx.Response(404, json={}), ProviderError),
+        (httpx.Response(200, json={"data": "none"}), ProviderError),
+        (httpx.Response(200, text="<html>"), ProviderError),
+    ],
+)
+def test_a_server_that_does_not_list_its_models(response, error):
+    from ukemi.adapters.llm_openai_compatible import OpenAICompatibleModels
+
+    directory = OpenAICompatibleModels(
+        base_url="https://llm.example/v1", transport=httpx.MockTransport(lambda _: response)
+    )
+    with pytest.raises(error):
+        directory.models()

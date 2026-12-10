@@ -8,6 +8,21 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi init REPO`: checks Docker, gitleaks and the repository's Python, reads the Python
+  version (`.python-version` or `requires-python`), the sources, the tests and the install
+  command, and writes a minimal `.ukemi.yml` that it loads before writing. It asks one
+  question, the AI provider, never picks it, and never replaces a file without `--force`.
+- The client names a provider, not a model (Q-32). `ai: openai` and `ai: anthropic` stand for
+  their entry in the versioned AI catalog shipped with Ukemi (`ai_catalog.json`: URL, default
+  model chosen by the bench, effort, timeout, prices dated with their source, each checked on
+  the provider's own page); `ai: {url: ...}` names a self-hosted OpenAI-compatible server,
+  whose model is read from `/v1/models` and whose context window is checked when the server
+  gives it. Every value can still be set, the long form stays valid, and a model other than
+  the catalog's needs its prices. No bench has chosen an Anthropic model yet, so `anthropic`
+  asks for one. The key is read from `UKEMI_LLM_API_KEY` or the provider's usual variable.
+  The run report records the provider, the model called and the models that answered.
+  `exercise_repository` and `seal` have local defaults.
+
 - A hand-in script for drills from a bundle: `ukemi drill start --bundle` writes
   `<login>-rendu.sh` next to the bundle. With sh and git only, it stages the participant's
   changes, writes the patch of the sources alone against the branch they were given (caches,

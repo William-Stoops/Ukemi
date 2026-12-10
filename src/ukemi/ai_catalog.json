@@ -1,0 +1,32 @@
+{
+  "version": "2026-12-10",
+  "providers": {
+    "openai": {
+      "base_url": "https://api.openai.com/v1",
+      "key_variable": "OPENAI_API_KEY",
+      "model": "gpt-6-luna",
+      "model_chosen_by": "bench of 2026-12-09, docs/findings/2026-12-09-h6-change-requests.md: 10 of 10 runs published, median EUR 0.010 per exercise",
+      "reasoning_effort": "low",
+      "timeout_seconds": 120,
+      "price_eur_per_mtok": {"input": 0.10, "output": 0.50},
+      "prices_as_of": "2026-12-10",
+      "prices_source": "https://developers.openai.com/api/docs/models/gpt-6-luna, standard text tokens in USD, counted as EUR, which overstates the cost"
+    },
+    "anthropic": {
+      "base_url": "https://api.anthropic.com",
+      "key_variable": "ANTHROPIC_API_KEY",
+      "model": null,
+      "model_chosen_by": null,
+      "reasoning_effort": null,
+      "timeout_seconds": 120,
+      "price_eur_per_mtok": null,
+      "prices_as_of": null,
+      "prices_source": null
+    }
+  },
+  "self_hosted": {
+    "timeout_seconds": 900,
+    "price_eur_per_mtok": {"input": 0, "output": 0},
+    "min_context_tokens": 65536
+  }
+}

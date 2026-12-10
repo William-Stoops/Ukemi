@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import shlex
 from pathlib import Path
-from typing import Annotated, Final, Literal, Self
+from typing import Annotated, Any, Final, Literal, Self
 
 import yaml
 from pydantic import (
@@ -16,12 +16,16 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    GetJsonSchemaHandler,
     HttpUrl,
     StringConstraints,
     ValidationError,
     model_validator,
 )
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema
 
+from ukemi.ai_catalog import catalog
 from ukemi.domain.errors import ConfigError
 from ukemi.domain.models import ExerciseType
 from ukemi.domain.paths import UnsafePathError, normalize_relative, validate_glob
@@ -123,10 +127,19 @@ REASONING_OUTPUT_FLOOR: Final = 25_000
 
 
 class AiConfig(_Section):
-    """The AI provider the client approved."""
+    """The AI provider the client approved.
 
-    provider: Literal["anthropic", "openai_compatible"]
-    model: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    Three forms (Q-32): a provider name, ``ai: openai``, whose URL, model, effort, timeout
+    and prices come from the catalog Ukemi ships (``ukemi.ai_catalog``); a self-hosted
+    OpenAI-compatible server, ``ai: {url: ...}``, whose model is read from its ``/v1/models``;
+    or every key written out, as before. Any catalog value can be set in the file. A model
+    other than the catalog's takes none of the catalog's model values: its prices must be
+    given.
+    """
+
+    provider: Literal["openai", "anthropic", "openai_compatible"]
+    # None only for an OpenAI-compatible server: the model is then the one it serves.
+    model: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
     base_url: HttpUrl | None = None
     budget_eur: float = Field(default=1.0, gt=0, le=100)
     price_eur_per_mtok: Prices
@@ -150,15 +163,67 @@ class AiConfig(_Section):
             return REASONING_OUTPUT_FLOOR
         return 0
 
+    @model_validator(mode="before")
+    @classmethod
+    def _expand(cls, data: Any) -> Any:  # noqa: ANN401 (raw YAML before validation)
+        if isinstance(data, str):
+            data = {"provider": data}
+        if not isinstance(data, dict):
+            return data
+        data = dict(data)
+        if "url" in data:
+            if "provider" in data or "base_url" in data:
+                raise ValueError("ai.url names a self-hosted server: give no provider or base_url")
+            data["provider"], data["base_url"] = "openai_compatible", data.pop("url")
+            for key, value in catalog().self_hosted.defaults().items():
+                data.setdefault(key, value)
+            return data
+        name = str(data.get("provider"))
+        entry = catalog().providers.get(name)
+        if entry is None:
+            return data
+        if entry.model is None and "model" not in data:
+            raise ValueError(
+                f"Ukemi's AI catalog has no default model for {name} yet, since no bench has "
+                "measured one: set ai.model and ai.price_eur_per_mtok"
+            )
+        named = data.get("model")
+        for key, value in entry.defaults().items():
+            model_value = key in {"model", "reasoning_effort", "price_eur_per_mtok"}
+            if not model_value or named in {None, entry.model}:
+                data.setdefault(key, value)
+        return data
+
     @model_validator(mode="after")
     def _provider_specific_keys(self) -> Self:
         if self.provider == "openai_compatible" and self.base_url is None:
             raise ValueError("ai.base_url is required when ai.provider is openai_compatible")
-        if self.provider != "openai_compatible" and self.reasoning_effort is not None:
-            raise ValueError(
-                "ai.reasoning_effort applies only when ai.provider is openai_compatible"
-            )
+        if self.provider != "openai_compatible" and self.model is None:
+            raise ValueError(f"ai.model is required for {self.provider}")
+        if self.provider == "anthropic" and self.reasoning_effort is not None:
+            raise ValueError("ai.reasoning_effort applies to OpenAI's API and compatible servers")
         return self
+
+    @classmethod
+    def __get_pydantic_json_schema__(
+        cls, core_schema: CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        """Describe the three forms: a provider name, ``{url: ...}``, or the keys written out."""
+        schema = handler.resolve_ref_schema(handler(core_schema))
+        schema.pop("required", None)  # the catalog or the server fills what the file leaves out
+        schema["properties"]["url"] = {
+            "type": "string",
+            "format": "uri",
+            "description": "A self-hosted OpenAI-compatible server; its model is read from /models",
+        }
+        names = {"type": "string", "enum": sorted(catalog().providers)}
+        return {"anyOf": [names, schema]}
+
+    @property
+    def key_variables(self) -> tuple[str, ...]:
+        """Where the API key is read: Ukemi's variable first, then the provider's usual one."""
+        entry = catalog().providers.get(self.provider)
+        return ("UKEMI_LLM_API_KEY", *((entry.key_variable,) if entry else ()))
 
 
 class PrivacyConfig(_Section):
@@ -179,10 +244,11 @@ class UkemiConfig(_Section):
     critical_paths: tuple[GlobStr, ...] = ()
     exclude: tuple[GlobStr, ...] = ()
     exercises: ExercisesConfig = Field(default_factory=ExercisesConfig)
+    # Both serve the GitHub flow of M2; a local drill or try needs neither (Q-32).
     exercise_repository: Annotated[
         str, StringConstraints(pattern=r"^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")
-    ]
-    seal: SealConfig
+    ] = "local/exercises"
+    seal: SealConfig | None = None
     generation: GenerationConfig = Field(default_factory=GenerationConfig)
     ai: AiConfig
     known_agents: tuple[Annotated[str, StringConstraints(min_length=2)], ...] = (
