@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Drills on an exercise generated earlier: `ukemi try --drill` keeps the key of the seal and
+  the salt of the pseudonyms in `drill-secrets.json` (created owner-only, refused once
+  readable by others, redacted from logs); `ukemi drill start` opens the exercise for a
+  participant and `ukemi drill submit` judges their patch in the sandbox as their next
+  attempt, without generating the exercise again. Needed by the pre-registered test of
+  drills without an assistant.
 - Pre-registration of hypothesis A, drills without an assistant
   (`docs/findings/2026-12-10-preregistration-drills-without-assistant.md`): protocol on
   participants' own repositories, three thresholds fixed before the first exercise (H2:

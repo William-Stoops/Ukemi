@@ -182,17 +182,53 @@ Behind an HTTP proxy, let the sandbox build reach your package index:
 export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bundle.pem
 ```
 
+### Run a drill: several participants, judged later
+
+AI generation does not repeat, so `--submission` cannot judge a participant on an AI exercise
+generated earlier. `--drill` keeps what judging it later needs: the key that opens the sealed
+hidden tests and the salt of the pseudonyms, in `ukemi-try/drill-secrets.json`, readable by you
+only. Use one output directory per exercise: `ukemi try` empties it.
+
+```bash
+UKEMI_LLM_API_KEY=... ukemi try . --type change_request --out drill-1 --drill
+```
+
+Each participant then opens the exercise. The start is the commit that begins their answer
+branch, and the time of each attempt is counted from it:
+
+```bash
+ukemi drill start drill-1 --login alice
+```
+
+The command prints the clone command. The participant reads `EXERCISE.md` in the clone,
+changes the code, runs `git add` on any new file, and writes the patch against the exercise
+branch:
+
+```bash
+git -C solve diff origin/exercise/<id> > fix.patch
+```
+
+```bash
+ukemi drill submit drill-1 --login alice --patch fix.patch
+```
+
+The patch is judged in the sandbox by the hidden tests, like a pull request, and the result
+lands in `drill-1/forge/results.jsonl` under the participant's pseudonym. Each submission is the
+next attempt, up to the exercise's `max_attempts`; one that is not judged counts for none.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
+| `ukemi drill start OUT --login L` | Opens the exercise kept by `ukemi try --drill` for a participant |
+| `ukemi drill submit OUT --login L --patch P` | Judges a participant's patch as their next attempt |
 | `ukemi --version` | Prints the version |
 
 Useful options: `--config`, `--week 2026-W51` and `--run-index` (reproduce a draw),
-`--repository owner/name` (seed), `--submission PATCH`, `--keep-work`, `--keep-ai-io`,
-`--json`, `--verbose`.
+`--repository owner/name` (seed), `--submission PATCH`, `--drill`, `--keep-work`,
+`--keep-ai-io`, `--json`, `--verbose`.
 
 `--unsafe` runs generated and submitted code **without** the sandbox. It exists for Ukemi's
 own tests: never use it on code you do not trust.
