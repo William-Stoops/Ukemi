@@ -124,6 +124,12 @@ class LocalForge:
         head = self._vcs.head(self._repo, result.stdout.decode().strip())
         return BranchHead(name, head.sha, head.committed_at)
 
+    def branch_names(self, prefix: str) -> tuple[str, ...]:
+        """Names of the branches that start with ``prefix``, sorted."""
+        listing = ["for-each-ref", "--format=%(refname:lstrip=2)", "refs/heads/"]
+        out = git(["--git-dir", str(self._repo), *listing]).stdout.decode()
+        return tuple(sorted(name for name in out.splitlines() if name.startswith(prefix)))
+
     def _require(self, name: str) -> BranchHead:
         found = self.branch(name)
         if found is None:

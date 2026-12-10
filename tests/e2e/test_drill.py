@@ -62,6 +62,13 @@ def test_participants_start_and_are_judged_without_generating_again(shop_repo, t
     assert result.exit_code == 0, result.output
     verdict = json.loads(result.stdout)
     assert (verdict["attempt"], verdict["outcome"]) == (2, "passed")
+    result = invoke("drill", "status", out)
+    assert result.exit_code == 0, result.output
+    assert "alice: opened " in result.output
+    assert "operator" not in result.output  # the self-test of try is not a participant
+    assert "attempt 1: judged" in result.output
+    assert "attempt 2: judged" in result.output
+    assert ": passed, hidden tests" in result.output
     results = (out / "forge" / "results.jsonl").read_text()
     assert len(results.splitlines()) == 3  # the self-test of try, then alice twice
     assert saved["identity"] not in result.output + caplog.text + results

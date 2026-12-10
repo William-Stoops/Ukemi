@@ -14,13 +14,15 @@ from __future__ import annotations
 
 import shutil
 import tempfile
+from dataclasses import dataclass
+from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
 from ukemi.application.judge import EvaluateRequest
-from ukemi.application.publish import EXERCISE_JSON
+from ukemi.application.publish import DRILL_SLOT_MINUTES, EXERCISE_JSON
 from ukemi.application.start import answer_branch, start_subject
 from ukemi.contracts import parse_record
 from ukemi.contracts.exercise import ExerciseFile
@@ -30,12 +32,37 @@ from ukemi.domain.models import VerdictOutcome
 from ukemi.domain.privacy import pseudonym
 
 if TYPE_CHECKING:
+    from collections.abc import Collection
+    from datetime import datetime
+
     from ukemi.application.judge import EvaluateSubmission, Evaluation
     from ukemi.application.record import RecordResult
     from ukemi.application.start import Start, StartAttempt
     from ukemi.ports.forge import Forge
     from ukemi.ports.store import ResultStore
     from ukemi.ports.vcs import Vcs
+
+
+@dataclass(frozen=True, slots=True)
+class Judgment:
+    """A submission's result, timed from the participant's start commit."""
+
+    record: ResultRecord
+    elapsed: timedelta
+
+    @property
+    def within_slot(self) -> bool:
+        """Judged at most ``DRILL_SLOT_MINUTES`` after the start, to the second."""
+        return self.elapsed <= timedelta(minutes=DRILL_SLOT_MINUTES)
+
+
+@dataclass(frozen=True, slots=True)
+class Timeline:
+    """When a participant opened the exercise, then each judgment in order."""
+
+    login: str
+    opened_at: datetime
+    judgments: tuple[Judgment, ...]
 
 
 class RunDrill:
@@ -107,6 +134,36 @@ class RunDrill:
         )
         self._record.execute(evaluation.record.to_json(), pull.number, exercise.max_attempts)
         return evaluation
+
+    def timelines(
+        self, exercise_id: str, salt: bytes, exclude: Collection[str] = ()
+    ) -> tuple[Timeline, ...]:
+        """Every participant who opened ``exercise_id``, by login, except ``exclude``.
+
+        The opening is the start commit and each submission is timed by the judge
+        (``judged_at``), so the times come from the forge and the result store, not from a
+        clock the participant controls.
+        """
+        records = [
+            record
+            for record in map(parse_record, self._store.read_all())
+            if isinstance(record, ResultRecord) and record.exercise_id == exercise_id
+        ]
+        prefix = f"answer/{exercise_id}/"
+        found: list[Timeline] = []
+        for branch in self._forge.branch_names(prefix):
+            login = branch.removeprefix(prefix)
+            start = self._forge.bot_commit(branch, start_subject(exercise_id, login))
+            if login in exclude or start is None:
+                continue
+            participant = pseudonym(salt, login)
+            mine = sorted(
+                (record for record in records if record.participant == participant),
+                key=lambda record: record.judged_at,
+            )
+            judgments = tuple(Judgment(r, r.judged_at - start.committed_at) for r in mine)
+            found.append(Timeline(login, start.committed_at, judgments))
+        return tuple(found)
 
     def next_attempt(self, exercise_id: str, participant: str) -> int:
         """1 plus the attempts already judged; one that was not judged consumes none."""

@@ -138,3 +138,26 @@ def test_the_exercise_page_explains_the_local_drill_without_assistant(drill, tmp
     assert "/start" not in page
     assert "pull request" not in page
     assert CANARY not in page
+
+
+def test_timelines_give_each_opening_and_judgment_from_trusted_times(drill):
+    use_case, keys, clock = drill
+    opened = clock.value
+    use_case.start(EXERCISE, "operator")
+    use_case.start(EXERCISE, "ada")
+    clock.value += timedelta(minutes=3)
+    use_case.start(EXERCISE, "bob")
+    clock.value = opened + timedelta(minutes=44, seconds=59)
+    use_case.submit(EXERCISE, "ada", WRONG, keys.secret, SALT)
+    clock.value = opened + timedelta(minutes=45, seconds=1)
+    use_case.submit(EXERCISE, "ada", FIX, keys.secret, SALT)
+    ada, bob = use_case.timelines(EXERCISE, SALT, exclude={"operator"})
+    assert (ada.login, ada.opened_at, bob.login, bob.judgments) == ("ada", opened, "bob", ())
+    assert [(j.record.attempt, j.record.outcome, j.within_slot) for j in ada.judgments] == [
+        (1, VerdictOutcome.FAILED, True),
+        (2, VerdictOutcome.PASSED, False),
+    ]
+    assert ada.judgments[1].elapsed == timedelta(minutes=45, seconds=1)
+    assert bob.opened_at == opened + timedelta(minutes=3)
+    other_salt = bytes(32)
+    assert all(not t.judgments for t in use_case.timelines(EXERCISE, other_salt))

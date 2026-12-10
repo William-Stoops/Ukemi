@@ -53,6 +53,10 @@ class Forge(Protocol):
         """Return the branch head, or None if the branch does not exist."""
         ...
 
+    def branch_names(self, prefix: str) -> tuple[str, ...]:
+        """Names of the branches that start with ``prefix``, sorted."""
+        ...
+
     def publish_tree(self, branch: str, tree: Path, message: str) -> BranchHead:
         """Commit ``tree`` as a single commit without parent history on a new branch."""
         ...
