@@ -15,7 +15,7 @@ import shutil
 import tempfile
 import uuid
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
@@ -39,7 +39,7 @@ from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
 from ukemi.application.ai import BudgetedLlm
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
-from ukemi.application.drill import RunDrill, published_exercise
+from ukemi.application.drill import RunDrill, Timeline, published_exercise
 from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
 from ukemi.application.generate_change import (
     ChangeRequestRun,
@@ -53,7 +53,7 @@ from ukemi.application.local_cycle import (
     RunLocalCycle,
     TryRequest,
 )
-from ukemi.application.publish import ExercisePage, PublishExercise
+from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishExercise
 from ukemi.application.record import RecordResult
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
@@ -596,9 +596,9 @@ def drill_start(out: DrillOutArg = Path("ukemi-try"), *, login: LoginOpt) -> Non
         opened = started.start.committed_at
         typer.echo(
             f"{login} {'opened' if started.created else 'had already opened'} {exercise.id} "
-            f"at {opened:%Y-%m-%d %H:%M:%S %Z}: {exercise.title}"
+            f"at {_utc(opened)} UTC: {exercise.title}"
         )
-        typer.echo(f"target {exercise.target_minutes} min, no AI assistant or completion")
+        typer.echo(f"slot {DRILL_SLOT_MINUTES} min from the start, no AI assistant or completion")
         repository = (out / "forge" / "exercises.git").resolve()
         typer.echo(f"  git clone --branch {started.branch} {repository} solve")
         typer.echo("  # read solve/EXERCISE.md; when done, `git add` any new file, then:")
@@ -630,6 +630,63 @@ def drill_submit(
             bytes.fromhex(saved.salt),
         )
         _print_drill_verdict(evaluation.record, exercise.max_attempts)
+
+
+@drill_app.command(name="status")
+def drill_status(out: DrillOutArg = Path("ukemi-try")) -> None:
+    """When each participant opened the exercise, and when each submission was judged."""
+    with _errors_to_exit_codes(), _work_root(keep=False) as work:
+        drill, saved = _open_drill(out, work, unsafe=False)
+        exercise = drill.exercise(saved.exercise_id)
+        timelines = drill.timelines(
+            exercise.id, bytes.fromhex(saved.salt), exclude={saved.self_test_login}
+        )
+        if _State.json_output:
+            typer.echo(json.dumps([_timeline_json(t) for t in timelines], indent=2))
+            return
+        typer.echo(f"exercise {exercise.id}: {exercise.title}")
+        typer.echo(f"slot: {DRILL_SLOT_MINUTES} min from each start; times in UTC")
+        if not timelines:
+            typer.echo("nobody has started yet")
+        for timeline in timelines:
+            typer.echo(f"{timeline.login}: opened {_utc(timeline.opened_at)}")
+            if not timeline.judgments:
+                typer.echo("  no submission yet")
+            for judgment in timeline.judgments:
+                record = judgment.record
+                minutes, seconds = divmod(int(judgment.elapsed.total_seconds()), 60)
+                typer.echo(
+                    f"  attempt {record.attempt}: judged {_utc(record.judged_at)}, "
+                    f"{minutes} min {seconds:02d} s after opening"
+                    f"{'' if judgment.within_slot else ' (after the slot)'}: {record.outcome}"
+                    f"{f' ({record.reason})' if record.reason else ''}, hidden tests "
+                    f"{record.hidden_passed}/{record.hidden_total}"
+                )
+
+
+def _utc(moment: datetime) -> str:
+    return f"{moment.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
+
+
+def _timeline_json(timeline: Timeline) -> dict[str, object]:
+    return {
+        "login": timeline.login,
+        "opened_at": timeline.opened_at.astimezone(UTC).isoformat(),
+        "judgments": [
+            {
+                "attempt": judgment.record.attempt,
+                "judged_at": judgment.record.judged_at.astimezone(UTC).isoformat(),
+                "elapsed_seconds": int(judgment.elapsed.total_seconds()),
+                "within_slot": judgment.within_slot,
+                "outcome": str(judgment.record.outcome),
+                "reason": None if judgment.record.reason is None else str(judgment.record.reason),
+                "hidden_passed": judgment.record.hidden_passed,
+                "hidden_total": judgment.record.hidden_total,
+                "regressions": judgment.record.regressions,
+            }
+            for judgment in timeline.judgments
+        ],
+    }
 
 
 def _print_drill_verdict(record: ResultRecord, max_attempts: int) -> None:

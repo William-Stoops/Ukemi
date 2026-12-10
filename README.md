@@ -217,6 +217,11 @@ The patch is judged in the sandbox by the hidden tests, like a pull request, and
 lands in `drill-1/forge/results.jsonl` under the participant's pseudonym. Each submission is the
 next attempt, up to the exercise's `max_attempts`; one that is not judged counts for none.
 
+`ukemi drill status drill-1` lists when each participant opened the exercise and, for each
+submission, when it was judged, how long after the opening (to the second), whether that falls
+within the 45-minute slot, and the verdict. Both times come from the forge and the judge, not
+from the participant's clock; `--json` gives the same as JSON.
+
 ## Commands
 
 | Command | What it does |
@@ -225,6 +230,7 @@ next attempt, up to the exercise's `max_attempts`; one that is not judged counts
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
 | `ukemi drill start OUT --login L` | Opens the exercise kept by `ukemi try --drill` for a participant |
 | `ukemi drill submit OUT --login L --patch P` | Judges a participant's patch as their next attempt |
+| `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |
 | `ukemi --version` | Prints the version |
 
 Useful options: `--config`, `--week 2026-W51` and `--run-index` (reproduce a draw),

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi drill status`: when each participant opened the drill's exercise (their start
+  commit) and, for each submission, when the judge took it, the time since the opening to
+  the second, whether it falls within the 45-minute slot, and the verdict; `--json` for the
+  analysis. The forge port gains `branch_names` to find who started.
 - An exercise page for local drills: with `ukemi try --drill`, the `EXERCISE.md` of the
   exercise branch explains `ukemi drill` instead of `/start` and pull requests, asks for
   every AI assistant and editor completion to be off, and gives the 45-minute slot of the
