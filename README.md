@@ -200,13 +200,14 @@ branch, and the time of each attempt is counted from it:
 ukemi drill start drill-1 --login alice
 ```
 
-The command prints the clone command. With `--drill`, the `EXERCISE.md` in the clone is
-written for this local drill rather than for the GitHub flow: the ticket, a 45-minute slot,
-no AI assistant or completion, and these commands. The participant changes the code, runs
-`git add` on any new file, and writes the patch against the exercise branch:
+The command prints the clone command, which fetches the participant's branch alone. With
+`--drill`, the `EXERCISE.md` in the clone is written for this local drill rather than for the
+GitHub flow: the ticket, a 45-minute slot, no AI assistant or completion, and these commands.
+The participant changes the code, runs `git add` on any new file, and writes the patch against
+their branch as it was given:
 
 ```bash
-git -C solve diff origin/exercise/<id> > fix.patch
+git -C solve diff origin/answer/<id>/alice > fix.patch
 ```
 
 ```bash
@@ -222,13 +223,37 @@ submission, when it was judged, how long after the opening (to the second), whet
 within the 45-minute slot, and the verdict. Both times come from the forge and the judge, not
 from the participant's clock; `--json` gives the same as JSON.
 
+A participant who works on their own machine gets a git bundle instead of a clone command:
+
+```bash
+ukemi drill start drill-1 --login carol --bundle carol.bundle
+```
+
+`carol.bundle` holds carol's branch and nothing else: no other participant's answer, the same
+commits and files as a clone from the forge. `carol.md`, written next to it, tells her to
+clone it only when she is ready to start, since the clone starts her slot, and holds no part of
+the ticket. Send her both files.
+
+From then on the forge's times are not hers: `drill start` ran before she cloned, and
+`drill submit` runs when her patch arrives. She sends the patch with two times from her own
+machine, when she cloned (the last line of `git reflog --date=iso-strict`) and when she wrote
+the patch, and they are required to judge it:
+
+```bash
+ukemi drill submit drill-1 --login carol --patch carol.patch \
+  --opened-at "<her reflog line>" --submitted-at 2026-12-10T21:40:00Z
+```
+
+`drill status` marks her as working from a bundle and times her attempts by the times she
+declared, kept apart from the forge's.
+
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
-| `ukemi drill start OUT --login L` | Opens the exercise kept by `ukemi try --drill` for a participant |
+| `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
 | `ukemi drill submit OUT --login L --patch P` | Judges a participant's patch as their next attempt |
 | `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |
 | `ukemi --version` | Prints the version |

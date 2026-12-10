@@ -8,6 +8,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Drills from a git bundle, for a participant on their own machine: `ukemi drill start
+  --bundle F` writes their answer branch alone (`git bundle list-heads` shows one ref; a
+  clone gives the same commits and files as a clone from the forge) and, next to it, the
+  instructions to send, which ask them to clone it only when they start and hold no part of
+  the ticket. Their exercise time is the one they declare: `ukemi drill submit` requires
+  `--opened-at` (the reflog line of the clone works) and `--submitted-at`, checks that they
+  are plausible, and `ukemi drill status` marks them and keeps those times apart from the
+  forge's. The local clone command now fetches the participant's branch alone, and the patch
+  is taken against it.
 - `ukemi drill status`: when each participant opened the drill's exercise (their start
   commit) and, for each submission, when the judge took it, the time since the opening to
   the second, whether it falls within the 45-minute slot, and the verdict; `--json` for the

@@ -39,7 +39,7 @@ from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
 from ukemi.application.ai import BudgetedLlm
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
-from ukemi.application.drill import RunDrill, Timeline, published_exercise
+from ukemi.application.drill import ParticipantClock, RunDrill, published_exercise
 from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
 from ukemi.application.generate_change import (
     ChangeRequestRun,
@@ -73,6 +73,7 @@ from ukemi.domain.models import ExerciseType
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from ukemi.application.drill import Judgment, Timeline
     from ukemi.application.local_cycle import TryResult
     from ukemi.contracts.records import ResultRecord
     from ukemi.ports.llm import Llm
@@ -86,6 +87,7 @@ EXIT_CONFIG: Final = 2
 EXIT_SECURITY: Final = 3
 EXIT_INTERNAL: Final = 70
 _WEEK: Final = re.compile(r"^(\d{4})-W(\d{2})$")
+_REFLOG_TIME: Final = re.compile(r"@\{([^}]+)\}")
 DRILL_SECRETS: Final = "drill-secrets.json"
 _PROXY_VARIABLES: Final = (
     "HTTP_PROXY",
@@ -565,10 +567,10 @@ def _open_drill(out: Path, work: Path, *, unsafe: bool) -> tuple[RunDrill, _Dril
     python = published_exercise(forge, vcs, saved.exercise_id).environment.python
     sandbox = _sandbox(python, work, unsafe=unsafe)
     store = JsonlStore(forge_dir / "results.jsonl")
+    journal = JsonlStore(forge_dir / "drill.jsonl")
     evaluate = EvaluateSubmission(forge, vcs, sandbox, AgeCrypto(), clock, work)
-    drill = RunDrill(
-        forge, vcs, StartAttempt(forge), evaluate, RecordResult(forge, store), store, work
-    )
+    record = RecordResult(forge, store)
+    drill = RunDrill(forge, vcs, StartAttempt(forge), evaluate, record, store, journal, clock, work)
     return drill, saved
 
 
@@ -587,12 +589,37 @@ LoginOpt = Annotated[str, typer.Option(help="Participant login (letters, digits,
 
 
 @drill_app.command(name="start")
-def drill_start(out: DrillOutArg = Path("ukemi-try"), *, login: LoginOpt) -> None:
+def drill_start(
+    out: DrillOutArg = Path("ukemi-try"),
+    *,
+    login: LoginOpt,
+    bundle: Annotated[
+        Path | None,
+        typer.Option(
+            dir_okay=False,
+            help="For a participant on their own machine: write their branch to this .bundle, "
+            "with the instructions to send next to it (.md).",
+        ),
+    ] = None,
+) -> None:
     """Open the exercise for a participant: their answer branch, whose first commit is the start."""
     with _errors_to_exit_codes(), _work_root(keep=False) as work:
         drill, saved = _open_drill(out, work, unsafe=False)
         exercise = drill.exercise(saved.exercise_id)
-        started = drill.start(exercise.id, _participant(login, saved))
+        participant = _participant(login, saved)
+        if bundle is not None:
+            issued = drill.bundle(exercise.id, participant, bundle)
+            typer.echo(f"{login} works from {issued.path}, on their own machine: {exercise.title}")
+            typer.echo(f"send them {issued.path.name} and {issued.instructions.name}, nothing else")
+            typer.echo(
+                "their slot starts when they clone it; they send back the patch and two times"
+            )
+            typer.echo(
+                f"  ukemi drill submit {out} --login {login} --patch fix.patch "
+                "--opened-at <clone time> --submitted-at <their time>"
+            )
+            return
+        started = drill.start(exercise.id, participant)
         opened = started.start.committed_at
         typer.echo(
             f"{login} {'opened' if started.created else 'had already opened'} {exercise.id} "
@@ -600,9 +627,9 @@ def drill_start(out: DrillOutArg = Path("ukemi-try"), *, login: LoginOpt) -> Non
         )
         typer.echo(f"slot {DRILL_SLOT_MINUTES} min from the start, no AI assistant or completion")
         repository = (out / "forge" / "exercises.git").resolve()
-        typer.echo(f"  git clone --branch {started.branch} {repository} solve")
+        typer.echo(f"  git clone --single-branch --branch {started.branch} {repository} solve")
         typer.echo("  # read solve/EXERCISE.md; when done, `git add` any new file, then:")
-        typer.echo(f"  git -C solve diff origin/{exercise.branch} > fix.patch")
+        typer.echo(f"  git -C solve diff origin/{started.branch} > fix.patch")
         typer.echo(f"  ukemi drill submit {out} --login {login} --patch fix.patch")
 
 
@@ -615,11 +642,23 @@ def drill_submit(
         Path,
         typer.Option(exists=True, dir_okay=False, help="Unified diff against the exercise branch."),
     ],
+    opened_at: Annotated[
+        str | None,
+        typer.Option(
+            help="From a bundle: when the participant cloned it, ISO 8601 with its zone, or "
+            "the reflog line they sent."
+        ),
+    ] = None,
+    submitted_at: Annotated[
+        str | None,
+        typer.Option(help="From a bundle: when the participant wrote the patch, ISO 8601."),
+    ] = None,
     unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
 ) -> None:
     """Judge a participant's patch in the sandbox as their next attempt, and record the result."""
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        declared = _declared(opened_at, submitted_at)
         drill, saved = _open_drill(out, work, unsafe=unsafe)
         exercise = drill.exercise(saved.exercise_id)
         evaluation = drill.submit(
@@ -628,8 +667,32 @@ def drill_submit(
             patch.read_text(encoding="utf-8"),
             saved.identity,
             bytes.fromhex(saved.salt),
+            declared,
         )
         _print_drill_verdict(evaluation.record, exercise.max_attempts)
+
+
+def _declared(opened_at: str | None, submitted_at: str | None) -> ParticipantClock | None:
+    if opened_at is None and submitted_at is None:
+        return None
+    if opened_at is None or submitted_at is None:
+        raise ConfigError("--opened-at and --submitted-at go together")
+    return ParticipantClock(
+        _moment(opened_at, "--opened-at"), _moment(submitted_at, "--submitted-at")
+    )
+
+
+def _moment(value: str, option: str) -> datetime:
+    """An aware time, given alone or as the participant's reflog line ``HEAD@{<time>}: ...``."""
+    found = _REFLOG_TIME.search(value)
+    text = found.group(1) if found else value.strip()
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError as err:
+        raise ConfigError(f"{option} must be an ISO 8601 time, got {value!r}") from err
+    if moment.tzinfo is None:
+        raise ConfigError(f"{option} needs its time zone, for example {text}Z or {text}+01:00")
+    return moment
 
 
 @drill_app.command(name="status")
@@ -645,47 +708,76 @@ def drill_status(out: DrillOutArg = Path("ukemi-try")) -> None:
             typer.echo(json.dumps([_timeline_json(t) for t in timelines], indent=2))
             return
         typer.echo(f"exercise {exercise.id}: {exercise.title}")
-        typer.echo(f"slot: {DRILL_SLOT_MINUTES} min from each start; times in UTC")
+        typer.echo(f"slot: {DRILL_SLOT_MINUTES} min from each opening; times in UTC")
         if not timelines:
             typer.echo("nobody has started yet")
         for timeline in timelines:
-            typer.echo(f"{timeline.login}: opened {_utc(timeline.opened_at)}")
+            if timeline.remote:
+                typer.echo(
+                    f"{timeline.login}: bundle made {_utc(timeline.opened_at)}, works on their own "
+                    "machine: the exercise time is the one they declared, not Ukemi's"
+                )
+            else:
+                typer.echo(f"{timeline.login}: opened {_utc(timeline.opened_at)}")
             if not timeline.judgments:
                 typer.echo("  no submission yet")
             for judgment in timeline.judgments:
-                record = judgment.record
-                minutes, seconds = divmod(int(judgment.elapsed.total_seconds()), 60)
-                typer.echo(
-                    f"  attempt {record.attempt}: judged {_utc(record.judged_at)}, "
-                    f"{minutes} min {seconds:02d} s after opening"
-                    f"{'' if judgment.within_slot else ' (after the slot)'}: {record.outcome}"
-                    f"{f' ({record.reason})' if record.reason else ''}, hidden tests "
-                    f"{record.hidden_passed}/{record.hidden_total}"
-                )
+                typer.echo(f"  {_judgment_line(judgment)}")
+
+
+def _judgment_line(judgment: Judgment) -> str:
+    record = judgment.record
+    verdict = (
+        f"{record.outcome}{f' ({record.reason})' if record.reason else ''}, hidden tests "
+        f"{record.hidden_passed}/{record.hidden_total}"
+    )
+    head = f"attempt {record.attempt}: judged {_utc(record.judged_at)}"
+    spent = judgment.exercise_time
+    if spent is None:
+        return f"{head}, no time declared: {verdict}"
+    minutes, seconds = divmod(int(spent.total_seconds()), 60)
+    took = f"{minutes} min {seconds:02d} s{'' if judgment.within_slot else ' (after the slot)'}"
+    if judgment.declared is None:
+        return f"{head}, {took} after opening: {verdict}"
+    declared = judgment.declared
+    return (
+        f"{head}; declared opened {_utc(declared.opened_at)}, submitted "
+        f"{_utc(declared.submitted_at)}, {took}: {verdict}"
+    )
 
 
 def _utc(moment: datetime) -> str:
     return f"{moment.astimezone(UTC):%Y-%m-%d %H:%M:%S}"
 
 
+def _iso(moment: datetime | None) -> str | None:
+    return None if moment is None else moment.astimezone(UTC).isoformat()
+
+
+def _judgment_json(judgment: Judgment) -> dict[str, object]:
+    declared, spent = judgment.declared, judgment.exercise_time
+    return {
+        "attempt": judgment.record.attempt,
+        "judged_at": judgment.record.judged_at.astimezone(UTC).isoformat(),
+        "seconds_since_start": int(judgment.elapsed.total_seconds()),
+        "declared_opened_at": _iso(declared.opened_at if declared else None),
+        "declared_submitted_at": _iso(declared.submitted_at if declared else None),
+        "exercise_seconds": None if spent is None else int(spent.total_seconds()),
+        "within_slot": judgment.within_slot,
+        "outcome": str(judgment.record.outcome),
+        "reason": None if judgment.record.reason is None else str(judgment.record.reason),
+        "hidden_passed": judgment.record.hidden_passed,
+        "hidden_total": judgment.record.hidden_total,
+        "regressions": judgment.record.regressions,
+    }
+
+
 def _timeline_json(timeline: Timeline) -> dict[str, object]:
     return {
         "login": timeline.login,
-        "opened_at": timeline.opened_at.astimezone(UTC).isoformat(),
-        "judgments": [
-            {
-                "attempt": judgment.record.attempt,
-                "judged_at": judgment.record.judged_at.astimezone(UTC).isoformat(),
-                "elapsed_seconds": int(judgment.elapsed.total_seconds()),
-                "within_slot": judgment.within_slot,
-                "outcome": str(judgment.record.outcome),
-                "reason": None if judgment.record.reason is None else str(judgment.record.reason),
-                "hidden_passed": judgment.record.hidden_passed,
-                "hidden_total": judgment.record.hidden_total,
-                "regressions": judgment.record.regressions,
-            }
-            for judgment in timeline.judgments
-        ],
+        "remote": timeline.remote,
+        "started_at": timeline.opened_at.astimezone(UTC).isoformat(),
+        "judgments": [_judgment_json(judgment) for judgment in timeline.judgments],
     }
 
 
