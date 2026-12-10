@@ -18,9 +18,10 @@ from contextlib import contextmanager
 from datetime import datetime
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final
+from typing import TYPE_CHECKING, Annotated, Final, Literal
 
 import typer
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from ukemi import __version__, _logging
 from ukemi.adapters.age_crypto import AgeCrypto
@@ -38,6 +39,7 @@ from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
 from ukemi.application.ai import BudgetedLlm
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
+from ukemi.application.drill import RunDrill, published_exercise
 from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
 from ukemi.application.generate_change import (
     ChangeRequestRun,
@@ -54,7 +56,7 @@ from ukemi.application.local_cycle import (
 from ukemi.application.publish import PublishExercise
 from ukemi.application.record import RecordResult
 from ukemi.application.run_report import RunReportBuilder
-from ukemi.application.start import StartAttempt
+from ukemi.application.start import LOGIN, StartAttempt
 from ukemi.application.validate import ValidateCandidate
 from ukemi.config import CONFIG_FILE_NAME, UkemiConfig, load_config
 from ukemi.domain.costs import Prices
@@ -72,6 +74,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from ukemi.application.local_cycle import TryResult
+    from ukemi.contracts.records import ResultRecord
     from ukemi.ports.llm import Llm
     from ukemi.ports.sandbox import Sandbox
 
@@ -83,6 +86,7 @@ EXIT_CONFIG: Final = 2
 EXIT_SECURITY: Final = 3
 EXIT_INTERNAL: Final = 70
 _WEEK: Final = re.compile(r"^(\d{4})-W(\d{2})$")
+DRILL_SECRETS: Final = "drill-secrets.json"
 _PROXY_VARIABLES: Final = (
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -98,6 +102,13 @@ app = typer.Typer(
     add_completion=False,
     pretty_exceptions_enable=False,
 )
+
+
+drill_app = typer.Typer(
+    help="Drills on an exercise kept by `ukemi try --drill`: start, then judge, each participant.",
+    no_args_is_help=True,
+)
+app.add_typer(drill_app, name="drill")
 
 
 class _State:
@@ -226,6 +237,14 @@ def _docker_sandbox(python: str, work_root: Path) -> DockerSandbox:
     )
 
 
+def _sandbox(python: str, work_root: Path, *, unsafe: bool) -> Sandbox:
+    if not unsafe:
+        return _docker_sandbox(python, work_root)
+    typer.echo("WARNING: --unsafe runs generated and submitted code without isolation", err=True)
+    factory, runner = PytestEnvironmentFactory(work_root), PytestRunner(work_root)
+    return UnsafeLocalSandbox(python, factory, runner, work_root)
+
+
 def _analyze_request(
     repo: Path,
     config: UkemiConfig,
@@ -264,6 +283,9 @@ RepositoryOpt = Annotated[str | None, typer.Option(help="owner/name used in the 
 WeekOpt = Annotated[str | None, typer.Option(help="ISO week of the seed, e.g. 2026-W51.")]
 RunIndexOpt = Annotated[int, typer.Option(min=0, help="Run index of the seed (manual reruns).")]
 KeepOpt = Annotated[bool, typer.Option("--keep-work", help="Keep the work directory.")]
+UnsafeOpt = Annotated[
+    bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
+]
 
 
 @app.command()
@@ -338,15 +360,20 @@ def try_(
     week: WeekOpt = None,
     run_index: RunIndexOpt = 0,
     exercise_type: TypeOpt = ExerciseType.INJECTED_BUG,
-    unsafe: Annotated[
-        bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
-    ] = False,
+    unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
     keep_ai_io: Annotated[
         bool,
         typer.Option(
             "--keep-ai-io",
             help="Write every AI prompt and answer to OUT/ai-io, to debug a rejected candidate.",
+        ),
+    ] = False,
+    drill: Annotated[
+        bool,
+        typer.Option(
+            "--drill",
+            help=f"Keep the seal key in OUT/{DRILL_SECRETS} to judge participants later.",
         ),
     ] = False,
 ) -> None:
@@ -361,17 +388,11 @@ def try_(
         out.mkdir(parents=True, exist_ok=True)
         forge_dir = out / "forge"
         shutil.rmtree(forge_dir, ignore_errors=True)
+        (out / DRILL_SECRETS).unlink(missing_ok=True)  # it would name an exercise just removed
         vcs, clock, crypto = GitCli(), SystemClock(), AgeCrypto()
         scanner = GitleaksScanner(os.environ.get("UKEMI_GITLEAKS", "gitleaks"))
         factory, runner = PytestEnvironmentFactory(work), PytestRunner(work)
-        sandbox: Sandbox
-        if unsafe:
-            typer.echo(
-                "WARNING: --unsafe runs generated and submitted code without isolation", err=True
-            )
-            sandbox = UnsafeLocalSandbox(loaded.python, factory, runner, work)
-        else:
-            sandbox = _docker_sandbox(loaded.python, work)
+        sandbox = _sandbox(loaded.python, work, unsafe=unsafe)
         forge = LocalForge(forge_dir, clock, vcs)
         randomness = SeededRandomSource()
         validator = ValidateCandidate(sandbox, vcs, work)
@@ -414,7 +435,17 @@ def try_(
             _State.redaction.add(salt.hex())
         result = RunLocalCycle(use_cases, forge, vcs, work).execute(request, keys, salt)
         _write_try_outputs(out, result)
-        _print_try(result, out, forge_dir)
+        if drill and result.publication is not None:
+            _save_drill_secrets(
+                out,
+                _DrillSecrets(
+                    exercise_id=result.publication.exercise.id,
+                    self_test_login=login,
+                    identity=keys.secret,
+                    salt=salt.hex(),
+                ),
+            )
+        _print_try(result, out, forge_dir, drill=drill)
         if result.evaluation is None:
             raise typer.Exit(EXIT_NOTHING)
 
@@ -450,7 +481,7 @@ def _write_try_outputs(out: Path, result: TryResult) -> None:
         (out / "verdict.json").write_text(result.evaluation.record.to_json(), "utf-8")
 
 
-def _print_try(result: TryResult, out: Path, forge_dir: Path) -> None:
+def _print_try(result: TryResult, out: Path, forge_dir: Path, *, drill: bool) -> None:
     if _State.json_output:
         typer.echo(result.report.to_json())
         return
@@ -467,11 +498,147 @@ def _print_try(result: TryResult, out: Path, forge_dir: Path) -> None:
         f"{f' ({record.reason})' if record.reason else ''}, hidden tests "
         f"{record.hidden_passed}/{record.hidden_total}, regressions {record.regressions}"
     )
-    typer.echo("to solve it yourself:")
-    typer.echo(f"  git clone --branch {exercise.branch} {forge_dir / 'exercises.git'} solve")
-    typer.echo("  # fix the bug, then: git -C solve diff > fix.patch")
-    typer.echo("  ukemi try <repo> --submission fix.patch   # same week and seed: same exercise")
+    if drill:
+        typer.echo(f"drill kept: the seal key is in {out / DRILL_SECRETS}, keep it private")
+        typer.echo(f"each participant starts with: ukemi drill start {out} --login <login>")
+    else:
+        typer.echo("to solve it yourself:")
+        typer.echo(f"  git clone --branch {exercise.branch} {forge_dir / 'exercises.git'} solve")
+        typer.echo("  # fix the bug, then: git -C solve diff > fix.patch")
+        typer.echo(
+            "  ukemi try <repo> --submission fix.patch   # same week and seed: same exercise"
+        )
     typer.echo(f"outputs in {out}")
+
+
+# --------------------------------------------------------------------------- drill
+
+
+class _DrillSecrets(BaseModel):
+    """What ``ukemi drill`` needs from the ``ukemi try --drill`` run that published the exercise.
+
+    The identity opens the seal of the hidden tests and the salt keeps pseudonyms stable from
+    one command to the next, so the file is owner-only and both values are redacted from logs.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    version: Literal[1] = 1
+    exercise_id: str = Field(min_length=1)
+    self_test_login: str = Field(min_length=1)
+    identity: str = Field(min_length=1, repr=False)
+    salt: str = Field(pattern=r"^[0-9a-f]{64}$", repr=False)
+
+
+def _save_drill_secrets(out: Path, saved: _DrillSecrets) -> None:
+    path = out / DRILL_SECRETS
+    path.unlink(missing_ok=True)
+    # Created owner-only in one step: a chmod after the write would leave a window.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(saved.model_dump_json(indent=2) + "\n")
+
+
+def _load_drill_secrets(out: Path) -> _DrillSecrets:
+    path = out / DRILL_SECRETS
+    if not path.is_file() or not (out / "forge" / "forge.json").is_file():
+        raise ConfigError(f"no drill in {out}: run `ukemi try --drill --out {out}` first")
+    if path.stat().st_mode & 0o077:
+        raise SecurityViolationError(f"{path} is readable by others: chmod 600 it")
+    try:
+        saved = _DrillSecrets.model_validate_json(path.read_text(encoding="utf-8"))
+    except ValidationError as err:
+        raise ConfigError(f"{path} is invalid: {err.error_count()} errors") from err
+    if _State.redaction is not None:
+        _State.redaction.add(saved.identity)
+        _State.redaction.add(saved.salt)
+    return saved
+
+
+def _open_drill(out: Path, work: Path, *, unsafe: bool) -> tuple[RunDrill, _DrillSecrets]:
+    saved = _load_drill_secrets(out)
+    forge_dir = out / "forge"
+    vcs, clock = GitCli(), SystemClock()
+    forge = LocalForge(forge_dir, clock, vcs)
+    python = published_exercise(forge, vcs, saved.exercise_id).environment.python
+    sandbox = _sandbox(python, work, unsafe=unsafe)
+    store = JsonlStore(forge_dir / "results.jsonl")
+    evaluate = EvaluateSubmission(forge, vcs, sandbox, AgeCrypto(), clock, work)
+    drill = RunDrill(
+        forge, vcs, StartAttempt(forge), evaluate, RecordResult(forge, store), store, work
+    )
+    return drill, saved
+
+
+def _participant(login: str, saved: _DrillSecrets) -> str:
+    if not LOGIN.match(login):
+        raise ConfigError(f"invalid login {login!r}: letters, digits and single hyphens")
+    if login == saved.self_test_login:
+        raise ConfigError(
+            f"{login} is the login of the self-test of `ukemi try`: give the participant's own"
+        )
+    return login
+
+
+DrillOutArg = Annotated[Path, typer.Argument(help="Output directory of `ukemi try --drill`.")]
+LoginOpt = Annotated[str, typer.Option(help="Participant login (letters, digits, hyphens).")]
+
+
+@drill_app.command(name="start")
+def drill_start(out: DrillOutArg = Path("ukemi-try"), *, login: LoginOpt) -> None:
+    """Open the exercise for a participant: their answer branch, whose first commit is the start."""
+    with _errors_to_exit_codes(), _work_root(keep=False) as work:
+        drill, saved = _open_drill(out, work, unsafe=False)
+        exercise = drill.exercise(saved.exercise_id)
+        started = drill.start(exercise.id, _participant(login, saved))
+        opened = started.start.committed_at
+        typer.echo(
+            f"{login} {'opened' if started.created else 'had already opened'} {exercise.id} "
+            f"at {opened:%Y-%m-%d %H:%M:%S %Z}: {exercise.title}"
+        )
+        typer.echo(f"target {exercise.target_minutes} min, no AI assistant or completion")
+        repository = (out / "forge" / "exercises.git").resolve()
+        typer.echo(f"  git clone --branch {started.branch} {repository} solve")
+        typer.echo("  # read solve/EXERCISE.md; when done, `git add` any new file, then:")
+        typer.echo(f"  git -C solve diff origin/{exercise.branch} > fix.patch")
+        typer.echo(f"  ukemi drill submit {out} --login {login} --patch fix.patch")
+
+
+@drill_app.command(name="submit")
+def drill_submit(
+    out: DrillOutArg = Path("ukemi-try"),
+    *,
+    login: LoginOpt,
+    patch: Annotated[
+        Path,
+        typer.Option(exists=True, dir_okay=False, help="Unified diff against the exercise branch."),
+    ],
+    unsafe: UnsafeOpt = False,
+    keep_work: KeepOpt = False,
+) -> None:
+    """Judge a participant's patch in the sandbox as their next attempt, and record the result."""
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        drill, saved = _open_drill(out, work, unsafe=unsafe)
+        exercise = drill.exercise(saved.exercise_id)
+        evaluation = drill.submit(
+            exercise.id,
+            _participant(login, saved),
+            patch.read_text(encoding="utf-8"),
+            saved.identity,
+            bytes.fromhex(saved.salt),
+        )
+        _print_drill_verdict(evaluation.record, exercise.max_attempts)
+
+
+def _print_drill_verdict(record: ResultRecord, max_attempts: int) -> None:
+    if _State.json_output:
+        typer.echo(record.to_json())
+        return
+    typer.echo(
+        f"attempt {record.attempt} of {max_attempts}, {record.duration_min} min after the start: "
+        f"{record.outcome}{f' ({record.reason})' if record.reason else ''}, hidden tests "
+        f"{record.hidden_passed}/{record.hidden_total}, regressions {record.regressions}"
+    )
 
 
 def main() -> None:

@@ -161,3 +161,57 @@ def test_keep_ai_io_starts_from_an_empty_folder_and_warns(tmp_path, capsys):
     assert isinstance(_recording(ScriptedLlm([]), folder), RecordingLlm)
     assert list(folder.iterdir()) == []
     assert "hidden tests" in capsys.readouterr().err
+
+
+def drill_secrets(**changes):
+    from ukemi.cli import _DrillSecrets
+
+    fields = {
+        "exercise_id": "2026-W51-a1b2",
+        "self_test_login": "operator",
+        "identity": "AGE-SECRET-KEY-1TEST",
+        "salt": "ab" * 32,
+    }
+    return _DrillSecrets(**(fields | changes))
+
+
+def test_a_drill_needs_what_try_drill_kept(tmp_path):
+    patch = tmp_path / "fix.patch"
+    patch.write_text("")
+    args = ["drill", "submit", str(tmp_path), "--login", "alice", "--patch", str(patch)]
+    result = runner.invoke(app, args)
+    assert result.exit_code == EXIT_CONFIG
+    assert "ukemi try --drill" in result.output
+
+
+def test_drill_secrets_are_written_owner_only_and_refused_once_shared(tmp_path):
+    from ukemi.cli import DRILL_SECRETS, EXIT_SECURITY, _save_drill_secrets
+
+    (tmp_path / "forge").mkdir()
+    (tmp_path / "forge" / "forge.json").write_text("{}")
+    path = tmp_path / DRILL_SECRETS
+    path.write_text("left by an earlier run")
+    path.chmod(0o644)
+    _save_drill_secrets(tmp_path, drill_secrets())
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert '"exercise_id": "2026-W51-a1b2"' in path.read_text()
+    path.chmod(0o640)
+    result = runner.invoke(app, ["drill", "start", str(tmp_path), "--login", "alice"])
+    assert result.exit_code == EXIT_SECURITY
+    assert "chmod 600" in result.output
+
+
+def test_drill_secrets_never_show_in_their_repr():
+    shown = repr(drill_secrets())
+    assert "AGE-SECRET-KEY" not in shown
+    assert "abab" not in shown
+
+
+@pytest.mark.parametrize("login", ["operator", "-alice", "al ice", "a" * 40])
+def test_a_participant_is_neither_the_self_test_nor_an_invalid_login(login):
+    from ukemi.cli import _participant
+    from ukemi.domain.errors import ConfigError
+
+    with pytest.raises(ConfigError):
+        _participant(login, drill_secrets())
+    assert _participant("alice-b", drill_secrets()) == "alice-b"
