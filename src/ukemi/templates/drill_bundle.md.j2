@@ -1,7 +1,7 @@
 # Drill {{ exercise_id }}: how to start
 
-`{{ bundle_name }}` holds the code of a training drill. Nothing is scored: the drill measures
-the exercise, not you.
+`{{ bundle_name }}` holds the code of a training drill, and `{{ script_name }}` hands in your
+answer. Nothing is scored: the drill measures the exercise, not you.
 
 1. **Clone it only when you are ready to work for {{ slot_minutes }} minutes in one go.** The
    moment you clone it is your start, and the ticket is inside.
@@ -10,12 +10,12 @@ the exercise, not you.
 
        git clone --branch {{ branch }} {{ bundle_name }} solve
 
-4. When you are done, `git add` any file you created, then run these three commands:
+4. When you are done, from the folder that holds `solve`, run:
 
-       git -C solve diff origin/{{ branch }} > fix.patch
-       git -C solve reflog --date=iso-strict | tail -n 1
-       date -u +%Y-%m-%dT%H:%M:%SZ
+       sh {{ script_name }} solve
 
-5. Send `fix.patch` and the two lines the last two commands print (when you cloned, and now)
-   to the organiser. The verdict comes back once they have judged it; if it is not `passed`
-   and attempts remain, you may send another patch, with the time you wrote it.
+   It needs nothing but sh and git. It writes your changes to the sources as a patch, reads
+   when you cloned the bundle and notes the time now, all into `{{ zip_name }}`.
+5. Send `{{ zip_name }}` to the organiser, and nothing else. The verdict comes back once they
+   have judged it; if it is not `passed` and attempts remain, change the code and run the
+   script again.

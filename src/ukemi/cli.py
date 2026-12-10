@@ -40,6 +40,7 @@ from ukemi.application.ai import BudgetedLlm
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
 from ukemi.application.drill import ParticipantClock, RunDrill, published_exercise
+from ukemi.application.drill_answer import answer_name, read_answer
 from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
 from ukemi.application.generate_change import (
     ChangeRequestRun,
@@ -74,6 +75,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
     from ukemi.application.drill import Judgment, Timeline
+    from ukemi.application.drill_answer import Answer
     from ukemi.application.local_cycle import TryResult
     from ukemi.contracts.records import ResultRecord
     from ukemi.ports.llm import Llm
@@ -89,6 +91,7 @@ EXIT_INTERNAL: Final = 70
 _WEEK: Final = re.compile(r"^(\d{4})-W(\d{2})$")
 _REFLOG_TIME: Final = re.compile(r"@\{([^}]+)\}")
 DRILL_SECRETS: Final = "drill-secrets.json"
+MAX_ANSWER_FILE_BYTES: Final = 16 * 1024 * 1024
 _PROXY_VARIABLES: Final = (
     "HTTP_PROXY",
     "HTTPS_PROXY",
@@ -598,7 +601,7 @@ def drill_start(
         typer.Option(
             dir_okay=False,
             help="For a participant on their own machine: write their branch to this .bundle, "
-            "with the instructions to send next to it (.md).",
+            "and next to it the instructions (.md) and the script that writes their answer.",
         ),
     ] = None,
 ) -> None:
@@ -610,14 +613,11 @@ def drill_start(
         if bundle is not None:
             issued = drill.bundle(exercise.id, participant, bundle)
             typer.echo(f"{login} works from {issued.path}, on their own machine: {exercise.title}")
-            typer.echo(f"send them {issued.path.name} and {issued.instructions.name}, nothing else")
-            typer.echo(
-                "their slot starts when they clone it; they send back the patch and two times"
-            )
-            typer.echo(
-                f"  ukemi drill submit {out} --login {login} --patch fix.patch "
-                "--opened-at <clone time> --submitted-at <their time>"
-            )
+            sent = (issued.path.name, issued.instructions.name, issued.script.name)
+            typer.echo(f"send them {', '.join(sent)}, nothing else")
+            answer = answer_name(login)
+            typer.echo(f"their slot starts when they clone it; they send back {answer}, then:")
+            typer.echo(f"  ukemi drill submit {out} --answer {answer}")
             return
         started = drill.start(exercise.id, participant)
         opened = started.start.committed_at
@@ -637,11 +637,19 @@ def drill_start(
 def drill_submit(
     out: DrillOutArg = Path("ukemi-try"),
     *,
-    login: LoginOpt,
+    answer: Annotated[
+        Path | None,
+        typer.Option(
+            exists=True,
+            dir_okay=False,
+            help="From a bundle: the <login>-reponse.zip its script wrote, judged as it is.",
+        ),
+    ] = None,
+    login: Annotated[str | None, typer.Option(help="Participant login, with --patch.")] = None,
     patch: Annotated[
-        Path,
+        Path | None,
         typer.Option(exists=True, dir_okay=False, help="Unified diff against the exercise branch."),
-    ],
+    ] = None,
     opened_at: Annotated[
         str | None,
         typer.Option(
@@ -656,20 +664,36 @@ def drill_submit(
     unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Judge a participant's patch in the sandbox as their next attempt, and record the result."""
+    """Judge a participant's answer in the sandbox as their next attempt, and record the result.
+
+    Either the answer file written by the bundle's script, or a login and a patch.
+    """
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        if answer is not None and any(
+            v is not None for v in (login, patch, opened_at, submitted_at)
+        ):
+            raise ConfigError("--answer holds the login, the patch and the times: give it alone")
         declared = _declared(opened_at, submitted_at)
         drill, saved = _open_drill(out, work, unsafe=unsafe)
         exercise = drill.exercise(saved.exercise_id)
-        evaluation = drill.submit(
-            exercise.id,
-            _participant(login, saved),
-            patch.read_text(encoding="utf-8"),
-            saved.identity,
-            bytes.fromhex(saved.salt),
-            declared,
-        )
+        identity, salt = saved.identity, bytes.fromhex(saved.salt)
+        if answer is not None:
+            handed_in = _read_answer(answer)
+            _participant(handed_in.login, saved)
+            evaluation = drill.submit_answer(exercise.id, handed_in, identity, salt)
+        elif login is not None and patch is not None:
+            text = patch.read_text(encoding="utf-8")
+            participant = _participant(login, saved)
+            evaluation = drill.submit(exercise.id, participant, text, identity, salt, declared)
+        else:
+            raise ConfigError("give --answer, or --login with --patch")
         _print_drill_verdict(evaluation.record, exercise.max_attempts)
+
+
+def _read_answer(path: Path) -> Answer:
+    if path.stat().st_size > MAX_ANSWER_FILE_BYTES:
+        raise ConfigError(f"{path.name} is too large for an answer")
+    return read_answer(path.read_bytes())
 
 
 def _declared(opened_at: str | None, submitted_at: str | None) -> ParticipantClock | None:

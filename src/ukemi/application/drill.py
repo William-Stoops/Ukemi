@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Annotated, Final, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from ukemi.application._text import render
+from ukemi.application.drill_answer import answer_name, script_name
 from ukemi.application.judge import EvaluateRequest
 from ukemi.application.publish import DRILL_SLOT_MINUTES, EXERCISE_JSON
 from ukemi.application.start import answer_branch, start_subject
@@ -36,6 +37,7 @@ if TYPE_CHECKING:
     from collections.abc import Collection
     from datetime import datetime
 
+    from ukemi.application.drill_answer import Answer
     from ukemi.application.judge import EvaluateSubmission, Evaluation
     from ukemi.application.record import RecordResult
     from ukemi.application.start import Start, StartAttempt
@@ -80,11 +82,12 @@ _ENTRY: Final[TypeAdapter[_BundleIssued | _Declared]] = TypeAdapter(
 
 @dataclass(frozen=True, slots=True)
 class Bundle:
-    """A participant's answer branch as a git bundle, and the instructions to send with it."""
+    """A participant's answer branch as a git bundle, and what to send with it."""
 
     start: Start
     path: Path
     instructions: Path
+    script: Path
 
 
 @dataclass(frozen=True, slots=True)
@@ -186,7 +189,8 @@ class RunDrill:
         their times are the ones they declare, not the forge's. The instructions go next to
         the bundle, ``.md`` instead of ``.bundle``: they cannot sit inside it, since the
         participant must know before cloning that the clone starts the slot. They hold no
-        part of the ticket.
+        part of the ticket. So does the script that writes the answer to send back, from the
+        sources alone (``drill_answer``).
 
         Raises:
             ForgeError: Invalid login.
@@ -194,20 +198,27 @@ class RunDrill:
         """
         if dest.suffix != ".bundle":
             raise ConfigError(f"the bundle must end in .bundle, got {dest.name}")
+        exercise = self.exercise(exercise_id)
         started = self.start(exercise_id, login)
         self._forge.export_bundle(started.branch, dest)
+        names = {
+            "exercise_id": exercise_id,
+            "login": login,
+            "branch": started.branch,
+            "base": f"origin/{started.branch}",
+            "bundle_name": dest.name,
+            "script_name": script_name(login),
+            "zip_name": answer_name(login),
+            "sources": exercise.environment.sources,
+            "slot_minutes": DRILL_SLOT_MINUTES,
+        }
         instructions = dest.with_suffix(".md")
-        text = render(
-            "drill_bundle.md.j2",
-            exercise_id=exercise_id,
-            branch=started.branch,
-            bundle_name=dest.name,
-            slot_minutes=DRILL_SLOT_MINUTES,
-        )
-        instructions.write_text(text, encoding="utf-8")
+        instructions.write_text(render("drill_bundle.md.j2", **names), encoding="utf-8")
+        script = dest.with_name(script_name(login))
+        script.write_text(render("drill_answer.sh.j2", **names), encoding="utf-8")
         issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=self._clock.now())
         self._journal.append(issued.model_dump_json())
-        return Bundle(started, dest, instructions)
+        return Bundle(started, dest, instructions, script)
 
     def submit(
         self,
@@ -264,6 +275,22 @@ class RunDrill:
             self._journal.append(entry.model_dump_json())
         return evaluation
 
+    def submit_answer(
+        self, exercise_id: str, answer: Answer, identity: str, salt: bytes
+    ) -> Evaluation:
+        """Judge an answer file as the next attempt of the participant it names.
+
+        Raises:
+            ConfigError: The answer is for another exercise, or as ``submit``.
+            SecurityViolationError: The seal does not decrypt with ``identity``.
+        """
+        if answer.exercise_id != exercise_id:
+            raise ConfigError(
+                f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
+            )
+        declared = ParticipantClock(answer.opened_at, answer.submitted_at)
+        return self.submit(exercise_id, answer.login, answer.patch, identity, salt, declared)
+
     def _check_declared(
         self,
         login: str,
@@ -281,8 +308,8 @@ class RunDrill:
                 f"{login} works from a bundle: give the times they declared, when they cloned "
                 "it and when they wrote the patch"
             )
-        if declared.submitted_at <= declared.opened_at:
-            raise ConfigError("the declared submission is not after the declared opening")
+        if declared.submitted_at < declared.opened_at:
+            raise ConfigError("the declared submission is before the declared opening")
         if declared.opened_at < started - CLOCK_TOLERANCE:
             raise ConfigError("the declared opening is before the bundle was made")
         if declared.submitted_at > self._clock.now() + CLOCK_TOLERANCE:

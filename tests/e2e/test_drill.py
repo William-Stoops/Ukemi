@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import shutil
+import subprocess
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import pytest
@@ -112,26 +112,31 @@ def test_a_participant_on_the_forge_is_started_judged_and_timed(drill, tmp_path,
     assert not drill.leaks(result.output, caplog.text)
 
 
-def test_a_participant_from_a_bundle_is_timed_by_their_own_clock(drill, tmp_path, caplog):
+def test_a_participant_from_a_bundle_hands_in_one_file_judged_as_it_is(drill, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     out, branch = drill.out, drill.branch("carol")
-    bundle = tmp_path / "carol.bundle"
-    result = invoke("drill", "start", out, "--login", "carol", "--bundle", bundle)
+    sent = tmp_path / "sent"
+    sent.mkdir()
+    result = invoke("drill", "start", out, "--login", "carol", "--bundle", sent / "carol.bundle")
     assert result.exit_code == 0, result.output
-    assert "send them carol.bundle and carol.md, nothing else" in result.output
-    heads = git(tmp_path, "bundle", "list-heads", str(bundle)).split()
+    assert "send them carol.bundle, carol.md, carol-rendu.sh, nothing else" in result.output
+    heads = git(tmp_path, "bundle", "list-heads", str(sent / "carol.bundle")).split()
     assert heads[1::2] == [f"refs/heads/{branch}"]
 
-    carol = tmp_path / "carol"
-    git(tmp_path, "clone", "--quiet", "--branch", branch, str(bundle), "carol")
-    fix = drill.fix(carol, tmp_path / "carol.patch")
-    cloned = git(carol, "reflog", "--date=iso-strict").splitlines()[-1]  # the line carol sends
-    now = datetime.now(UTC).isoformat()
-    submit = ("drill", "submit", out, "--login", "carol", "--patch", fix, "--unsafe")
-    result = invoke(*submit)
+    home = tmp_path / "carol"  # carol's machine: the three files, then her clone
+    shutil.copytree(sent, home)
+    git(home, "clone", "--quiet", "--branch", branch, "carol.bundle", "solve")
+    drill.fix(home / "solve", tmp_path / "unused.patch")
+    done = subprocess.run(
+        ["sh", "carol-rendu.sh", "solve"], cwd=home, capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    answer = home / "carol-reponse.zip"
+
+    result = invoke("drill", "submit", out, "--answer", answer, "--login", "carol")
     assert result.exit_code == 2
-    assert "works from a bundle" in result.output
-    result = invoke(*submit, "--opened-at", cloned, "--submitted-at", now)
+    assert "give it alone" in result.output
+    result = invoke("drill", "submit", out, "--answer", answer, "--unsafe")
     assert result.exit_code == 0, result.output
     assert "attempt 1 of" in result.output
 
@@ -143,5 +148,4 @@ def test_a_participant_from_a_bundle_is_timed_by_their_own_clock(drill, tmp_path
     assert timelines["carol"]["remote"] is True
     (judgment,) = timelines["carol"]["judgments"]
     assert (judgment["outcome"], judgment["within_slot"]) == ("passed", True)
-    assert judgment["declared_submitted_at"] == now
     assert not drill.leaks(result.output, caplog.text)

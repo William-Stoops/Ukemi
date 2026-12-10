@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import shlex
 from typing import Any, Final
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
@@ -38,6 +39,7 @@ _ENV: Final = Environment(
 )
 _ENV.filters["md_text"] = md_text
 _ENV.filters["md_code"] = md_code
+_ENV.filters["sh_quote"] = shlex.quote  # values written into the drill's shell script
 
 
 def render(template: str, **context: Any) -> str:  # noqa: ANN401 (template values are free-form)

@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A hand-in script for drills from a bundle: `ukemi drill start --bundle` writes
+  `<login>-rendu.sh` next to the bundle. With sh and git only, it stages the participant's
+  changes, writes the patch of the sources alone against the branch they were given (caches,
+  `.egg-info` and changes outside the sources are left out, and they are told), reads the
+  clone time from git's reflog, notes the hand-in time and writes one `<login>-reponse.zip`
+  with `git archive`. `ukemi drill submit --answer` judges that file as it is: two members,
+  bounded sizes, a strict `answer.json`. A hand-in in the same second as the clone is no
+  longer refused.
 - Drills from a git bundle, for a participant on their own machine: `ukemi drill start
   --bundle F` writes their answer branch alone (`git bundle list-heads` shows one ref; a
   clone gives the same commits and files as a clone from the forge) and, next to it, the

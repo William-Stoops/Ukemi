@@ -1,0 +1,50 @@
+#!/bin/sh
+# Hand in your answer to drill {{ exercise_id }}, from the folder that holds your clone:
+#
+#     sh {{ script_name }} solve
+#
+# It needs sh and git only. It stages your changes, writes them as a patch against the branch
+# you were given, keeping the sources only, reads when you cloned the bundle from git's reflog,
+# notes the time now, and writes {{ zip_name }} here. Send that file to the organiser.
+set -eu
+
+clone=${1:-solve}
+base={{ base | sh_quote }}
+out="$(pwd)/"{{ zip_name | sh_quote }}
+
+if ! git -C "$clone" rev-parse --quiet --verify "$base" >/dev/null 2>&1; then
+    echo "$clone is not your clone of the drill bundle: sh $0 <folder of the clone>" >&2
+    exit 1
+fi
+
+# Caches and build metadata never belong to an answer, and the judge reads the sources only.
+set -- {% for source in sources %}{{ source | sh_quote }} {% endfor %}':(exclude)*__pycache__*' ':(exclude)*.pyc' ':(exclude)*.egg-info*'
+
+git -C "$clone" add --all -- "$@"
+if git -C "$clone" diff --cached --quiet "$base" -- "$@"; then
+    echo "nothing to hand in: no change under {% for source in sources %}{{ source }}/{% if not loop.last %}, {% endif %}{% endfor %}" >&2
+    exit 1
+fi
+left_out=$(git -C "$clone" diff --name-only "$base" -- . {% for source in sources %}{{ (":(exclude)" ~ source) | sh_quote }} {% endfor %})
+if [ -n "$left_out" ]; then
+    echo "left out, the judge reads the sources only:" >&2
+    echo "$left_out" >&2
+fi
+
+opened=$(git -C "$clone" reflog --date=iso-strict | tail -n 1 | sed -n 's/.*@{\([^}]*\)}: clone: .*/\1/p')
+if [ -z "$opened" ]; then
+    echo "cannot find when $clone was cloned in its reflog: tell the organiser" >&2
+    exit 1
+fi
+submitted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+patch=$(git -C "$clone" diff --cached "$base" -- "$@" | git -C "$clone" hash-object -w --stdin)
+answer=$(printf '{"version": 1, "exercise_id": "%s", "login": "%s", "opened_at": "%s", "submitted_at": "%s"}\n' \
+    {{ exercise_id | sh_quote }} {{ login | sh_quote }} "$opened" "$submitted" |
+    git -C "$clone" hash-object -w --stdin)
+tree=$(printf '100644 blob %s\tanswer.json\n100644 blob %s\tfix.patch\n' "$answer" "$patch" |
+    git -C "$clone" mktree)
+git -C "$clone" archive --format=zip -o "$out" "$tree"
+
+echo "cloned at $opened, handed in at $submitted"
+echo "wrote $out: send this file to the organiser, and nothing else"
