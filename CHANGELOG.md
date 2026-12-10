@@ -8,6 +8,17 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Pre-registration of hypothesis A, drills without an assistant
+  (`docs/findings/2026-12-10-preregistration-drills-without-assistant.md`): protocol on
+  participants' own repositories, three thresholds fixed before the first exercise (H2:
+  30% to 80% of medium exercises passed in 45 minutes; H3: 2 of 3 take a second one; 2 of
+  5 buyers ask for a concrete next step) and the stop rule. Spec and business plan unchanged.
+- Second bench finding (`docs/findings/2026-12-10-planted-pull-requests.md`): an agent
+  alone finds the bug planted in an agent's pull request, 10 of 10 for spec 7.3 mutations
+  and 8 of 10 for realistic bugs the model plants, because the ticket states the behaviour
+  the bug breaks. Both series fail their pre-registered stop rule; what remains is a
+  product decision between giving up AI during exercises, generation from the repository
+  alone, or automatic judging.
 - Series 2 of `bench/review_experiment.py` (`--series model`): the model plants a realistic
   bug itself (forgotten case, wrong field, wrong unit, boundary on the wrong side, wrong
   default) that contradicts the ticket, only in the lines the pull request adds; three
