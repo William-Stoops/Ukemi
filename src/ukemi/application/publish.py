@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from datetime import timedelta
+from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from ukemi import __version__
@@ -28,6 +29,16 @@ EXERCISE_LABEL: Final = "ukemi-exercise"
 MAX_REPORTED_PATHS: Final = 20
 EXERCISE_JSON: Final = ".ukemi/exercise.json"
 SEAL_FILE: Final = ".ukemi/seal.age"
+# The slot of the pre-registered test of drills without an assistant (H2): a medium exercise
+# passed more than 45 minutes after the start counts as not passed.
+DRILL_SLOT_MINUTES: Final = 45
+
+
+class ExercisePage(StrEnum):
+    """The EXERCISE.md a participant reads on the exercise branch."""
+
+    GITHUB = "exercise.md.j2"  # /start on the issue, then a pull request (spec 7.4, M2)
+    DRILL = "exercise_drill.md.j2"  # `ukemi drill`, on the local forge, without assistant
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,12 +64,20 @@ def fingerprints(tree: Path, test_paths: tuple[str, ...]) -> dict[str, str]:
 class PublishExercise:
     """Use case publishing a validated exercise to the forge."""
 
-    def __init__(self, forge: Forge, crypto: Crypto, clock: Clock, scanner: SecretScanner) -> None:
-        """Inject the ports."""
+    def __init__(
+        self,
+        forge: Forge,
+        crypto: Crypto,
+        clock: Clock,
+        scanner: SecretScanner,
+        page: ExercisePage = ExercisePage.GITHUB,
+    ) -> None:
+        """Inject the ports and choose the page written for participants."""
         self._forge = forge
         self._crypto = crypto
         self._clock = clock
         self._scanner = scanner
+        self._page = page
 
     def execute(self, bundle: ExerciseBundle, config: UkemiConfig, recipient: str) -> Publication:
         """Scan for secrets, write the exercise files and the seal, push, open the issue.
@@ -105,9 +124,10 @@ class PublishExercise:
         (bundle.tree / EXERCISE_JSON).write_text(exercise.to_json(), encoding="utf-8")
         sealed = self._crypto.seal(seal.to_json().encode(), recipient)
         (bundle.tree / SEAL_FILE).write_bytes(sealed)
-        (bundle.tree / "EXERCISE.md").write_text(
-            render("exercise.md.j2", exercise=exercise, ticket=spec.ticket), encoding="utf-8"
+        page = render(
+            self._page.value, exercise=exercise, ticket=spec.ticket, slot_minutes=DRILL_SLOT_MINUTES
         )
+        (bundle.tree / "EXERCISE.md").write_text(page, encoding="utf-8")
         self._forge.publish_tree(branch, bundle.tree, f"ukemi: exercise {spec.id}")
         try:
             issue = self._forge.open_issue(

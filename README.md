@@ -200,9 +200,10 @@ branch, and the time of each attempt is counted from it:
 ukemi drill start drill-1 --login alice
 ```
 
-The command prints the clone command. The participant reads `EXERCISE.md` in the clone,
-changes the code, runs `git add` on any new file, and writes the patch against the exercise
-branch:
+The command prints the clone command. With `--drill`, the `EXERCISE.md` in the clone is
+written for this local drill rather than for the GitHub flow: the ticket, a 45-minute slot,
+no AI assistant or completion, and these commands. The participant changes the code, runs
+`git add` on any new file, and writes the patch against the exercise branch:
 
 ```bash
 git -C solve diff origin/exercise/<id> > fix.patch

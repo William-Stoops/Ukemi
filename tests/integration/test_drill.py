@@ -15,7 +15,7 @@ from ukemi.adapters.local_forge import LocalForge
 from ukemi.application.drill import RunDrill
 from ukemi.application.generate import ExerciseBundle
 from ukemi.application.judge import EvaluateSubmission
-from ukemi.application.publish import PublishExercise
+from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishExercise
 from ukemi.application.record import RecordResult
 from ukemi.application.start import StartAttempt
 from ukemi.domain.errors import ConfigError, SecurityViolationError
@@ -62,7 +62,8 @@ def drill(tmp_path):
         seed="local/x:2026-W51:0",
         flaky=frozenset(),
     )  # fmt: skip
-    PublishExercise(forge, crypto, clock, ScriptedScanner()).execute(bundle, CONFIG, keys.public)
+    publish = PublishExercise(forge, crypto, clock, ScriptedScanner(), ExercisePage.DRILL)
+    publish.execute(bundle, CONFIG, keys.public)
     vcs, work = GitCli(), tmp_path / "work"
     work.mkdir()
     store = JsonlStore(tmp_path / "forge" / "results.jsonl")
@@ -120,3 +121,20 @@ def test_an_unknown_exercise_is_refused(drill):
     use_case, _, _ = drill
     with pytest.raises(ConfigError, match="no exercise"):
         use_case.start("2026-W51-ffff", "ada")
+
+
+def test_the_exercise_page_explains_the_local_drill_without_assistant(drill, tmp_path):
+    use_case, _, _ = drill
+    branch = use_case.exercise(EXERCISE).branch
+    repository = tmp_path / "forge" / "exercises.git"
+    raw = GitCli().read_file(repository, branch, "EXERCISE.md")
+    assert raw is not None
+    page = raw.decode()
+    assert f"{DRILL_SLOT_MINUTES} minutes from your start" in page
+    assert "Switch off every AI assistant" in page
+    assert "f should return 2" in page  # the ticket
+    assert f"git diff origin/{branch} > fix.patch" in page
+    assert "ukemi drill submit <drill> --login <your-login> --patch fix.patch" in page
+    assert "/start" not in page
+    assert "pull request" not in page
+    assert CANARY not in page

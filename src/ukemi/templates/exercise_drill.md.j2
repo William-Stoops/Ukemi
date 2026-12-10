@@ -1,0 +1,43 @@
+# Exercise {{ exercise.id }}: {{ exercise.title | md_text }}
+
+- **Type:** {{ exercise.type }}, {{ exercise.difficulty }}
+- **Slot:** {{ slot_minutes }} minutes from your start
+- **Judged attempts:** at most {{ exercise.max_attempts }}
+
+This is a training drill, not a test of you. Nothing is scored and nobody is ranked: it
+measures whether the exercise fits a short slot.
+
+## Before you start
+
+Switch off every AI assistant: no chat, no agent, and no completion in your editor. The drill
+asks what you can do without them; an attempt made with one tells us nothing.
+
+## The ticket
+
+{{ ticket }}
+
+## How to take part
+
+1. Start: `ukemi drill start <drill> --login <your-login>`. Your branch
+   `answer/{{ exercise.id }}/<your-login>` is created and the clock starts. The command prints
+   how to clone it.
+2. Change the source code. The visible tests run with {{ exercise.test_command | md_code }}.
+3. When you are done, `git add` any file you created, then write your patch from the clone:
+   `git diff origin/{{ exercise.branch }} > fix.patch`.
+4. Submit it: `ukemi drill submit <drill> --login <your-login> --patch fix.patch`. The verdict
+   comes back in a few minutes. If it is not `passed`, you may submit again while attempts
+   remain.
+
+## Rules
+
+- Change source code only, under: {% for source in exercise.environment.sources %}{{ source | md_code }}{% if not loop.last %}, {% endif %}{% endfor %}.
+  Changes to tests, test configuration, packaging files, `.github/` or `.ukemi/` are refused.
+- Hidden tests decide the verdict: `passed`, `partial` or `failed`. You see how many hidden
+  tests pass, never their content.
+- After the slot you are asked whether any assistant or completion was used. Answer honestly:
+  an attempt with a yes is set aside, it counts neither for nor against anyone.
+
+## What is kept
+
+Each verdict is recorded with the time since your start, to measure the exercise, not you. No
+score or ranking of people is computed, and the results are never used to judge anyone.
