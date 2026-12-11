@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The areas of the report by area (knowledge-model.md, 12.1): each module in the first
+  declared area whose glob covers it, else in a folder below its import root, one level
+  deeper when every module sits in one package; each area with its key, name, path to show,
+  slug and sentence form. Declared areas that match no module, and globs whose modules an
+  earlier area keeps, are listed for the command to name.
+
 - The `History` port gives each commit's subject, read by a separate `git log -z` so that
   no character of free text can shift another field; the report will tell fixes and
   reverts by it. `side_effects.json`, shipped with Ukemi, lists the libraries that reach a
