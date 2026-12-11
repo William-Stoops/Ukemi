@@ -41,7 +41,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-32 | The client names a provider, not a model | Implemented, to confirm |
 | Q-33 | An exercise id for each generation | Implemented, to confirm |
 | Q-34 | A ticket that says what, not where or how | Implemented, to confirm |
-| Q-35 | A local HTML report of who knows the code | Decided, specification to update |
+| Q-35 | A local HTML report of who knows the code | Decided, specification updated |
 
 ## Q-01: Python version of the tool
 
@@ -656,10 +656,9 @@ On the questions above, the design takes these positions:
 
 **Decided (11 December 2026).** The product owner decided:
 
-- The report stays outside the milestones, as demo tooling, and the specification is to say so
-  (16.3).
+- The report stays outside the milestones, as demo tooling; the specification says so (16.1).
 - "1 person knows it" is shown for the estimate from git, never for drills, which keep the
-  threshold of 3 participants (1.4).
+  threshold of 3 participants; the specification says so (1.4).
 - The degree-of-authorship coefficients and thresholds, and the half-life of 45 days (a memory
   strength of 65 days), are confirmed in the papers. Agent Trace v0.1.0 does not fix where
   traces are stored: they are read only where found. The list of agents stays configurable, and

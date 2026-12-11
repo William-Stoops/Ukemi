@@ -112,6 +112,11 @@ ticket, the exercise measures the agent, not the team. The MVP measures this exp
 The product therefore reports per module, never per person, and only aggregates of at least
 three participants (k-anonymity, k = 3).
 
+The local report of who knows the code, `ukemi report` (Q-35), keeps that threshold for drill
+results. Its estimate from git history may show that a single person on the current team knows
+a module, since that count is the bus factor itself. It shows counts only, never a name, an
+e-mail or a pseudonym, and per-person values exist only in memory while the page is computed.
+
 ### 1.5 Market and alternatives (checked on 9 December 2026)
 
 | Category | Examples | What they do | Why it does not cover this need |
@@ -1753,6 +1758,10 @@ by calendar, not by typing speed.
 | M3 Pilot | 9 to 10 | Ten participants, at least two exercises each, surveys, verdict review, installation test, findings report with H1 to H7 | Gate C |
 
 Total: about 10 weeks, roughly 100 hours, plus a 30% buffer.
+
+`ukemi report` (Q-35), the local HTML page of which modules the current team still knows, is
+demo tooling outside the milestones: no gate depends on it and no milestone waits for it. The
+report of section 8.8 stays part of M2.
 
 ### 16.2 Gate decisions
 
