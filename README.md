@@ -211,6 +211,14 @@ has finished, their times and their surveys. A second exercise is generated in a
 `ukemi drill new . --out drill-2` and its file made when it is sent, with
 `ukemi drill send drill-2 --for alice`.
 
+`--difficulty medium` keeps only an exercise of that difficulty, measured on the reference
+change (spec 7.2). Generation tries first the ideas whose estimated size fits, rejects a
+reference of another size before validating it, and draws again with the next run index, up
+to `--max-draws` (3 by default, each within `ai.budget_eur`); each draw's AI cost and the total
+are printed, and when no draw fits nothing is kept. Pass the same option to `ukemi drill send`
+to refuse sending an exercise of another difficulty. An injected bug is a one-line fix, always
+easy.
+
 The rest of this section is the former journey, which still works: a bundle, its instructions
 and a hand-in script per participant, or a participant working on the forge itself.
 
@@ -292,8 +300,8 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 | `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
-| `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`envoyer/exercice-<login>.sh`) |
-| `ukemi drill send OUT --for A` | Makes a participant's file now, for an exercise generated in advance |
+| `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`envoyer/exercice-<login>.sh`); `--difficulty` draws again until that difficulty, up to `--max-draws` |
+| `ukemi drill send OUT --for A` | Makes a participant's file now, for an exercise generated in advance; `--difficulty` refuses another difficulty |
 | `ukemi drill judge OUT` | Judges every answer in `OUT/recu` not judged yet, in hand-in order, with a message for each participant |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
 | `ukemi drill submit OUT --answer F` or `--login L --patch P` | Judges a participant's answer as their next attempt |

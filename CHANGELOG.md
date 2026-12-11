@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi drill new --difficulty easy|medium|hard` keeps only an exercise of that difficulty.
+  Change-request generation tries first the ideas whose estimated size fits (P1's wording is
+  unchanged, so no golden-set run is needed), rejects a reference change of another size before
+  validating it, and draws again with the next run index up to `--max-draws` (3 by default,
+  each within `ai.budget_eur`), printing each draw's AI cost and the total. When no draw fits,
+  nothing is kept, so `ukemi drill send` has nothing to send. `ukemi drill send --difficulty`
+  refuses to make a file for an exercise of another difficulty.
 - Rule 6 of the pre-registered drill test: at the end of each window of H3, the organiser asks
   every participant who has sent nothing back to run `rendre` and choose to give up, so that
   the time they started comes back.

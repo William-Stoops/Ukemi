@@ -29,10 +29,10 @@ ukemi init ~/boltons
 ### Make the exercise and the participants' files
 
 ```
-ukemi drill new ~/boltons --for alice,bob --out drill-boltons
+ukemi drill new ~/boltons --difficulty medium --for alice,bob --out drill-boltons
 ```
 
-It generates one exercise, checks its reference change, then writes `envoyer/exercice-alice.sh`
+It generates one medium exercise, checks its reference change, then writes `envoyer/exercice-alice.sh`
 and `envoyer/exercice-bob.sh`, and an empty `recu/`. For each participant it prints a message
 to send with the file, in French; the organiser adds the greeting:
 
@@ -47,12 +47,25 @@ Tout se passe ensuite dans le terminal. Il te faut git et Python.
 ────
 ```
 
+With `--difficulty`, a draw whose reference change has another size is not kept, and another
+is made, up to `--max-draws` (3 by default, each within `ai.budget_eur`). Each draw prints its
+outcome and AI cost, then the total:
+
+```
+draw 1 of 3: easy, not medium (EUR 0.0312)
+draw 2 of 3: medium exercise 2026-W51-a1b2c3 (EUR 0.0451)
+AI cost of the 2 draws: EUR 0.0763
+```
+
+When no draw fits, nothing is kept and the command exits with code 1; the last run report is in
+`.ukemi/run-report.json`.
+
 A second exercise is generated in advance (protocol rule 2) but its file is made when it is
 sent, because the time the bundle is made starts the 7 days of H3:
 
 ```
-ukemi drill new ~/boltons --out drill-boltons-2          # in advance: generates only
-ukemi drill send drill-boltons-2 --for alice             # when alice's survey arrives
+ukemi drill new ~/boltons --difficulty medium --out drill-boltons-2   # in advance: generates only
+ukemi drill send drill-boltons-2 --difficulty medium --for alice      # when alice's survey arrives
 ```
 
 ### Judge what comes back

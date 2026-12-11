@@ -85,6 +85,10 @@ class ChangeRequestRun:
     past_titles: tuple[str, ...]
     nonce: str
     blind_solve: bool = True
+    # Only an exercise of this difficulty is kept. P1's wording cannot change without the
+    # golden set (prompts/CHANGELOG.md), so its ideas are tried in the order their estimated
+    # size fits, and a reference of another size is rejected before validation.
+    difficulty: Difficulty | None = None
 
 
 class GenerateChangeRequest:
@@ -180,6 +184,9 @@ class _Loop:
                 )
             self.queue = list(proposed.ideas)
         past = (*self.run_.past_titles, *self.tried)
+        target = self.run_.difficulty
+        if target is not None:  # ideas whose estimated size fits first, in P1's order
+            self.queue.sort(key=lambda idea: difficulty_for(1, idea.estimated_lines) != target)
         while self.queue:
             idea = self.queue.pop(0)
             if change_request.idea_rejection(_facts(idea), past) is None:
@@ -218,6 +225,7 @@ class _Loop:
             diff = self._reference_diff(edits)
             change_request.check_reference_scope(diff, config.sources, config.tests.paths)
             change_request.check_reference_size(diff)
+            self._check_difficulty(diff)
         with self.stage("validate", candidate):
             suite = self.validator.execute_change(
                 self.tree, files, hidden.fail_to_pass, diff, config,
@@ -249,6 +257,14 @@ class _Loop:
             review_scores=review.scores(),
             blind_solve=blind,
         )
+
+    def _check_difficulty(self, diff: str) -> None:
+        """Reject a reference of another size than asked, before paying for its validation."""
+        target = self.run_.difficulty
+        touched, lines = diff_stats(diff)
+        found = difficulty_for(len(touched), lines)
+        if target is not None and found is not target:
+            raise CheckFailedError("difficulty", f"the reference is {found}, not {target}")
 
     def _ticket(
         self,
