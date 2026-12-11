@@ -1,10 +1,14 @@
 """The answer a participant working from a bundle sends back: ``<login>-reponse.zip``.
 
-The script sent with the bundle (``templates/drill_answer.sh.j2``) writes it with sh and git
-only: ``fix.patch``, the diff of the sources against the branch the participant was given, and
-``answer.json``, which exercise and participant it is for, when the bundle was cloned (read
-from git's reflog) and when the answer was written. Ukemi judges that file as it is, so reading
-it is a boundary: exactly two members, bounded sizes, a strict model.
+Two scripts write it with sh and git only: ``<login>-rendu.sh``, sent with a bundle
+(``templates/drill_answer.sh.j2``, version 1), and ``exercice-<login>.sh``, which carries the
+bundle itself (``templates/drill_exercise.sh.j2``, version 2). Either way it holds
+``fix.patch``, the diff of the sources against the branch the participant was given, and
+``answer.json``: which exercise and participant it is for, when the bundle was cloned (read
+from git's reflog) and when the answer was written. Version 2 adds whether it is the last
+attempt or an abandonment, and with either the end survey (spec 15.2, step 5, and the question
+on assistants of the pre-registration). Ukemi judges that file as it is, so reading it is a
+boundary: exactly two members, bounded sizes, a strict model.
 """
 
 from __future__ import annotations
@@ -25,7 +29,8 @@ if TYPE_CHECKING:
 ANSWER_JSON: Final = "answer.json"
 PATCH_FILE: Final = "fix.patch"
 # Declared sizes are what zipfile lets a member decompress to, so these bound a zip bomb too.
-_LIMITS: Final = {ANSWER_JSON: 4 * 1024, PATCH_FILE: 5 * 1024 * 1024}
+_LIMITS: Final = {ANSWER_JSON: 8 * 1024, PATCH_FILE: 5 * 1024 * 1024}
+COMMENT_CHARS: Final = 1_000
 
 
 def script_name(login: str) -> str:
@@ -33,31 +38,67 @@ def script_name(login: str) -> str:
     return f"{login}-rendu.sh"
 
 
+def exercise_name(login: str) -> str:
+    """The one file a participant receives: the exercise, its bundle and the hand-in."""
+    return f"exercice-{login}.sh"
+
+
 def answer_name(login: str) -> str:
     """The file the script writes, and the organiser judges."""
     return f"{login}-reponse.zip"
+
+
+class _SurveyJson(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    minutes: int = Field(ge=0, le=10_000)
+    clarity: int = Field(ge=1, le=5)
+    again: bool
+    assistant: bool
+    comment: str  # cut to COMMENT_CHARS on reading: the script cannot cut text safely
 
 
 class _AnswerJson(BaseModel):
     # The login pattern looks ahead, which pydantic's default regex engine does not support.
     model_config = ConfigDict(extra="forbid", frozen=True, regex_engine="python-re")
 
-    version: Literal[1]
+    version: Literal[1, 2]
     exercise_id: str = Field(min_length=1, max_length=64)
     login: str = Field(pattern=LOGIN.pattern)
     opened_at: AwareDatetime
     submitted_at: AwareDatetime
+    last: bool = False
+    abandoned: bool = False
+    survey: _SurveyJson | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Survey:
+    """The end survey: perceived minutes, clarity from 1 to 5, another one, assistants, comment."""
+
+    minutes: int
+    clarity: int
+    again: bool
+    assistant: bool
+    comment: str
 
 
 @dataclass(frozen=True, slots=True)
 class Answer:
-    """What a participant handed in: the patch and the times their own clock gave."""
+    """What a participant handed in: the patch and the times their own clock gave.
+
+    ``last`` and ``abandoned`` come with the survey: the participant stops there, which is when
+    the pre-registration counts the exercise as finished.
+    """
 
     exercise_id: str
     login: str
     patch: str
     opened_at: datetime
     submitted_at: datetime
+    last: bool = False
+    abandoned: bool = False
+    survey: Survey | None = None
 
 
 def read_answer(data: bytes) -> Answer:
@@ -88,4 +129,21 @@ def read_answer(data: bytes) -> Answer:
         raise ConfigError(f"answer.json is invalid: {err.error_count()} errors") from err
     except UnicodeDecodeError as err:
         raise ConfigError("fix.patch is not UTF-8 text") from err
-    return Answer(meta.exercise_id, meta.login, patch, meta.opened_at, meta.submitted_at)
+    if (meta.last or meta.abandoned) != (meta.survey is not None):
+        raise ConfigError("answer.json: a survey comes with the last attempt, and only then")
+    if meta.abandoned != (not patch.strip()):
+        raise ConfigError("answer.json: only an abandonment comes without a patch")
+    survey = None
+    if meta.survey is not None:
+        fields = meta.survey.model_dump()
+        survey = Survey(**(fields | {"comment": fields["comment"][:COMMENT_CHARS]}))
+    return Answer(
+        meta.exercise_id,
+        meta.login,
+        patch,
+        meta.opened_at,
+        meta.submitted_at,
+        last=meta.last or meta.abandoned,
+        abandoned=meta.abandoned,
+        survey=survey,
+    )

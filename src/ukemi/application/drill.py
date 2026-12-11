@@ -12,6 +12,8 @@ attempts.
 
 from __future__ import annotations
 
+import dataclasses
+import hashlib
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -22,10 +24,11 @@ from typing import TYPE_CHECKING, Annotated, Final, Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from ukemi.application._text import render
-from ukemi.application.drill_answer import answer_name, script_name
+from ukemi.application.drill_answer import Survey, answer_name, exercise_name, script_name
 from ukemi.application.judge import EvaluateRequest
 from ukemi.application.publish import DRILL_SLOT_MINUTES, EXERCISE_JSON
 from ukemi.application.start import answer_branch, start_subject
+from ukemi.application.venv_commands import install_line, visible_tests_hint
 from ukemi.contracts import parse_record
 from ukemi.contracts.exercise import ExerciseFile
 from ukemi.contracts.records import ResultRecord
@@ -50,6 +53,7 @@ if TYPE_CHECKING:
 # Two machines never agree to the second: how far a participant's clock may run ahead of
 # ours, or behind the moment the bundle was made, before a declared time reads as a typo.
 CLOCK_TOLERANCE: Final = timedelta(minutes=10)
+_SHA256: Final = r"^[0-9a-f]{64}$"
 
 
 class _Entry(BaseModel):
@@ -74,12 +78,30 @@ class _Declared(_Entry):
     opened_at: AwareDatetime
     submitted_at: AwareDatetime
     # The SHA-256 of the answer file, when the times came in one: judged once, never twice.
-    answer_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    answer_sha256: str | None = Field(default=None, pattern=_SHA256)
+    # The SHA-256 of the patch: the same code handed in again is not judged again.
+    patch_sha256: str | None = Field(default=None, pattern=_SHA256)
 
 
-_ENTRY: Final[TypeAdapter[_BundleIssued | _Declared]] = TypeAdapter(
-    Annotated[_BundleIssued | _Declared, Field(discriminator="kind")]
-)
+class _SurveyReceived(_Entry):
+    """The end survey a participant sent back: their first exercise is finished."""
+
+    kind: Literal["survey"] = "survey"
+    received_at: AwareDatetime
+    submitted_at: AwareDatetime
+    abandoned: bool
+    minutes: int
+    clarity: int
+    again: bool
+    assistant: bool
+    comment: str
+    answer_sha256: str | None = Field(default=None, pattern=_SHA256)
+
+
+_Any = _BundleIssued | _Declared | _SurveyReceived
+_ENTRY: Final[TypeAdapter[_Any]] = TypeAdapter(Annotated[_Any, Field(discriminator="kind")])
+# Width of the payload offset in the exercise script: the header keeps its length once filled.
+_OFFSET_FIELD: Final = "@@PAYLOAD_OFFSET@@"
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +112,20 @@ class Bundle:
     path: Path
     instructions: Path
     script: Path
+
+
+@dataclass(frozen=True, slots=True)
+class HandIn:
+    """What became of an answer file.
+
+    ``record`` is the verdict: a new one when ``judged``, else the verdict of the same code
+    handed in before (None for an abandonment, or when there is none).
+    """
+
+    answer: Answer
+    record: ResultRecord | None
+    judged: bool
+    attempts_left: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -139,6 +175,8 @@ class Timeline:
     opened_at: datetime
     judgments: tuple[Judgment, ...]
     remote: bool = False
+    survey: Survey | None = None  # the end survey: the exercise is finished
+    abandoned: bool = False
 
 
 class RunDrill:
@@ -222,6 +260,110 @@ class RunDrill:
         self._journal.append(issued.model_dump_json())
         return Bundle(started, dest, instructions, script)
 
+    def exercise_script(self, exercise_id: str, login: str, folder: Path) -> Path:
+        """Start ``login`` and write ``exercice-<login>.sh``, the one file sent to them.
+
+        The script carries the participant's branch as a git bundle after its last line, so
+        that the ticket cannot be read before the start; it clones it, which starts the clock,
+        and later writes the answer file (``templates/drill_exercise.sh.j2``). The journal marks
+        the participant as working from a bundle, made now.
+        """
+        exercise = self.exercise(exercise_id)
+        started = self.start(exercise_id, login)
+        scratch = Path(tempfile.mkdtemp(prefix="exercise-", dir=self._work_root))
+        try:
+            self._forge.export_bundle(started.branch, scratch / "exercise.bundle")
+            payload = (scratch / "exercise.bundle").read_bytes()
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        sources = exercise.environment.sources
+        header = render(
+            "drill_exercise.sh.j2",
+            exercise_id=exercise_id,
+            login=login,
+            branch=started.branch,
+            script_name=exercise_name(login),
+            zip_name=answer_name(login),
+            sources=sources,
+            sources_text=", ".join(f"{source}/" for source in sources),
+            max_attempts=exercise.max_attempts,
+            slot_minutes=DRILL_SLOT_MINUTES,
+            payload_offset=_OFFSET_FIELD,
+            python=exercise.environment.python,
+            install_line=install_line(exercise.environment.install),
+            visible_tests_hint=visible_tests_hint(exercise.test_command),
+        )
+        folder.mkdir(parents=True, exist_ok=True)
+        path = folder / exercise_name(login)
+        path.write_bytes(embed_payload(header, payload))
+        issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=self._clock.now())
+        self._journal.append(issued.model_dump_json())
+        return path
+
+    def hand_in(
+        self, exercise_id: str, answer: Answer, identity: str, salt: bytes, answer_sha256: str
+    ) -> HandIn:
+        """Judge an answer file once, and keep the survey it carries.
+
+        An abandonment is not judged. The same code as an answer already judged is not judged
+        again: its survey is what was sent (the verdict message asks for it after a pass).
+
+        Raises:
+            ConfigError: As ``submit_answer``.
+            SecurityViolationError: The seal does not decrypt with ``identity``.
+        """
+        if answer.exercise_id != exercise_id:
+            raise ConfigError(
+                f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
+            )
+        participant = pseudonym(salt, answer.login)
+        patch_sha256 = hashlib.sha256(answer.patch.encode()).hexdigest()
+        before = self._judged_code(exercise_id, answer.login, participant, patch_sha256)
+        record, judged = before, False
+        if not answer.abandoned and before is None:
+            declared = ParticipantClock(answer.opened_at, answer.submitted_at)
+            record = self.submit(
+                exercise_id, answer.login, answer.patch, identity, salt, declared, answer_sha256,
+                patch_sha256,
+            ).record  # fmt: skip
+            judged = True
+        if answer.survey is not None:
+            self._journal.append(self._survey_entry(exercise_id, answer, answer_sha256))
+        max_attempts = self.exercise(exercise_id).max_attempts
+        left = max(0, max_attempts + 1 - self.next_attempt(exercise_id, participant))
+        return HandIn(answer, record, judged, left)
+
+    def _judged_code(
+        self, exercise_id: str, login: str, participant: str, patch_sha256: str
+    ) -> ResultRecord | None:
+        heads = {
+            entry.head_sha
+            for entry in self._entries(exercise_id)
+            if isinstance(entry, _Declared)
+            and entry.login == login
+            and entry.patch_sha256 == patch_sha256
+        }
+        found = [
+            record
+            for record in map(parse_record, self._store.read_all())
+            if isinstance(record, ResultRecord)
+            and record.participant == participant
+            and record.head_sha in heads
+        ]
+        return max(found, key=lambda record: record.judged_at) if found else None
+
+    def _survey_entry(self, exercise_id: str, answer: Answer, answer_sha256: str) -> str:
+        assert answer.survey is not None  # noqa: S101 (the caller checked)
+        return _SurveyReceived(
+            exercise_id=exercise_id,
+            login=answer.login,
+            received_at=self._clock.now(),
+            submitted_at=answer.submitted_at,
+            abandoned=answer.abandoned,
+            answer_sha256=answer_sha256,
+            **dataclasses.asdict(answer.survey),
+        ).model_dump_json()
+
     def submit(
         self,
         exercise_id: str,
@@ -231,6 +373,7 @@ class RunDrill:
         salt: bytes,
         declared: ParticipantClock | None = None,
         answer_sha256: str | None = None,
+        patch_sha256: str | None = None,
     ) -> Evaluation:
         """Judge ``patch``, a diff against the exercise branch, as the next attempt of ``login``.
 
@@ -275,6 +418,7 @@ class RunDrill:
                 opened_at=declared.opened_at,
                 submitted_at=declared.submitted_at,
                 answer_sha256=answer_sha256,
+                patch_sha256=patch_sha256,
             )
             self._journal.append(entry.model_dump_json())
         return evaluation
@@ -305,11 +449,11 @@ class RunDrill:
         )
 
     def judged_answers(self, exercise_id: str) -> frozenset[str]:
-        """The SHA-256 of every answer file already judged for ``exercise_id``."""
+        """The SHA-256 of every answer file already handled for ``exercise_id``."""
         return frozenset(
             entry.answer_sha256
             for entry in self._entries(exercise_id)
-            if isinstance(entry, _Declared) and entry.answer_sha256 is not None
+            if isinstance(entry, _Declared | _SurveyReceived) and entry.answer_sha256 is not None
         )
 
     def _check_declared(
@@ -336,7 +480,7 @@ class RunDrill:
         if declared.submitted_at > self._clock.now() + CLOCK_TOLERANCE:
             raise ConfigError("the declared submission is in the future")
 
-    def _entries(self, exercise_id: str) -> list[_BundleIssued | _Declared]:
+    def _entries(self, exercise_id: str) -> list[_Any]:
         try:
             entries = [_ENTRY.validate_json(line) for line in self._journal.read_all()]
         except ValidationError as err:
@@ -358,6 +502,7 @@ class RunDrill:
         """
         entries = self._entries(exercise_id)
         remote = {e.login for e in entries if isinstance(e, _BundleIssued)}
+        surveys = {e.login: e for e in entries if isinstance(e, _SurveyReceived)}  # the last one
         declared = {
             e.head_sha: ParticipantClock(e.opened_at, e.submitted_at)
             for e in entries
@@ -389,7 +534,16 @@ class RunDrill:
                 )
                 for r in mine
             )
-            found.append(Timeline(login, start.committed_at, judgments, login in remote))
+            sent = surveys.get(login)
+            survey = None
+            if sent is not None:
+                survey = Survey(
+                    sent.minutes, sent.clarity, sent.again, sent.assistant, sent.comment
+                )
+            abandoned = sent is not None and sent.abandoned
+            found.append(
+                Timeline(login, start.committed_at, judgments, login in remote, survey, abandoned)
+            )
         return tuple(found)
 
     def next_attempt(self, exercise_id: str, participant: str) -> int:
@@ -424,3 +578,16 @@ def published_exercise(forge: Forge, vcs: Vcs, exercise_id: str) -> ExerciseFile
         return ExerciseFile.model_validate_json(raw, strict=True)
     except ValidationError as err:
         raise ConfigError(f"{EXERCISE_JSON} is invalid: {err.error_count()} errors") from err
+
+
+def embed_payload(header: str, payload: bytes) -> bytes:
+    """``header``, whose payload offset is filled in, then ``payload``: the exercise script.
+
+    The script reads its payload with ``tail -c +OFFSET``, from the first byte after the
+    header; the offset field keeps its width, so that filling it does not move the payload.
+    """
+    size = len(header.encode())
+    offset = str(size + 1).ljust(len(_OFFSET_FIELD))
+    if len(offset) != len(_OFFSET_FIELD) or header.count(_OFFSET_FIELD) != 1:
+        raise ValueError("the exercise script has no room for its payload offset")
+    return header.replace(_OFFSET_FIELD, offset).encode() + payload

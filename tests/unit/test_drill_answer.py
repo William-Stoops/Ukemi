@@ -71,3 +71,55 @@ def test_anything_else_is_refused(members, message):
 def test_a_file_that_is_not_a_zip_is_refused():
     with pytest.raises(ConfigError, match="not a zip"):
         read_answer(b"diff --git a/x b/x\n")
+
+
+SURVEY = {"minutes": 40, "clarity": 4, "again": True, "assistant": False, "comment": "ok"}
+
+
+def v2(**changes):
+    return json.dumps(META | {"version": 2} | changes, ensure_ascii=False)
+
+
+def test_a_last_attempt_carries_the_end_survey():
+    from ukemi.application.drill_answer import exercise_name
+
+    assert exercise_name("carol") == "exercice-carol.sh"
+    answer = read_answer(
+        answer_zip({"answer.json": v2(last=True, survey=SURVEY), "fix.patch": PATCH})
+    )
+    assert (answer.last, answer.abandoned) == (True, False)
+    assert answer.survey is not None
+    assert (answer.survey.minutes, answer.survey.clarity, answer.survey.assistant) == (40, 4, False)
+    plain = read_answer(answer_zip({"answer.json": v2(), "fix.patch": PATCH}))
+    assert (plain.last, plain.survey) == (False, None)
+
+
+def test_an_abandonment_carries_the_survey_and_no_patch():
+    answer = read_answer(
+        answer_zip({"answer.json": v2(abandoned=True, survey=SURVEY), "fix.patch": ""})
+    )
+    assert (answer.abandoned, answer.last, answer.patch) == (True, True, "")
+
+
+def test_a_long_comment_is_cut_on_reading():
+    survey = SURVEY | {"comment": "é" * 1500}
+    answer = read_answer(
+        answer_zip({"answer.json": v2(last=True, survey=survey), "fix.patch": PATCH})
+    )
+    assert answer.survey is not None
+    assert answer.survey.comment == "é" * 1000
+
+
+@pytest.mark.parametrize(
+    ("meta", "patch", "message"),
+    [
+        (v2(survey=SURVEY), PATCH, "survey comes with the last attempt"),
+        (v2(last=True), PATCH, "survey comes with the last attempt"),
+        (v2(abandoned=True, survey=SURVEY), PATCH, "only an abandonment"),
+        (v2(last=True, survey=SURVEY), "", "only an abandonment"),
+        (v2(last=True, survey=SURVEY | {"clarity": 6}), PATCH, "invalid"),
+    ],
+)
+def test_a_survey_comes_with_the_last_attempt_only(meta, patch, message):
+    with pytest.raises(ConfigError, match=message):
+        read_answer(answer_zip({"answer.json": meta, "fix.patch": patch}))

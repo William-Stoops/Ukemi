@@ -18,7 +18,7 @@ import tempfile
 import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Final, Literal
@@ -47,7 +47,8 @@ from ukemi.application.ai_setup import choose_served_model
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
 from ukemi.application.drill import ParticipantClock, RunDrill, published_exercise
-from ukemi.application.drill_answer import answer_name, read_answer
+from ukemi.application.drill_answer import answer_name, exercise_name, read_answer
+from ukemi.application.drill_messages import invitation, verdict
 from ukemi.application.generate import ExerciseBundle, GenerateInjectedBug
 from ukemi.application.generate_change import (
     ChangeRequestRun,
@@ -104,6 +105,10 @@ _REFLOG_TIME: Final = re.compile(r"@\{([^}]+)\}")
 DRILL_SECRETS: Final = "drill-secrets.json"
 INBOX: Final = "inbox"  # where the organiser puts the answers participants send back
 OUTBOX: Final = "send"  # one folder per participant: what to send them
+# The layout of `ukemi drill new`: what to send, what came back, everything else hidden.
+HIDDEN: Final = ".ukemi"
+TO_SEND: Final = "envoyer"
+RECEIVED: Final = "recu"
 SELF_TEST_LOGIN: Final = "operator"
 MAX_ANSWER_FILE_BYTES: Final = 16 * 1024 * 1024
 _PROXY_VARIABLES: Final = (
@@ -529,6 +534,7 @@ class _TryRun:
     keep_ai_io: bool
     drill: bool
     submission: str | None = None
+    page: ExercisePage | None = None
 
 
 def _try(run: _TryRun, work: Path) -> TryResult:
@@ -570,7 +576,7 @@ def _try(run: _TryRun, work: Path) -> TryResult:
         def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
             return bugs.execute(analysis, loaded, year, iso_week, report)
 
-    page = ExercisePage.DRILL if run.drill else ExercisePage.GITHUB
+    page = run.page or (ExercisePage.DRILL if run.drill else ExercisePage.GITHUB)
     use_cases = LocalCycleUseCases(
         analyze=AnalyzeRepository(vcs, factory, runner, clock, randomness, work),
         generate=generate,
@@ -719,10 +725,17 @@ def _save_drill_secrets(out: Path, saved: _DrillSecrets) -> None:
         handle.write(saved.model_dump_json(indent=2) + "\n")
 
 
+def _drill_root(out: Path) -> Path:
+    """Where a drill keeps its forge and seal key: ``.ukemi/`` since ``drill new``, or ``out``."""
+    hidden = out / HIDDEN
+    return hidden if (hidden / DRILL_SECRETS).exists() else out
+
+
 def _load_drill_secrets(out: Path) -> _DrillSecrets:
-    path = out / DRILL_SECRETS
-    if not path.is_file() or not (out / "forge" / "forge.json").is_file():
-        raise ConfigError(f"no drill in {out}: run `ukemi try --drill --out {out}` first")
+    root = _drill_root(out)
+    path = root / DRILL_SECRETS
+    if not path.is_file() or not (root / "forge" / "forge.json").is_file():
+        raise ConfigError(f"no drill in {out}: run `ukemi drill new` first")
     if path.stat().st_mode & 0o077:
         raise SecurityViolationError(f"{path} is readable by others: chmod 600 it")
     try:
@@ -737,7 +750,7 @@ def _load_drill_secrets(out: Path) -> _DrillSecrets:
 
 def _open_drill(out: Path, work: Path, *, unsafe: bool) -> tuple[RunDrill, _DrillSecrets]:
     saved = _load_drill_secrets(out)
-    forge_dir = out / "forge"
+    forge_dir = _drill_root(out) / "forge"
     vcs, clock = GitCli(), SystemClock()
     forge = LocalForge(forge_dir, clock, vcs)
     python = published_exercise(forge, vcs, saved.exercise_id).environment.python
@@ -799,7 +812,7 @@ def drill_start(
             f"at {_utc(opened)} UTC: {exercise.title}"
         )
         typer.echo(f"slot {DRILL_SLOT_MINUTES} min from the start, no AI assistant or completion")
-        repository = (out / "forge" / "exercises.git").resolve()
+        repository = (_drill_root(out) / "forge" / "exercises.git").resolve()
         typer.echo(f"  git clone --single-branch --branch {started.branch} {repository} solve")
         typer.echo("  # read solve/EXERCISE.md; when done, `git add` any new file, then:")
         typer.echo(f"  git -C solve diff origin/{started.branch} > fix.patch")
@@ -853,8 +866,9 @@ def drill_submit(
         if answer is not None:
             handed_in = _read_answer(answer)
             _participant(handed_in.login, saved)
-            evaluation = drill.submit_answer(exercise.id, handed_in, identity, salt)
-            typer.echo(_answer_line(evaluation.record, handed_in, exercise.max_attempts))
+            digest = hashlib.sha256(answer.read_bytes()).hexdigest()
+            handed = drill.hand_in(exercise.id, handed_in, identity, salt, digest)
+            typer.echo(verdict(handed, exercise.max_attempts))
             return
         if login is None or patch is None:
             raise ConfigError("give --answer, or --login with --patch")
@@ -898,14 +912,16 @@ def drill_new(
     repo: RepoArg = Path(),
     *,
     participants: Annotated[
-        str,
+        str | None,
         typer.Option(
-            "--for", help="Participants' logins, comma separated: one bundle to send each."
+            "--for",
+            help="Participants' logins, comma separated: one file to send each, made now. "
+            "Leave it out to generate in advance, then `ukemi drill send` when sending.",
         ),
-    ],
+    ] = None,
     out: Annotated[
         Path,
-        typer.Option(help=f"Drill directory: the forge, {OUTBOX}/ to send, {INBOX}/ to judge."),
+        typer.Option(help=f"Drill directory: {TO_SEND}/ to send, {RECEIVED}/ for the answers."),
     ] = Path("ukemi-drill"),
     config: ConfigOpt = None,
     exercise_type: TypeOpt = ExerciseType.CHANGE_REQUEST,
@@ -915,15 +931,16 @@ def drill_new(
     unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Generate one exercise, check it against its own reference, then bundle it for each one."""
+    """Generate one exercise, check it against its own reference, and make each one's file."""
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
-        logins = _logins(participants)
-        if (out / DRILL_SECRETS).exists():
+        logins = _logins(participants) if participants is not None else ()
+        if (out / HIDDEN / DRILL_SECRETS).exists() or (out / DRILL_SECRETS).exists():
             raise ConfigError(f"{out} already holds a drill, whose results would be lost: --out")
+        hidden = out / HIDDEN
         run = _TryRun(
             repo=repo,
             config=config,
-            out=out,
+            out=hidden,
             login=SELF_TEST_LOGIN,
             repository=repository,
             week=week,
@@ -932,32 +949,60 @@ def drill_new(
             unsafe=unsafe,
             keep_ai_io=False,
             drill=True,
+            page=ExercisePage.PILOT,
         )
         result = _try(run, work)
         if result.publication is None or result.evaluation is None:
-            _print_try(result, out, out / "forge", drill=True)
+            _print_try(result, hidden, hidden / "forge", drill=True)
             raise typer.Exit(EXIT_NOTHING)
         exercise, self_test = result.publication.exercise, result.evaluation.record
         typer.echo(
             f"exercise {exercise.id} ({exercise.type}, {exercise.difficulty}): {exercise.title}"
         )
         if self_test.outcome is not VerdictOutcome.PASSED:
-            typer.echo(f"its reference change is {self_test.outcome}: no bundle made", err=True)
+            typer.echo(f"its reference change is {self_test.outcome}: no file made", err=True)
             raise typer.Exit(EXIT_NOTHING)
-        drill, _ = _open_drill(out, work, unsafe=unsafe)
-        (out / INBOX).mkdir(exist_ok=True)
-        typer.echo("send each participant their folder, and nothing else:")
-        for login in logins:
-            folder = out / OUTBOX / login
-            folder.mkdir(parents=True, exist_ok=True)
-            issued = drill.bundle(exercise.id, login, folder / f"{login}.bundle")
-            sent = ", ".join(
-                path.name for path in (issued.path, issued.instructions, issued.script)
+        (out / TO_SEND).mkdir(exist_ok=True)
+        (out / RECEIVED).mkdir(exist_ok=True)
+        if logins:
+            _send(out, work, logins)
+        else:
+            typer.echo(
+                f"generated in advance: when you send it, run ukemi drill send {out} --for L"
             )
-            typer.echo(f"  {login}: {folder} ({sent})")
-        typer.echo(
-            f"put the answers you receive in {out / INBOX}, then run: ukemi drill judge {out}"
-        )
+
+
+@drill_app.command(name="send")
+def drill_send(
+    out: DrillOutArg = Path("ukemi-drill"),
+    *,
+    participants: Annotated[
+        str, typer.Option("--for", help="Participants' logins, comma separated.")
+    ],
+    keep_work: KeepOpt = False,
+) -> None:
+    """Make the file to send each participant now: its time starts the 7 days of H3."""
+    with _errors_to_exit_codes(), _work_root(keep_work) as work:
+        _send(out, work, _logins(participants))
+
+
+def _send(out: Path, work: Path, logins: tuple[str, ...]) -> None:
+    """Write ``envoyer/exercice-<login>.sh`` for each login, with the message to send with it."""
+    drill, saved = _open_drill(out, work, unsafe=False)
+    folder = out / TO_SEND
+    for login in logins:
+        _participant(login, saved)
+        if (folder / exercise_name(login)).exists():
+            raise ConfigError(f"{folder / exercise_name(login)} exists: send that file")
+    for login in logins:
+        path = drill.exercise_script(saved.exercise_id, login, folder)
+        typer.echo(f"\n──── à envoyer à {login}, avec {path} ────")
+        typer.echo(invitation(login))
+        typer.echo("────")
+    typer.echo(
+        f"\nsave each answer you receive in {out / RECEIVED} (any name), "
+        f"then run: ukemi drill judge {out}"
+    )
 
 
 def _logins(text: str) -> tuple[str, ...]:
@@ -982,19 +1027,21 @@ def drill_judge(
     unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Judge every answer in OUT/inbox not judged yet, in the order they were handed in.
+    """Judge every answer received and not judged yet, in the order they were handed in.
 
-    An answer already judged is never judged again; one that is refused is said and left
-    for next time. Exits with 2 when any was refused.
+    The answers are in OUT/recu (OUT/inbox for a drill made before `drill new` hid its
+    files). For each one, a message to copy to the participant. An answer already judged is
+    never judged again; one that is refused is said and left for next time. Exits with 2 when
+    any was refused.
     """
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
         drill, saved = _open_drill(out, work, unsafe=unsafe)
         exercise = drill.exercise(saved.exercise_id)
-        inbox = out / INBOX
+        inbox = out / (RECEIVED if _drill_root(out) != out else INBOX)
         files = sorted(inbox.glob("*.zip")) if inbox.is_dir() else []
         judged_before = drill.judged_answers(exercise.id)
         pending: dict[str, tuple[Path, Answer]] = {}
-        before = refused = judged = 0
+        before = refused = handled = 0
         for path in files:
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
             if digest in judged_before or digest in pending:
@@ -1010,37 +1057,28 @@ def drill_judge(
                 refused += 1
         order = sorted(pending.items(), key=lambda item: (item[1][1].submitted_at, item[1][0].name))
         identity, salt = saved.identity, bytes.fromhex(saved.salt)
+        finished: list[str] = []
         for digest, (path, answer) in order:
             try:
-                evaluation = drill.submit_answer(exercise.id, answer, identity, salt, digest)
+                handed = drill.hand_in(exercise.id, answer, identity, salt, digest)
             except ConfigError as err:
                 typer.echo(f"{path.name}: refused, {err}")
                 refused += 1
                 continue
-            judged += 1
-            typer.echo(
-                f"{path.name}: {_answer_line(evaluation.record, answer, exercise.max_attempts)}"
-            )
+            handled += 1
+            typer.echo(f"\n──── à envoyer à {answer.login} ({path.name}) ────")
+            typer.echo(verdict(handed, exercise.max_attempts))
+            typer.echo("────")
+            if answer.last:
+                finished.append(answer.login)
         if not files:
             typer.echo(f"no answer in {inbox} yet")
         else:
-            typer.echo(f"{judged} judged now, {before} before, {refused} refused, in {inbox}")
+            typer.echo(f"\n{handled} handled now, {before} before, {refused} refused, in {inbox}")
+        for login in finished:
+            typer.echo(f"{login} has finished: send their second exercise (rule 2)")
         if refused:
             raise typer.Exit(EXIT_CONFIG)
-
-
-def _answer_line(record: ResultRecord, answer: Answer, max_attempts: int) -> str:
-    """A verdict timed by the participant's clock, the exercise time from a bundle."""
-    spent = answer.submitted_at - answer.opened_at
-    minutes, seconds = divmod(int(spent.total_seconds()), 60)
-    late = "" if spent <= timedelta(minutes=DRILL_SLOT_MINUTES) else " (after the slot)"
-    reason = f" ({record.reason})" if record.reason else ""
-    return (
-        f"{answer.login}, attempt {record.attempt} of {max_attempts}, "
-        f"{minutes} min {seconds:02d} s by their clock{late}: {record.outcome}{reason}, "
-        f"hidden tests {record.hidden_passed}/{record.hidden_total}, "
-        f"regressions {record.regressions}"
-    )
 
 
 @drill_app.command(name="status")
@@ -1071,6 +1109,25 @@ def drill_status(out: DrillOutArg = Path("ukemi-try")) -> None:
                 typer.echo("  no submission yet")
             for judgment in timeline.judgments:
                 typer.echo(f"  {_judgment_line(judgment)}")
+            typer.echo(f"  {_survey_line(timeline)}")
+
+
+def _survey_line(timeline: Timeline) -> str:
+    """Whether the exercise is finished, and what the survey means for H2 (rules 4 and 5)."""
+    survey = timeline.survey
+    passed = any(j.record.outcome is VerdictOutcome.PASSED for j in timeline.judgments)
+    if survey is None:
+        excluded = ": its pass is excluded from H2 (rule 5)" if passed else ""
+        return f"survey not back, not finished{excluded}"
+    how = "gave up" if timeline.abandoned else "finished"
+    line = (
+        f"survey back, {how}: {survey.minutes} min felt, clarity {survey.clarity}/5, "
+        f"another one: {'yes' if survey.again else 'no'}, "
+        f"assistant: {'yes' if survey.assistant else 'no'}"
+    )
+    if survey.assistant:
+        line += " (excluded from H2)"
+    return line + (f', "{survey.comment}"' if survey.comment else "")
 
 
 def _judgment_line(judgment: Judgment) -> str:

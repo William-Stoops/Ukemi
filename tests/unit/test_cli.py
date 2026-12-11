@@ -185,7 +185,7 @@ def test_a_drill_needs_what_try_drill_kept(tmp_path):
     args = ["drill", "submit", str(tmp_path), "--login", "alice", "--patch", str(patch)]
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_CONFIG
-    assert "ukemi try --drill" in result.output
+    assert "ukemi drill new" in result.output
 
 
 def test_drill_secrets_are_written_owner_only_and_refused_once_shared(tmp_path):
