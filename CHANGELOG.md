@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The layout of the architecture map (knowledge-model.md, 12.10): entry areas in the first
+  column, each other area as far right as its longest chain of imports, at most 3 inner
+  columns, a cycle in one column, outside services last; rows by the barycentre of the
+  neighbours before; boxes of 180 by 78 units and orthogonal edges, those going back to the
+  left under the boxes.
+
 - What the architecture map draws (knowledge-model.md, 12.10): the areas that must not fail
   or are suggested, the entry areas that lead to them and their direct neighbours, 14 at
   most and never a shared library; the outside services they reach, 4 at most with the
