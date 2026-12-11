@@ -2,10 +2,26 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from ukemi.domain.areas import Area, DeclaredArea, Shadowed, assign_areas
+from ukemi.domain.areas import (
+    Area,
+    AreaInputs,
+    DeclaredArea,
+    Shadowed,
+    area_figures,
+    assign_areas,
+)
+from ukemi.domain.authorship import AuthoredCommit, ChangeKind, FileChange
+from ukemi.domain.knowledge import Estimate, ModelParams, State, module_histories
+from ukemi.domain.measurement import Attempt
+from ukemi.domain.priority import Assessment, Source
+
+AGENTS = ("Claude", "Copilot", "Cursor", "Codex", "Devin")
 
 DESK = (
     "src/desk/routing/matcher.py",
@@ -104,3 +120,99 @@ def test_every_module_is_in_exactly_one_area(modules, globs):
     placed = [module for area in areas for module in area.modules]
     assert sorted(placed) == sorted(modules)
     assert len({area.slug for area in areas}) == len(areas)
+
+
+# The figures of an area (knowledge-model.md, 12.2), on a scripted history.
+
+NOW = datetime(2026, 12, 11, 12, tzinfo=UTC)
+CLAUDE = "Claude <noreply@anthropic.com>"
+
+
+def commit(days, who, path, kind, added, *, trailer=None, notes=None):
+    change = FileChange(path, kind, added, 0)
+    co = (trailer,) if trailer else ()
+    return AuthoredCommit(
+        f"c{days}{who}", NOW - timedelta(days=days), who, f"{who}@x.io", co, (change,), notes
+    )
+
+
+COMMITS = (
+    commit(400, "alice", "pkg/a.py", ChangeKind.ADDED, 10),  # before the AI window
+    commit(100, "bob", "pkg/a.py", ChangeKind.MODIFIED, 6, trailer=CLAUDE),
+    commit(50, "carol", "pkg/b.py", ChangeKind.ADDED, 4, notes={"pkg/b.py": 3}),
+    commit(10, "dave", "other/c.py", ChangeKind.ADDED, 8),
+)
+AREA = Area("pkg/", "Pkg", "pkg/", "pkg", ("pkg/a.py", "pkg/b.py"), ("pkg/**",))
+
+
+def assessment(path, lines, state, source, churn=0):
+    return Assessment(
+        path, lines, state, source, Estimate(state, 0, 0, None), None, False, 0, churn, 0.0, 0.0
+    )
+
+
+def inputs(assessments, attempts=()):
+    modules = ("pkg/a.py", "pkg/b.py", "other/c.py")
+    histories = module_histories(COMMITS, modules, AGENTS, lambda _name, email: email)
+    return AreaInputs(
+        assessments={a.path: a for a in assessments},
+        histories=histories,
+        team=frozenset({"carol@x.io", "dave@x.io"}),
+        attempts=tuple(attempts),
+        graph={"other/c.py": frozenset({"pkg/a.py"}), "pkg/b.py": frozenset({"pkg/a.py"})},
+        commits=COMMITS,
+        known_agents=AGENTS,
+        now=NOW,
+        params=ModelParams(),
+    )
+
+
+def test_the_figures_of_an_area_come_from_its_modules():
+    drilled = [
+        Attempt("pkg/a.py", "x", "e1", True, NOW - timedelta(days=20), 30),
+        Attempt("other/c.py", "x", "e2", True, NOW - timedelta(days=5), 30),
+    ]
+    figures = area_figures(
+        AREA,
+        inputs(
+            [
+                assessment("pkg/a.py", 100, State.FRAGILE, Source.MEASURED, churn=2),
+                assessment("pkg/b.py", 50, State.NOBODY_KNOWS, Source.ESTIMATED, churn=1),
+                assessment("other/c.py", 80, State.WELL_KNOWN, Source.ESTIMATED),
+            ],
+            drilled,
+        ),
+    )
+    assert figures.lines == 150
+    assert figures.code_by_state == (
+        (State.FRAGILE, Source.MEASURED, 100),
+        (State.NOBODY_KNOWS, Source.ESTIMATED, 50),
+    )
+    assert (figures.state, figures.state_measured) == (State.FRAGILE, True)
+    assert figures.ai_share == pytest.approx(9 / 10)  # bob's 6 by trailer, 3 of carol's 4 by note
+    assert figures.last_drill == NOW - timedelta(days=20)
+    assert (figures.dependents, figures.churn_90) == (1, 3)  # pkg/b.py is inside the area
+    assert (figures.main_authors, figures.former_authors) == (1, 1)  # alice, no longer here
+    assert figures.former_last_change == NOW - timedelta(days=400)
+
+
+def test_on_a_tie_the_area_takes_the_worse_state_and_without_change_no_ai_share():
+    figures = area_figures(
+        Area("q/", "Q", "q/", "q", ("q/x.py", "q/y.py"), ("q/**",)),
+        AreaInputs(
+            assessments={
+                "q/x.py": assessment("q/x.py", 50, State.FRAGILE, Source.ESTIMATED),
+                "q/y.py": assessment("q/y.py", 50, State.BARELY_KNOWN, Source.MEASURED),
+            },
+            histories=module_histories((), ("q/x.py", "q/y.py"), AGENTS, lambda _n, e: e),
+            team=frozenset(),
+            attempts=(),
+            graph={},
+            commits=(),
+            known_agents=AGENTS,
+            now=NOW,
+            params=ModelParams(),
+        ),
+    )
+    assert (figures.state, figures.state_measured) == (State.BARELY_KNOWN, True)
+    assert (figures.ai_share, figures.last_drill, figures.former_last_change) == (None, None, None)

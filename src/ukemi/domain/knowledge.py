@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Final
 from ukemi.domain.authorship import Author, AuthoredCommit, ChangeKind, FileChange, change_author
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+    from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 
     from ukemi.domain.team import Member
 
@@ -111,34 +111,42 @@ def person_key(members: Sequence[Member]) -> Callable[[str, str], str]:
     return key
 
 
+def module_changes(
+    commits: Sequence[AuthoredCommit], modules: Collection[str]
+) -> Iterator[tuple[str, AuthoredCommit, FileChange]]:
+    """Each change to each module, from the newest, following renames back in time.
+
+    A rename carries a module's history to its older path; a creation ends it, so that an older
+    file once at the same path is not taken for this one.
+    """
+    alias = {path: path for path in modules}
+    for commit in reversed(commits):
+        for change in commit.files:
+            module = alias.get(change.path)
+            if module is None:
+                continue
+            yield module, commit, change
+            if change.kind in _CREATIONS or change.kind is ChangeKind.RENAMED:
+                del alias[change.path]  # before this commit, the path was another file or none
+            if change.kind is ChangeKind.RENAMED and change.previous_path is not None:
+                alias[change.previous_path] = module
+
+
 def module_histories(
     commits: Sequence[AuthoredCommit],
     modules: Collection[str],
     known_agents: tuple[str, ...],
     person: Callable[[str, str], str],
 ) -> dict[str, ModuleHistory]:
-    """Gather the changes of each module, from the newest, following renames back in time.
-
-    A rename carries a module's history to its older path; a creation ends it, so that an older
-    file once at the same path is not taken for this one.
-    """
+    """Gather the changes of each module, its renames followed (``module_changes``)."""
     dates: dict[str, list[datetime]] = {path: [] for path in modules}
     tallies: dict[str, dict[str, _Tally]] = {path: {} for path in modules}
-    alias = {path: path for path in modules}
-    for commit in reversed(commits):
-        who = person(commit.author_name, commit.author_email)
-        for change in commit.files:
-            module = alias.get(change.path)
-            if module is None:
-                continue
-            dates[module].append(commit.authored_at)
-            if change_author(commit, change, known_agents) is Author.HUMAN:
-                tally = tallies[module].setdefault(who, _Tally(commit.authored_at))
-                tally.add(commit.authored_at, change)
-            if change.kind in _CREATIONS or change.kind is ChangeKind.RENAMED:
-                del alias[change.path]  # before this commit, the path was another file or none
-            if change.kind is ChangeKind.RENAMED and change.previous_path is not None:
-                alias[change.previous_path] = module
+    for module, commit, change in module_changes(commits, modules):
+        dates[module].append(commit.authored_at)
+        if change_author(commit, change, known_agents) is Author.HUMAN:
+            who = person(commit.author_name, commit.author_email)
+            tally = tallies[module].setdefault(who, _Tally(commit.authored_at))
+            tally.add(commit.authored_at, change)
     return {
         path: ModuleHistory(
             path,

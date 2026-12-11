@@ -13,12 +13,25 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from ukemi.domain.authorship import agent_added
+from ukemi.domain.knowledge import DAY, State, authors, module_changes
 from ukemi.domain.paths import is_within, matches
+from ukemi.domain.priority import Source
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Sequence
+    from collections.abc import Iterable, Mapping, Sequence
+    from datetime import datetime
+
+    from ukemi.domain.authorship import AuthoredCommit
+    from ukemi.domain.knowledge import ModelParams, ModuleHistory
+    from ukemi.domain.measurement import Attempt
+    from ukemi.domain.priority import Assessment
 
 _SLUG_GAP: Final = re.compile(r"[^a-z0-9]+")
+AI_WINDOW_DAYS: Final = 365
+# The order of the parts of a bar, and of "the worse" on a tie (knowledge-model.md, 12.2).
+STATES: Final = (State.WELL_KNOWN, State.FRAGILE, State.BARELY_KNOWN, State.NOBODY_KNOWS)
+SOURCES: Final = (Source.MEASURED, Source.ESTIMATED)
 _PLAIN_NAME: Final = re.compile(r"^[A-Z][a-z0-9 ]*$")
 
 
@@ -193,3 +206,89 @@ def _with_slugs(groups: Sequence[_Group]) -> tuple[Area, ...]:
         Area(g.key, g.name, g.display_path, slugs[g.key + "\x00" + g.name], g.modules, g.globs)
         for g in groups
     )
+
+
+@dataclass(frozen=True, slots=True)
+class AreaFigures:
+    """The figures of an area (knowledge-model.md, 12.2), from its modules."""
+
+    lines: int
+    code_by_state: tuple[tuple[State, Source, int], ...]  # lines per part, in bar order, none empty
+    state: State
+    state_measured: bool
+    ai_share: float | None
+    last_drill: datetime | None
+    dependents: int
+    churn_90: int
+    main_authors: int
+    former_authors: int
+    former_last_change: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class AreaInputs:
+    """What the figures of every area are computed from, for one report date."""
+
+    assessments: Mapping[str, Assessment]
+    histories: Mapping[str, ModuleHistory]
+    team: frozenset[str]
+    attempts: Sequence[Attempt]
+    graph: Mapping[str, frozenset[str]]  # each module, and the modules it imports
+    commits: Sequence[AuthoredCommit]
+    known_agents: tuple[str, ...]
+    now: datetime
+    params: ModelParams
+
+
+def area_figures(area: Area, inputs: AreaInputs) -> AreaFigures:
+    """The figures of ``area``, its modules assessed in ``inputs``."""
+    members = frozenset(area.modules)
+    assessed = [inputs.assessments[module] for module in area.modules]
+    lines = {(state, source): 0 for state in STATES for source in SOURCES}
+    for assessment in assessed:
+        lines[assessment.state, assessment.source] += assessment.lines
+    total = sum(lines.values())
+    by_state = {
+        state: lines[state, Source.MEASURED] + lines[state, Source.ESTIMATED] for state in STATES
+    }
+    # The state of most lines; on a tie, the worse one, which comes later in STATES.
+    state = max(reversed(STATES), key=lambda candidate: by_state[candidate])
+    measured = sum(lines[state, Source.MEASURED] for state in STATES)
+    main = frozenset().union(
+        *(authors(inputs.histories[module], inputs.params) for module in area.modules)
+    )
+    former = main - inputs.team
+    former_changes = [
+        contribution.last
+        for module in area.modules
+        for who, contribution in inputs.histories[module].people.items()
+        if who in former
+    ]
+    return AreaFigures(
+        lines=total,
+        code_by_state=tuple((st, so, n) for (st, so), n in lines.items() if n),
+        state=state,
+        state_measured=total > 0 and 2 * measured >= total,
+        ai_share=_ai_share(area, inputs),
+        last_drill=max((a.judged_at for a in inputs.attempts if a.module in members), default=None),
+        dependents=sum(
+            1
+            for module, imported in inputs.graph.items()
+            if module not in members and imported & members
+        ),
+        churn_90=sum(assessment.churn for assessment in assessed),
+        main_authors=len(main),
+        former_authors=len(former),
+        former_last_change=max(former_changes, default=None),
+    )
+
+
+def _ai_share(area: Area, inputs: AreaInputs) -> float | None:
+    """Lines agents added over the window, out of all lines added; None when none was."""
+    since = inputs.now - AI_WINDOW_DAYS * DAY
+    added = agents = 0
+    for _, commit, change in module_changes(inputs.commits, area.modules):
+        if since <= commit.authored_at <= inputs.now:
+            added += change.added
+            agents += agent_added(commit, change, inputs.known_agents)
+    return agents / added if added else None

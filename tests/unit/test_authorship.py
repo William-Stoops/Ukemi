@@ -11,6 +11,7 @@ from ukemi.domain.authorship import (
     AuthoredCommit,
     ChangeKind,
     FileChange,
+    agent_added,
     agent_lines_of_note,
     change_author,
     unknown_co_authors,
@@ -99,3 +100,20 @@ def test_trailers_that_name_no_known_agent_are_listed_once_each():
         "Windsurf <bot@windsurf.com>",
     )
     assert unknown_co_authors(commits, (*AGENTS, "windsurf")) == ("Bob <bob@example.com>",)
+
+
+@pytest.mark.parametrize(
+    ("written", "agent"),
+    [
+        (commit(), 0),
+        (commit(co_authors=("Claude <noreply@anthropic.com>",)), 4),  # the whole change
+        (commit(agent_lines={"src/main.py": 1}), 1),  # a note, even in a person's change
+        (commit(agent_lines={"src/main.py": 9}), 4),  # never more than the lines added
+        (
+            commit(co_authors=("Claude <noreply@anthropic.com>",), agent_lines={}),
+            0,
+        ),  # the note decides
+    ],
+)
+def test_the_lines_an_agent_added(written, agent):
+    assert agent_added(written, change(), AGENTS) == agent

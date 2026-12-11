@@ -100,6 +100,17 @@ def change_author(
     return Author.HUMAN
 
 
+def agent_added(commit: AuthoredCommit, change: FileChange, known_agents: tuple[str, ...]) -> int:
+    """The lines of ``change`` an agent added (knowledge-model.md, 12.2).
+
+    With a Git AI note, the lines it attests to an AI key, at most the lines added, even in a
+    change that is a person's; without one, all the lines of an agent change, none of a person's.
+    """
+    if commit.agent_lines is not None:
+        return min(commit.agent_lines.get(change.path, 0), change.added)
+    return change.added if change_author(commit, change, known_agents) is Author.AGENT else 0
+
+
 def unknown_co_authors(
     commits: Iterable[AuthoredCommit], known_agents: tuple[str, ...]
 ) -> tuple[str, ...]:
