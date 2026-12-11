@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import filecmp
-from datetime import timedelta
+import re
+import subprocess
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,6 +17,7 @@ from ukemi.adapters.git_cli import GitCli
 from ukemi.adapters.jsonl_store import JsonlStore
 from ukemi.adapters.local_forge import LocalForge
 from ukemi.application.drill import ParticipantClock, RunDrill
+from ukemi.application.drill_answer import read_answer
 from ukemi.application.generate import ExerciseBundle
 from ukemi.application.judge import EvaluateSubmission
 from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishExercise
@@ -138,7 +141,7 @@ def test_the_exercise_page_explains_the_local_drill_without_assistant(drill, tmp
     assert "Switch off every AI assistant" in page
     assert "f should return 2" in page  # the ticket
     assert f"git diff origin/answer/{EXERCISE}/<your-login> > fix.patch" in page
-    assert "git reflog --date=iso-strict | tail -n 1" in page  # when a bundle was cloned
+    assert "sh <your-login>-rendu.sh solve" in page  # from a bundle
     assert "ukemi drill submit <drill> --login <your-login> --patch fix.patch" in page
     assert "/start" not in page
     assert "pull request" not in page
@@ -253,3 +256,47 @@ def test_from_a_bundle_the_exercise_time_is_the_one_the_participant_declared(dri
     assert judgment.elapsed == timedelta(days=1)  # start to judge: not the exercise
     assert judgment.exercise_time == timedelta(minutes=39)
     assert judgment.within_slot is True
+
+
+def hand_in(script, folder):
+    """What a participant does: run the script sent with the bundle, with sh alone."""
+    return subprocess.run(
+        ["sh", script.name, "solve"], cwd=folder, capture_output=True, text=True, check=False
+    )
+
+
+def test_the_script_hands_in_the_sources_and_both_times_in_one_zip(drill, tmp_path):
+    use_case, keys, clock = drill
+    clock.value = datetime.now(UTC)  # the script reads real clocks: git's reflog and date
+    issued = use_case.bundle(EXERCISE, "carol", tmp_path / "carol.bundle")
+    assert issued.script == tmp_path / "carol-rendu.sh"
+    assert "sh carol-rendu.sh solve" in issued.instructions.read_text()
+    solve = clone(issued.path, tmp_path / "solve", f"answer/{EXERCISE}/carol")
+    nothing = hand_in(issued.script, tmp_path)
+    assert (nothing.returncode, "nothing to hand in") == (1, nothing.stderr.split(":")[0])
+
+    (solve / "src/pkg/mod.py").write_text("def f():\n    return 2\n")
+    (solve / "src/pkg/__pycache__").mkdir()
+    (solve / "src/pkg/__pycache__/mod.cpython-312.pyc").write_bytes(b"\x00cache")
+    (solve / "tests/test_mod.py").write_text("def test_visible():\n    assert 1\n")
+    done = hand_in(issued.script, tmp_path)
+    assert done.returncode == 0, done.stderr
+    assert "tests/test_mod.py" in done.stderr  # left out, and the participant is told
+
+    answer = read_answer((tmp_path / "carol-reponse.zip").read_bytes())
+    assert (answer.exercise_id, answer.login) == (EXERCISE, "carol")
+    assert "+++ b/src/pkg/mod.py" in answer.patch
+    assert "__pycache__" not in answer.patch
+    assert "tests/" not in answer.patch
+    reflog = git(solve, "reflog", "--date=iso-strict").splitlines()[-1]
+    cloned = re.search(r"@\{([^}]+)\}: clone: from", reflog)  # git writes UTC as Z or +00:00
+    assert cloned is not None
+    assert answer.opened_at == datetime.fromisoformat(cloned.group(1))
+    assert answer.opened_at <= answer.submitted_at <= datetime.now(UTC)
+
+    record = use_case.submit_answer(EXERCISE, answer, keys.secret, SALT).record
+    assert (record.attempt, record.outcome) == (1, VerdictOutcome.PASSED)
+    (carol,) = use_case.timelines(EXERCISE, SALT)
+    assert carol.judgments[0].declared == ParticipantClock(answer.opened_at, answer.submitted_at)
+    with pytest.raises(ConfigError, match="not 2026-W51-ffff"):
+        use_case.submit_answer("2026-W51-ffff", answer, keys.secret, SALT)

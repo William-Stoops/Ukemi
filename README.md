@@ -230,22 +230,30 @@ ukemi drill start drill-1 --login carol --bundle carol.bundle
 ```
 
 `carol.bundle` holds carol's branch and nothing else: no other participant's answer, the same
-commits and files as a clone from the forge. `carol.md`, written next to it, tells her to
-clone it only when she is ready to start, since the clone starts her slot, and holds no part of
-the ticket. Send her both files.
+commits and files as a clone from the forge. Next to it, `carol.md` tells her to clone it only
+when she is ready to start, since the clone starts her slot, and holds no part of the ticket;
+`carol-rendu.sh` hands in her answer. Send her the three files.
 
-From then on the forge's times are not hers: `drill start` ran before she cloned, and
-`drill submit` runs when her patch arrives. She sends the patch with two times from her own
-machine, when she cloned (the last line of `git reflog --date=iso-strict`) and when she wrote
-the patch, and they are required to judge it:
+When she is done she runs the script, which needs nothing but sh and git:
 
 ```bash
-ukemi drill submit drill-1 --login carol --patch carol.patch \
-  --opened-at "<her reflog line>" --submitted-at 2026-12-10T21:40:00Z
+sh carol-rendu.sh solve
 ```
 
-`drill status` marks her as working from a bundle and times her attempts by the times she
-declared, kept apart from the forge's.
+It stages her changes, writes the patch of the sources alone against the branch she was given
+(caches, build metadata and test edits are left out, and she is told), reads when she cloned
+the bundle from git's reflog, notes the time, and writes all of it to `carol-reponse.zip`. She
+sends that one file, and it is judged as it is:
+
+```bash
+ukemi drill submit drill-1 --answer carol-reponse.zip
+```
+
+The forge's times are not hers: `drill start` ran before she cloned, and `drill submit` runs
+when her answer arrives. `drill status` marks her as working from a bundle and times her
+attempts by the times in her answer, kept apart from the forge's. A patch sent by hand still
+works, with the times she gives: `--login carol --patch carol.patch --opened-at <time>
+--submitted-at <time>`.
 
 ## Commands
 
@@ -254,7 +262,7 @@ declared, kept apart from the forge's.
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
-| `ukemi drill submit OUT --login L --patch P` | Judges a participant's patch as their next attempt |
+| `ukemi drill submit OUT --answer F` or `--login L --patch P` | Judges a participant's answer as their next attempt |
 | `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |
 | `ukemi --version` | Prints the version |
 

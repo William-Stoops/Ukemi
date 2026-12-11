@@ -236,3 +236,12 @@ def test_declared_times_need_each_other_and_a_time_zone():
     ):
         with pytest.raises(ConfigError, match=message):
             _declared(opened, submitted)
+
+
+def test_an_answer_file_comes_alone(tmp_path):
+    answer = tmp_path / "carol-reponse.zip"
+    answer.write_bytes(b"")
+    args = ["drill", "submit", str(tmp_path), "--answer", str(answer), "--login", "carol"]
+    result = runner.invoke(app, args)
+    assert result.exit_code == EXIT_CONFIG
+    assert "give it alone" in result.output
