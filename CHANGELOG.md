@@ -8,6 +8,14 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The knowledge model of `ukemi report` (knowledge-model.md, sections 3 to 8), as pure domain
+  code: the degree of authorship on human changes with renames followed, a retention that
+  halves every 45 days and more slowly with repeated changes, the bus factor among the current
+  team and the estimated state; drill pass rates that fade the same way, shown from 3
+  participants, counting each person's best attempt in their latest exercise; importance,
+  the measured state prevailing over the estimate, the five modules to look at first, the share
+  of well-known code and the twelve monthly sample dates.
+
 - The history `ukemi report` reads (knowledge-model.md, section 2): a `History` port and its git
   adapter read every non-merge commit once, with authors after `.mailmap`, renames, line counts
   and the Git AI notes of `refs/notes/ai` (read apart, so that no note can corrupt the log).
