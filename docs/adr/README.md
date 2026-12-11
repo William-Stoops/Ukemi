@@ -19,3 +19,4 @@ the old one; records are never renumbered.
 - [ADR-013](0013-results-branch.md): Results as JSON Lines on a results branch; only GitHub-verified bot commits count
 - [ADR-014](0014-product-name-ukemi.md): The product is named Ukemi
 - [ADR-015](0015-server-side-fallback.md): Server-side fallback on the Claude models that support it
+- [ADR-016](0016-report-views-by-area.md): The report is one file of views, by area

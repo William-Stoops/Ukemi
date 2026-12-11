@@ -253,7 +253,8 @@ All notable changes to this project are documented here. The format follows
 
 - The design of `ukemi report` version 2 (report-design.md): one file of views, with the
   exact text of each element: the file, the command, the header, the overview, the area and
-  file views, the visual system, the checks the page must pass and how it is verified. No code
+  file views, the architecture view, the visual system, the checks the page must pass, how it
+  is verified and where the code goes. ADR-016 keeps the report one file, now of views. No code
   changes yet.
 
 - The model of `ukemi report` version 2, for a CTO: an area layer above the unchanged model
