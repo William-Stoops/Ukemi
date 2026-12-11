@@ -2,7 +2,7 @@
 # Exercice Ukemi pour {{ login }}.
 #   Commencer : sh {{ script_name }}
 #   Rendre    : sh {{ script_name }} rendre
-# Il ne faut que sh et git. Le code de l'exercice est à la fin de ce fichier.
+# Il faut sh, git et Python. Le code de l'exercice est à la fin de ce fichier.
 set -u
 
 NAME={{ script_name | sh_quote }}
@@ -14,7 +14,9 @@ ZIP={{ zip_name | sh_quote }}
 SOURCES={{ sources_text | sh_quote }}
 MAX={{ max_attempts }}
 SLOT={{ slot_minutes }}
+PYTHON={{ python | sh_quote }}
 DIR=exercice
+LOG="$DIR/.git/ukemi-installation.log"
 PAYLOAD={{ payload_offset }}
 
 say() { printf '%s\n' "$*"; }
@@ -42,17 +44,24 @@ yes_no() {
     done
 }
 
-started() {
+cloned() {
     [ -d "$DIR/.git" ] && git -C "$DIR" rev-parse --quiet --verify "$BASE" >/dev/null 2>&1
 }
 
-# When the bundle was cloned, from git's reflog: $1 is iso-strict or unix.
-clone_time() {
-    git -C "$DIR" reflog --date="$1" 2>/dev/null | tail -n 1 | sed -n 's/.*@{\([^}]*\)}: clone: .*/\1/p'
+# The start is a ref with its own reflog, written when the participant answers yes: git keeps
+# the time, as it does for any reflog entry.
+started() {
+    cloned && git -C "$DIR" rev-parse --quiet --verify refs/ukemi/start >/dev/null 2>&1
 }
 
-clone_clock() {
-    clone_time iso-strict | sed 's/.*T\([0-9][0-9]:[0-9][0-9]\).*/\1/'
+# When the clock started, from that reflog: $1 is iso-strict or unix.
+start_time() {
+    git -C "$DIR" reflog show --date="$1" refs/ukemi/start 2>/dev/null | tail -n 1 |
+        sed -n 's/.*@{\([^}]*\)}: ukemi: start.*/\1/p'
+}
+
+start_clock() {
+    start_time iso-strict | sed 's/.*T\([0-9][0-9]:[0-9][0-9]\).*/\1/'
 }
 
 open_editor() {
@@ -66,42 +75,93 @@ open_editor() {
     say "Ton code est dans le dossier $DIR/ : ouvre-le dans ton éditeur."
 }
 
+find_python() {
+    for candidate in "python$PYTHON" python3 python; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            PYTHON_BIN=$candidate
+            return 0
+        fi
+    done
+    return 1
+}
+
+# The project's own install command, in exercice/.venv.
+install_project() {
+    VENV_BIN="$(pwd)/.venv/bin"
+    [ -d "$VENV_BIN" ] || VENV_BIN="$(pwd)/.venv/Scripts"
+    VENV_PY="$VENV_BIN/python"
+    {{ install_line }}
+}
+
+# Clone without the exercise page, then install: the clock does not run yet.
+prepare() {
+    if ! cloned; then
+        bundle="${TMPDIR:-/tmp}/ukemi-$LOGIN-$$.bundle"
+        trap 'rm -f "$bundle"' EXIT
+        tail -c +"$PAYLOAD" "$0" >"$bundle"
+        if ! git clone --quiet --no-checkout --branch "$BRANCH" "$bundle" "$DIR" 2>/dev/null ||
+            ! git -C "$DIR" checkout --quiet HEAD -- . ':(exclude)EXERCISE.md'; then
+            say "Le fichier $NAME semble abîmé : demande-le à nouveau à l'organisateur."
+            exit 1
+        fi
+        rm -f "$bundle"
+    fi
+    if [ -f "$DIR/.git/ukemi-installe" ]; then
+        return 0
+    fi
+    if ! find_python; then
+        say "Il te faut Python pour cet exercice : installe-le, puis relance « sh $NAME »."
+        exit 1
+    fi
+    have=$("$PYTHON_BIN" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)
+    if [ "$have" != "$PYTHON" ]; then
+        say "Attention : le projet est prévu pour Python $PYTHON, et tu as Python $have. On essaie quand même."
+    fi
+    say "Installation du projet dans $DIR/.venv, une minute ou deux. Le chrono ne tourne pas encore."
+    if "$PYTHON_BIN" -m venv "$DIR/.venv" >"$LOG" 2>&1 && (cd "$DIR" && install_project) >>"$LOG" 2>&1; then
+        : >"$DIR/.git/ukemi-installe"
+        say "Installation terminée."
+    else
+        say "L'installation a échoué ; le détail est dans $LOG."
+        say "Le chrono n'a pas démarré. Corrige le problème (Python, réseau), puis relance « sh $NAME », ou préviens l'organisateur."
+        exit 1
+    fi
+}
+
 start() {
     if ! command -v git >/dev/null 2>&1; then
         say "Il faut git pour cet exercice : installe-le, puis relance « sh $NAME »."
         exit 1
     fi
     if started; then
-        say "Tu as déjà commencé cet exercice (chrono démarré à $(clone_clock)) : ton code est dans $DIR/."
+        say "Tu as déjà commencé cet exercice (chrono démarré à $(start_clock)) : ton code est dans $DIR/."
         say "Pour rendre : sh $NAME rendre"
         exit 0
     fi
-    if [ -e "$DIR" ]; then
+    if [ -e "$DIR" ] && ! cloned; then
         say "Un dossier $DIR/ existe déjà ici, et ce n'est pas celui de cet exercice : déplace-le, ou lance ce fichier depuis un autre dossier."
         exit 1
     fi
     say "Exercice Ukemi pour $LOGIN : $SLOT minutes, sans aucun assistant IA (ni chat, ni agent, ni complétion dans l'éditeur)."
-    say "Le chrono démarre dès que tu réponds oui ; rien n'est noté, l'exercice mesure l'exercice, pas toi."
+    say "Le chrono démarre quand tu réponds oui à « Prêt ? » ; rien n'est noté, c'est l'exercice qu'on teste, pas toi."
+    say ""
+    prepare
+    say ""
+    say "Avant de commencer, coupe l'autocomplétion IA de ton éditeur."
     yes_no "Prêt ? [o/N]" n
     if [ "$REPLY" != o ]; then
-        say "D'accord. Relance « sh $NAME » quand tu as $SLOT minutes devant toi."
+        say "D'accord. Relance « sh $NAME » quand tu as $SLOT minutes devant toi ; l'installation est faite."
         exit 0
     fi
-    bundle="${TMPDIR:-/tmp}/ukemi-$LOGIN-$$.bundle"
-    trap 'rm -f "$bundle"' EXIT
-    tail -c +"$PAYLOAD" "$0" >"$bundle"
-    if ! git clone --quiet --branch "$BRANCH" "$bundle" "$DIR" 2>/dev/null; then
-        say "Le fichier $NAME semble abîmé : demande-le à nouveau à l'organisateur."
-        exit 1
-    fi
-    rm -f "$bundle"
+    git -C "$DIR" update-ref --create-reflog -m "ukemi: start" refs/ukemi/start HEAD
+    git -C "$DIR" checkout --quiet HEAD -- EXERCISE.md
     say ""
-    say "C'est parti : chrono démarré à $(clone_clock)."
+    say "C'est parti : chrono démarré à $(start_clock)."
     say ""
     cat "$DIR/EXERCISE.md"
     say ""
     open_editor
-    say "Coupe l'autocomplétion IA de ton éditeur avant de commencer."
+    say "Pour lancer les tests visibles, depuis $DIR/ : {{ visible_tests_hint }}"
     say "Quand tu as fini, ou au bout de $SLOT minutes, lance depuis ce dossier :"
     say ""
     say "    sh $NAME rendre"
@@ -140,7 +200,7 @@ hand_in() {
         exit 1
     fi
     # The sources only: caches and build metadata never belong to an answer.
-    set -- {% for source in sources %}{{ source | sh_quote }} {% endfor %}':(exclude)*__pycache__*' ':(exclude)*.pyc' ':(exclude)*.egg-info*'
+    set -- {% for source in sources %}{{ source | sh_quote }} {% endfor %}':(exclude)*__pycache__*' ':(exclude)*.pyc' ':(exclude)*.egg-info*' ':(exclude).venv'
     git -C "$DIR" add --all -- "$@"
     left_out=$(git -C "$DIR" diff --name-only "$BASE" -- . {% for source in sources %}{{ (":(exclude)" ~ source) | sh_quote }} {% endfor %})
     if [ -n "$left_out" ]; then
@@ -174,12 +234,22 @@ hand_in() {
         LAST=true
     else
         say "C'est ta tentative $attempt sur $MAX."
-        yes_no "Est-ce ta dernière tentative ? Réponds oui si tu t'arrêtes là, réussi ou non ; non si tu veux pouvoir réessayer après le verdict. [o/n]" ""
-        if [ "$REPLY" = o ]; then LAST=true; fi
+        while :; do
+            ask "Est-ce ta dernière tentative ? Réponds o si tu t'arrêtes là, réussi ou non ; n si tu veux pouvoir réessayer après le verdict ; a pour abandonner sans rendre ton code. [o/n/a]"
+            case "$REPLY" in
+                [oO] | [oO][uU][iI]) LAST=true; break ;;
+                [nN] | [nN][oO][nN]) break ;;
+                [aA] | [aA][bB][aA][nN][dD][oO][nN]) ABANDONED=true; LAST=true; NEW=false; break ;;
+            esac
+            say "Réponds o, n ou a."
+        done
+    fi
+    if [ "$ABANDONED" = true ]; then
+        patch=$(printf '' | git -C "$DIR" hash-object -w --stdin)
     fi
     SURVEY=null
     if [ "$LAST" = true ]; then questionnaire; fi
-    opened=$(clone_time iso-strict)
+    opened=$(start_time iso-strict)
     if [ -z "$opened" ]; then
         say "Impossible de lire dans git l'heure de ton début : préviens l'organisateur."
         exit 1
@@ -195,12 +265,12 @@ hand_in() {
         echo "$attempt" >"$count_file"
         echo "$patch" >"$sent_file"
     fi
-    minutes=$(( ($(date +%s) - $(clone_time unix)) / 60 ))
+    minutes=$(( ($(date +%s) - $(start_time unix)) / 60 ))
     say ""
     say "C'est prêt : $ZIP (rendu à $(date +%H:%M), $minutes min après ton début)."
     say "Envoie ce fichier à l'organisateur, et rien d'autre."
     if [ "$LAST" = true ]; then
-        say "Merci ! L'exercice est terminé pour toi."
+        say "Merci, l'exercice est terminé pour toi."
     else
         say "Tu recevras le verdict. S'il n'est pas « réussi », corrige puis relance « sh $NAME rendre »."
     fi

@@ -34,16 +34,16 @@ ukemi drill new ~/boltons --for alice,bob --out drill-boltons
 
 It generates one exercise, checks its reference change, then writes `envoyer/exercice-alice.sh`
 and `envoyer/exercice-bob.sh`, and an empty `recu/`. For each participant it prints a message
-to send with the file, in French:
+to send with the file, in French; the organiser adds the greeting:
 
 ```
 ──── à envoyer à alice, avec envoyer/exercice-alice.sh ────
-Salut alice ! Voici ton exercice Ukemi, en pièce jointe : exercice-alice.sh.
+Voici ton exercice Ukemi, en pièce jointe.
 Quand tu as 45 minutes devant toi, ouvre un terminal dans le dossier du fichier et lance :
 
     sh exercice-alice.sh
 
-Tout se passe ensuite dans ce terminal. Il te faut seulement git.
+Tout se passe ensuite dans le terminal. Il te faut git et Python.
 ────
 ```
 
@@ -88,7 +88,7 @@ The last line depends on the case:
 | Case | Last line |
 |---|---|
 | Not the last attempt, passed | Pour terminer, relance « sh exercice-<login>.sh rendre » sans rien changer : tes réponses au questionnaire partiront, sans nouveau jugement. |
-| Not the last attempt, not passed | Il te reste N tentative(s) : corrige, puis relance « sh exercice-<login>.sh rendre ». |
+| Not the last attempt, not passed | Il te reste 1 tentative (2 tentatives...) : corrige, puis relance « sh exercice-<login>.sh rendre ». |
 | Last attempt, survey received | Merci pour tes réponses : l'exercice est terminé. |
 | Same code as the attempt before, survey received | Tes réponses au questionnaire sont bien reçues, ton verdict ne change pas. L'exercice est terminé. |
 | Gave up, survey received | Abandon bien reçu, merci pour tes réponses : l'exercice est terminé. |
@@ -112,20 +112,39 @@ They receive `exercice-alice.sh` and the message above. Nothing else.
 
 ### `sh exercice-alice.sh`
 
+The script states the rule, then makes `exercice/` from the bundle it carries, without the
+exercise page, and installs the project in `exercice/.venv` with the configuration's install
+command, before the clock starts: the time to install is not the participant's.
+
 ```
 Exercice Ukemi pour alice : 45 minutes, sans aucun assistant IA (ni chat, ni agent, ni complétion dans l'éditeur).
-Le chrono démarre dès que tu réponds oui ; rien n'est noté, l'exercice mesure l'exercice, pas toi.
+Le chrono démarre quand tu réponds oui à « Prêt ? » ; rien n'est noté, c'est l'exercice qu'on teste, pas toi.
+
+Installation du projet dans exercice/.venv, une minute ou deux. Le chrono ne tourne pas encore.
+Installation terminée.
+
+Avant de commencer, coupe l'autocomplétion IA de ton éditeur.
 Prêt ? [o/N]
+```
+
+When the Python found is not the project's version, a line says so before the install:
+"Attention : le projet est prévu pour Python 3.12, et tu as Python 3.11. On essaie quand même."
+When the install fails, the clock does not start, and the script stops:
+
+```
+L'installation a échoué ; le détail est dans exercice/.git/ukemi-installation.log.
+Le chrono n'a pas démarré. Corrige le problème (Python, réseau), puis relance « sh exercice-alice.sh », ou préviens l'organisateur.
 ```
 
 On "non":
 
 ```
-D'accord. Relance « sh exercice-alice.sh » quand tu as 45 minutes devant toi.
+D'accord. Relance « sh exercice-alice.sh » quand tu as 45 minutes devant toi ; l'installation est faite.
 ```
 
-On "oui", the script makes `exercice/` from the bundle it carries (the clone starts the clock),
-prints the exercise page, and opens the folder in the first editor it finds (VS Code, VSCodium,
+On "oui", the clock starts: the script writes the start in git (`refs/ukemi/start`, whose
+reflog keeps the time, the `opened_at` of the answer), then puts the exercise page in
+`exercice/`, prints it, and opens the folder in the first editor it finds (VS Code, VSCodium,
 Sublime Text, Zed, PyCharm):
 
 ```
@@ -134,7 +153,7 @@ C'est parti : chrono démarré à 14:02.
 <the exercise page: the ticket, the rules, how to hand in>
 
 Ton code est dans le dossier exercice/, ouvert dans code.
-Coupe l'autocomplétion IA de ton éditeur avant de commencer.
+Pour lancer les tests visibles, depuis exercice/ : .venv/bin/python -m pytest -q
 Quand tu as fini, ou au bout de 45 minutes, lance depuis ce dossier :
 
     sh exercice-alice.sh rendre
@@ -143,7 +162,7 @@ Quand tu as fini, ou au bout de 45 minutes, lance depuis ce dossier :
 When no editor is found, the line reads "Ton code est dans le dossier exercice/ : ouvre-le dans
 ton éditeur."
 
-Run again after starting, it never clones a second time (a new clone would reset the clock):
+Run again after starting, it never starts a second time:
 
 ```
 Tu as déjà commencé cet exercice (chrono démarré à 14:02) : ton code est dans exercice/.
@@ -169,7 +188,7 @@ Then the last-attempt question:
 
 ```
 C'est ta tentative 1 sur 2.
-Est-ce ta dernière tentative ? Réponds oui si tu t'arrêtes là, réussi ou non ; non si tu veux pouvoir réessayer après le verdict. [o/n]
+Est-ce ta dernière tentative ? Réponds o si tu t'arrêtes là, réussi ou non ; n si tu veux pouvoir réessayer après le verdict ; a pour abandonner sans rendre ton code. [o/n/a]
 ```
 
 At the last attempt allowed, the script says so instead of asking:
@@ -214,11 +233,11 @@ Envoie ce fichier à l'organisateur, et rien d'autre.
 ```
 
 followed, when it was not the last attempt, by "Tu recevras le verdict. S'il n'est pas
-« réussi », corrige puis relance « sh exercice-alice.sh rendre ».", and otherwise by "Merci !
-L'exercice est terminé pour toi."
+« réussi », corrige puis relance « sh exercice-alice.sh rendre ».", and otherwise by "Merci,
+l'exercice est terminé pour toi."
 
 The answer file holds `fix.patch` (the sources only), and `answer.json`: the exercise, the
-login, when the bundle was cloned (read from git's reflog), when the answer was written, whether
+login, when the clock started (read from the reflog of `refs/ukemi/start`), when the answer was written, whether
 it is the last attempt or an abandonment, and the survey.
 
 ## Check against the pre-registration
@@ -237,9 +256,11 @@ The pre-registration of drills without an assistant defines when a first exercis
 
 Two limits remain, both of the measure, not of the definition:
 
-- **The time is declared** (already recorded in the pre-registration): the clone and the hand-in
-  are timed by the participant's machine. Deleting `exercice/` and starting again resets it; the
-  script refuses to clone twice into the same folder, nothing more.
-- **H3 counts a start, and a start is known only when something comes back.** The clone time
-  travels in the answer file. A participant who starts a second exercise and sends nothing back,
-  neither an answer nor an abandonment, cannot be seen to have started.
+- **The time is declared** (already recorded in the pre-registration): the start (the yes to
+  "Prêt ?") and the hand-in are timed by the participant's machine. Deleting `exercice/` and
+  starting again resets it; the script refuses to start twice in the same folder, nothing more.
+- **H3 counts a start, and a start is known only when something comes back.** The start time
+  travels in the answer file. A participant who starts a second exercise and sends nothing back
+  cannot be seen to have started. `rendre` therefore offers to give up even with the code
+  changed (`a`), so that such a participant, when asked, can send the start time back with the
+  survey and no code.

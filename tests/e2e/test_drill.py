@@ -91,7 +91,7 @@ def test_drill_send_makes_a_file_when_it_is_sent_and_only_once(drill):
     result = invoke("drill", "send", drill.out, "--for", "erin")
     assert result.exit_code == 0, result.output
     assert (drill.out / "envoyer" / "exercice-erin.sh").is_file()
-    assert "Salut erin !" in result.output
+    assert "Voici ton exercice Ukemi, en pièce jointe." in result.output
     again = invoke("drill", "send", drill.out, "--for", "erin")
     assert again.exit_code == 2
     assert "send that file" in again.output
@@ -223,7 +223,7 @@ def test_the_participants_files_go_from_envoyer_to_recu_and_back(drill, tmp_path
     )
     assert "relance « sh exercice-carol.sh rendre » sans rien changer" in result.output
     assert "──── à envoyer à dave (dave-1.zip) ────\nTon rendu 1 sur 2 : échoué." in result.output
-    assert "Il te reste 1 tentative(s)" in result.output
+    assert "Il te reste 1 tentative :" in result.output
 
     participant(drill, "carol", carol, "rendre", answers="30\n5\no\nn\n\n")
     shutil.copy(carol / "carol-reponse.zip", recu / "carol-2.zip")

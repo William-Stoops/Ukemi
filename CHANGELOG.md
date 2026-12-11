@@ -11,12 +11,15 @@ All notable changes to this project are documented here. The format follows
 - A drill journey a participant can follow without help (docs/drill-journey.md, with the exact
   text of each step). `ukemi drill new` now writes one file per participant,
   `envoyer/exercice-<login>.sh`, carrying the exercise as a git bundle after its last line, so
-  that the ticket cannot be read before the start; it needs sh and git only. `sh
-  exercice-<login>.sh` states the rule (45 minutes, no assistant), asks "Prêt ?", clones into
-  `exercice/` (the clock starts, and never twice), shows the exercise page in French and opens
-  the first editor found. `sh exercice-<login>.sh rendre` asks whether it is the last attempt
-  (or says so at the last one allowed), asks the end survey then (spec 15.2, step 5, and the
-  question on assistants), offers to give up when nothing changed, and writes
+  that the ticket cannot be read before the start; it needs sh, git and Python. `sh
+  exercice-<login>.sh` states the rule (45 minutes, no assistant), clones into `exercice/`
+  without the exercise page, installs the project in `exercice/.venv` with the configuration's
+  install command (a failed install starts no clock), asks to switch off AI completion, then
+  "Prêt ?": the yes starts the clock, kept in the reflog of `refs/ukemi/start`, and only then
+  is the exercise page shown, in French, and the first editor found opened.
+  `sh exercice-<login>.sh rendre` asks whether it is the last attempt or whether to give up
+  without the code (or says so at the last one allowed), asks the end survey then (spec 15.2,
+  step 5, and the question on assistants), offers to give up when nothing changed, and writes
   `<login>-reponse.zip` with the patch, the times and the answers. The drill directory shows
   only `envoyer/` and `recu/`; the forge and the seal key move to `.ukemi/`. `ukemi drill judge`
   reads `recu/`, never judges the same code twice (a survey sent after a pass is recorded

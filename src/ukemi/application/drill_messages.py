@@ -25,16 +25,15 @@ _OUTCOMES: Final = {
 
 
 def invitation(login: str) -> str:
-    """The message sent with the participant's file."""
-    name = exercise_name(login)
+    """The message sent with the participant's file; the organiser adds the greeting."""
     return (
-        f"Salut {login} ! Voici ton exercice Ukemi, en pièce jointe : {name}.\n"
+        "Voici ton exercice Ukemi, en pièce jointe.\n"
         f"Quand tu as {DRILL_SLOT_MINUTES} minutes devant toi, ouvre un terminal dans le "
         "dossier du fichier et lance :\n"
         "\n"
-        f"    sh {name}\n"
+        f"    sh {exercise_name(login)}\n"
         "\n"
-        "Tout se passe ensuite dans ce terminal. Il te faut seulement git."
+        "Tout se passe ensuite dans le terminal. Il te faut git et Python."
     )
 
 
@@ -56,7 +55,7 @@ def verdict(hand_in: HandIn, max_attempts: int) -> str:
         regressions = (
             "aucune régression"
             if record.regressions == 0
-            else f"{record.regressions} régression(s)"
+            else _count(record.regressions, "régression")
         )
         head = f"Ton rendu {record.attempt} sur {max_attempts} : {outcome}."
         if record.outcome is VerdictOutcome.NOT_JUDGED:
@@ -98,10 +97,13 @@ def _next(hand_in: HandIn, run: str) -> str:
             "questionnaire partiront, sans nouveau jugement."
         )
     if hand_in.attempts_left > 0:
-        return (
-            f"Il te reste {hand_in.attempts_left} tentative(s) : corrige, puis relance « {run} »."
-        )
+        left = _count(hand_in.attempts_left, "tentative")
+        return f"Il te reste {left} : corrige, puis relance « {run} »."
     return (
         f"Tu as utilisé toutes tes tentatives. Pour terminer, relance « {run} » : tes réponses "
         "au questionnaire partiront, sans nouveau jugement."
     )
+
+
+def _count(number: int, noun: str) -> str:
+    return f"{number} {noun}" if number == 1 else f"{number} {noun}s"

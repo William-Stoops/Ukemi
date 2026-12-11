@@ -49,11 +49,22 @@ def record(outcome=VerdictOutcome.PASSED, attempt=1, passed=4, reason=None):
     )
 
 
-def test_the_invitation_names_the_file_and_the_one_command():
-    text = invitation("alice")
-    assert "exercice-alice.sh" in text
-    assert "    sh exercice-alice.sh\n" in text
-    assert "45 minutes" in text
+def test_the_invitation_has_no_greeting_and_one_command():
+    assert invitation("alice") == (
+        "Voici ton exercice Ukemi, en pièce jointe.\n"
+        "Quand tu as 45 minutes devant toi, ouvre un terminal dans le dossier du fichier et "
+        "lance :\n\n    sh exercice-alice.sh\n\n"
+        "Tout se passe ensuite dans le terminal. Il te faut git et Python."
+    )
+
+
+def test_counts_are_written_with_real_plurals():
+    two = record(VerdictOutcome.FAILED, passed=2).model_copy(update={"regressions": 2})
+    lines = verdict(HandIn(answer(), two, True, 2), 3).splitlines()
+    assert lines[0] == "Ton rendu 1 sur 3 : échoué. 2 tests cachés sur 4 passent, 2 régressions."
+    assert lines[2].startswith("Il te reste 2 tentatives :")
+    one = record(VerdictOutcome.FAILED, passed=1).model_copy(update={"regressions": 1})
+    assert "1 régression." in verdict(HandIn(answer(), one, True, 1), 2)
 
 
 def test_a_pass_before_the_last_attempt_asks_for_the_survey():
@@ -72,7 +83,7 @@ def test_a_failure_with_attempts_left_asks_for_another_try():
     assert lines[0] == "Ton rendu 1 sur 2 : échoué. 1 test caché sur 4 passe, aucune régression."
     assert lines[1].endswith("au-delà des 45 minutes.")
     assert lines[2] == (
-        "Il te reste 1 tentative(s) : corrige, puis relance « sh exercice-alice.sh rendre »."
+        "Il te reste 1 tentative : corrige, puis relance « sh exercice-alice.sh rendre »."
     )
 
 

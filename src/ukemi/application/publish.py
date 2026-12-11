@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final
 
 from ukemi import __version__
 from ukemi.application._text import render
+from ukemi.application.venv_commands import visible_tests_hint
 from ukemi.contracts.exercise import ExerciseEnvironment, ExerciseFile
 from ukemi.contracts.seal import GenerationInfo, SealContents
 from ukemi.domain.errors import ForgeError, SecurityViolationError, UkemiError
@@ -126,7 +127,11 @@ class PublishExercise:
         sealed = self._crypto.seal(seal.to_json().encode(), recipient)
         (bundle.tree / SEAL_FILE).write_bytes(sealed)
         page = render(
-            self._page.value, exercise=exercise, ticket=spec.ticket, slot_minutes=DRILL_SLOT_MINUTES
+            self._page.value,
+            exercise=exercise,
+            ticket=spec.ticket,
+            slot_minutes=DRILL_SLOT_MINUTES,
+            visible_tests_hint=visible_tests_hint(exercise.test_command),
         )
         (bundle.tree / "EXERCISE.md").write_text(page, encoding="utf-8")
         self._forge.publish_tree(branch, bundle.tree, f"ukemi: exercise {spec.id}")

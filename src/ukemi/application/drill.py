@@ -28,6 +28,7 @@ from ukemi.application.drill_answer import Survey, answer_name, exercise_name, s
 from ukemi.application.judge import EvaluateRequest
 from ukemi.application.publish import DRILL_SLOT_MINUTES, EXERCISE_JSON
 from ukemi.application.start import answer_branch, start_subject
+from ukemi.application.venv_commands import install_line, visible_tests_hint
 from ukemi.contracts import parse_record
 from ukemi.contracts.exercise import ExerciseFile
 from ukemi.contracts.records import ResultRecord
@@ -288,6 +289,9 @@ class RunDrill:
             max_attempts=exercise.max_attempts,
             slot_minutes=DRILL_SLOT_MINUTES,
             payload_offset=_OFFSET_FIELD,
+            python=exercise.environment.python,
+            install_line=install_line(exercise.environment.install),
+            visible_tests_hint=visible_tests_hint(exercise.test_command),
         )
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / exercise_name(login)

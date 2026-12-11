@@ -8,12 +8,16 @@ from datetime import UTC, datetime
 
 import pytest
 
-from tests.integration.test_drill import EXERCISE, SALT, drill  # noqa: F401 (the fixture)
+from tests.integration.test_drill import EXERCISE, SALT, make_drill
+from tests.integration.test_judge import CONFIG
 from ukemi.application.drill import embed_payload
 from ukemi.application.drill_answer import read_answer
+from ukemi.application.publish import ExercisePage
 from ukemi.domain.models import VerdictOutcome
 
 pytestmark = pytest.mark.git
+# Starting an exercise makes a real virtual env with pip, about 2 seconds each.
+slow = pytest.mark.slow
 SHELLS = [
     pytest.param(shell, marks=pytest.mark.skipif(not shutil.which(shell[0]), reason="no shell"))
     for shell in (["sh"], ["dash"], ["bash", "--posix"])
@@ -27,7 +31,14 @@ def shell(request):
 
 
 @pytest.fixture
-def received(drill, tmp_path):  # noqa: F811 (the fixture of test_drill)
+def drill(tmp_path):
+    """The exercise published for the pilot; its install needs no network (pip is real)."""
+    installs = CONFIG.model_copy(update={"install": "python -c pass"})
+    return make_drill(tmp_path, installs, ExercisePage.PILOT)
+
+
+@pytest.fixture
+def received(drill, tmp_path):
     """Make a participant's file as `drill send` does, and copy it to their machine."""
     use_case, _, clock = drill
     clock.value = datetime.now(UTC)  # the script reads real clocks: git's reflog and date
@@ -67,21 +78,34 @@ def test_the_bundle_after_the_script_comes_back_byte_for_byte(tmp_path):
     assert out.stdout == payload
 
 
-def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, shell):  # noqa: F811
+@slow
+def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, shell):
     use_case, keys, _ = drill
     home = received("carol")
     later = run(shell, home, answers="n\n")
-    assert "D'accord. Relance « sh exercice-carol.sh »" in later.stdout
-    assert not (home / "exercice").exists()
+    out = later.stdout
+    assert "45 minutes, sans aucun assistant IA" in out
+    assert "c'est l'exercice qu'on teste, pas toi" in out
+    assert "Le chrono ne tourne pas encore." in out
+    assert (
+        out.index("Installation terminée.")
+        < out.index("coupe l'autocomplétion IA")
+        < out.index("Prêt ? [o/N]")
+    )
+    assert "l'installation est faite" in out
+    assert (home / "exercice/.venv").is_dir()
+    assert not (home / "exercice/EXERCISE.md").exists()  # no ticket before the start
 
     started = run(shell, home, answers="o\n")
     assert started.returncode == 0, started.stderr
-    assert "45 minutes, sans aucun assistant IA" in started.stdout
+    assert "Installation du projet" not in started.stdout  # done once
     assert "C'est parti : chrono démarré à" in started.stdout
-    assert "f should return 2" in started.stdout  # the exercise page, ticket included
+    assert "## Le ticket" in started.stdout
+    assert "f should return 2" in started.stdout
+    assert "depuis exercice/ : .venv/bin/python -m pytest -q" in started.stdout
     assert "sh exercice-carol.sh rendre" in started.stdout
     again = run(shell, home, answers="o\n")
-    assert "Tu as déjà commencé cet exercice" in again.stdout  # never a second clone
+    assert "Tu as déjà commencé cet exercice" in again.stdout  # never a second start
 
     write_code(home, 2)
     first = run(shell, home, "rendre", answers="n\n")
@@ -90,6 +114,12 @@ def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, sh
     assert "Envoie ce fichier à l'organisateur, et rien d'autre." in first.stdout
     sent = answer_of(home)
     assert (sent.last, sent.survey) == (False, None)
+    ref = ("reflog", "show", "--date=iso-strict", "refs/ukemi/start")
+    start = subprocess.run(
+        ["git", *ref], cwd=home / "exercice", capture_output=True, text=True, check=True
+    )
+    stamp = start.stdout.split("@{")[1].split("}")[0]
+    assert sent.opened_at == datetime.fromisoformat(stamp)  # the yes to "Prêt ?", in git
     handed = use_case.hand_in(EXERCISE, sent, keys.secret, SALT, "a" * 64)
     assert handed.judged
     assert handed.record is not None
@@ -97,7 +127,7 @@ def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, sh
 
     survey = run(shell, home, "rendre", answers=SURVEY + 'dit "ok" \\ fin\n')
     assert "Ton code n'a pas changé depuis ton dernier rendu" in survey.stdout
-    assert "Merci ! L'exercice est terminé pour toi." in survey.stdout
+    assert "Merci, l'exercice est terminé pour toi." in survey.stdout
     last = answer_of(home)
     assert last.last
     assert last.survey is not None
@@ -110,7 +140,8 @@ def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, sh
     assert use_case.judged_answers(EXERCISE) == {"a" * 64, "b" * 64}
 
 
-def test_giving_up_sends_the_survey_alone(drill, received, shell):  # noqa: F811
+@slow
+def test_giving_up_sends_the_survey_alone(drill, received, shell):
     use_case, keys, _ = drill
     home = received("dave")
     run(shell, home, answers="o\n")
@@ -127,7 +158,8 @@ def test_giving_up_sends_the_survey_alone(drill, received, shell):  # noqa: F811
     assert dave.abandoned
 
 
-def test_the_last_attempt_allowed_needs_no_question(drill, received, shell):  # noqa: F811
+@slow
+def test_the_last_attempt_allowed_needs_no_question(drill, received, shell):
     use_case, keys, _ = drill
     home = received("erin")
     run(shell, home, answers="o\n")
@@ -145,11 +177,46 @@ def test_the_last_attempt_allowed_needs_no_question(drill, received, shell):  # 
     assert handed.attempts_left == 0
 
 
-def test_without_an_answer_nothing_is_done(drill, received, shell):  # noqa: F811
+@slow
+def test_without_an_answer_the_clock_does_not_start(drill, received):
     home = received("finn")
-    silent = run(shell, home)
+    silent = run(["sh"], home)
     assert silent.returncode == 1
     assert "Pas de réponse : rien n'est fait." in silent.stdout
-    assert not (home / "exercice").exists()
-    early = run(shell, home, "rendre")
+    assert not (home / "exercice/EXERCISE.md").exists()
+    early = run(["sh"], home, "rendre")
     assert "Tu n'as pas encore commencé" in early.stdout
+
+
+@slow
+def test_giving_up_with_code_changed_sends_no_code(drill, received):
+    use_case, keys, _ = drill
+    home = received("gwen")
+    run(["sh"], home, answers="o\n")
+    write_code(home, 2)
+    gave_up = run(["sh"], home, "rendre", answers="a\n" + SURVEY + "\n")
+    assert "a pour abandonner sans rendre ton code" in gave_up.stdout
+    answer = answer_of(home)
+    assert (answer.abandoned, answer.patch) == (True, "")
+    handed = use_case.hand_in(EXERCISE, answer, keys.secret, SALT, "f" * 64)
+    assert (handed.judged, handed.record) == (False, None)
+
+
+@slow
+def test_an_install_that_fails_starts_no_clock(tmp_path):
+    fails = CONFIG.model_copy(update={"install": "python -c 'raise SystemExit(3)'"})
+    use_case, _, clock = make_drill(tmp_path, fails, ExercisePage.PILOT)
+    clock.value = datetime.now(UTC)
+    made = use_case.exercise_script(EXERCISE, "hana", tmp_path / "envoyer")
+    home = tmp_path / "hana"
+    home.mkdir()
+    shutil.copy(made, home)
+    failed = run(["sh"], home, answers="o\n")
+    assert failed.returncode == 1
+    assert "L'installation a échoué" in failed.stdout
+    assert "Le chrono n'a pas démarré." in failed.stdout
+    assert "Prêt ? [o/N]" not in failed.stdout
+    assert (home / "exercice/.git/ukemi-installation.log").is_file()
+    assert not (home / "exercice/EXERCISE.md").exists()
+    again = run(["sh"], home, answers="o\n")
+    assert "L'installation a échoué" in again.stdout  # tried again, never started

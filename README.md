@@ -191,9 +191,10 @@ ukemi drill new . --for alice,bob --out drill-1
 
 This generates one exercise, checks it against its own reference change, and writes
 `drill-1/envoyer/exercice-alice.sh` and `exercice-bob.sh`, each with a message to send with it.
-The file carries the exercise as a git bundle and needs nothing but sh and git: the participant
+The file carries the exercise as a git bundle and needs sh, git and Python: the participant
 runs `sh exercice-alice.sh` when ready, which states the rule (45 minutes, no assistant), clones
-the exercise into `exercice/` (the clock starts), shows the ticket and opens their editor; then
+the exercise into `exercice/` and installs the project there before the clock starts, then
+asks "Prêt ?"; the yes starts the clock, shows the ticket and opens their editor; then
 `sh exercice-alice.sh rendre`, which asks whether it is the last attempt, asks the end survey
 when it is, and writes `alice-reponse.zip`, the one file they send back.
 

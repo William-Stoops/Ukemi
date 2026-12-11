@@ -1,7 +1,7 @@
 # Exercice {{ exercise.id }} : {{ exercise.title | md_text }}
 
 **Règle :** {{ slot_minutes }} minutes, sans aucun assistant IA (ni chat, ni agent, ni complétion
-dans l'éditeur). Rien n'est noté : l'exercice mesure l'exercice, pas toi.
+dans l'éditeur). Rien n'est noté : c'est l'exercice qu'on teste, pas toi.
 
 ## Le ticket
 
@@ -11,7 +11,8 @@ dans l'éditeur). Rien n'est noté : l'exercice mesure l'exercice, pas toi.
 
 - Modifie seulement le code sous : {% for source in exercise.environment.sources %}{{ source | md_code }}{% if not loop.last %}, {% endif %}{% endfor %}. Les tests, la configuration et
   le reste ne partent pas avec ton rendu.
-- Les tests visibles se lancent avec {{ exercise.test_command | md_code }}.
+- Le projet est installé dans `exercice/.venv` ; les tests visibles se lancent depuis
+  `exercice/` avec {{ visible_tests_hint | md_code }}.
 - Des tests cachés décident du verdict : réussi, partiel ou échoué. Tu sauras combien passent,
   jamais leur contenu.
 - Tu as {{ exercise.max_attempts }} tentatives jugées au plus.
