@@ -71,3 +71,21 @@ class ScriptedScanner:
     def scan_text(self, text):
         self.scanned.append("<text>")
         return self.findings
+
+
+class ServedModels:
+    """A self-hosted server's ``/v1/models``, scripted (the ``ModelDirectory`` port)."""
+
+    def __init__(self, *models, error=None):
+        from ukemi.ports.llm import ServedModel
+
+        self._models = tuple(
+            model if isinstance(model, ServedModel) else ServedModel(model, None)
+            for model in models
+        )
+        self._error = error
+
+    def models(self):
+        if self._error is not None:
+            raise self._error
+        return self._models

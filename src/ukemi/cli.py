@@ -12,6 +12,7 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import tempfile
 import uuid
 from contextlib import contextmanager
@@ -28,15 +29,19 @@ from ukemi.adapters.age_crypto import AgeCrypto
 from ukemi.adapters.docker_sandbox import DockerSandbox
 from ukemi.adapters.git_cli import GitCli
 from ukemi.adapters.gitleaks import GitleaksScanner
+from ukemi.adapters.host_tools import LocalHostTools
 from ukemi.adapters.jsonl_store import JsonlStore
+from ukemi.adapters.llm_anthropic import API_URL as ANTHROPIC_URL
 from ukemi.adapters.llm_anthropic import AnthropicLlm
-from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm
+from ukemi.adapters.llm_openai_compatible import OpenAICompatibleLlm, OpenAICompatibleModels
 from ukemi.adapters.llm_recorder import RecordingLlm
 from ukemi.adapters.local_forge import LocalForge
 from ukemi.adapters.local_sandbox import UnsafeLocalSandbox
 from ukemi.adapters.pytest_runner import PytestEnvironmentFactory, PytestRunner
 from ukemi.adapters.system_clock import SeededRandomSource, SystemClock
+from ukemi.ai_catalog import catalog
 from ukemi.application.ai import BudgetedLlm
+from ukemi.application.ai_setup import choose_served_model
 from ukemi.application.analyze import Analysis, AnalyzeRepository, AnalyzeRequest
 from ukemi.application.context import BuildContextPack
 from ukemi.application.drill import ParticipantClock, RunDrill, published_exercise
@@ -47,6 +52,8 @@ from ukemi.application.generate_change import (
     GenerateChangeRequest,
     to_bundle,
 )
+from ukemi.application.init import detect, provider_value
+from ukemi.application.init import render as render_config
 from ukemi.application.judge import EvaluateSubmission
 from ukemi.application.local_cycle import (
     ExerciseGenerator,
@@ -59,7 +66,8 @@ from ukemi.application.record import RecordResult
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
 from ukemi.application.validate import ValidateCandidate
-from ukemi.config import CONFIG_FILE_NAME, UkemiConfig, load_config
+from ukemi.config import CONFIG_FILE_NAME, UkemiConfig, load_config, parse_config
+from ukemi.contracts.run_report import RunAi
 from ukemi.domain.costs import Prices
 from ukemi.domain.errors import (
     BudgetExceededError,
@@ -70,6 +78,7 @@ from ukemi.domain.errors import (
     UkemiError,
 )
 from ukemi.domain.models import ExerciseType
+from ukemi.ports.host import ToolStatus
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -333,23 +342,116 @@ TypeOpt = Annotated[
 ]
 
 
-def _llm(config: UkemiConfig) -> Llm:
-    """The AI adapter of ``ai.provider``; the key is read once and removed from the environment."""
-    key = os.environ.pop("UKEMI_LLM_API_KEY", "")
+def _api_key(variables: tuple[str, ...]) -> str:
+    """The first key set among ``variables``; every one of them leaves the environment."""
+    key = ""
+    for name in variables:
+        value = os.environ.pop(name, "")
+        key = key or value
     if _State.redaction is not None and key:
         _State.redaction.add(key)
-    prices = _prices(config)
-    timeout_s = float(config.ai.timeout_seconds)
-    if config.ai.provider == "anthropic":
-        return AnthropicLlm(api_key=key, model=config.ai.model, prices=prices, timeout_s=timeout_s)
-    return OpenAICompatibleLlm(
-        base_url=str(config.ai.base_url),
-        model=config.ai.model,
+    return key
+
+
+def _llm(config: UkemiConfig) -> tuple[Llm, str]:
+    """The AI adapter of ``ai`` and the model it calls; the key is read once (Q-32).
+
+    A self-hosted server is asked which models it serves, and how long a context, first.
+    """
+    ai = config.ai
+    key = _api_key(ai.key_variables)
+    prices, timeout_s = _prices(config), float(ai.timeout_seconds)
+    base_url = str(ai.base_url) if ai.base_url is not None else None
+    model = ai.model
+    if ai.provider == "openai_compatible" and base_url is not None:
+        directory = OpenAICompatibleModels(base_url=base_url, api_key=key, timeout_s=timeout_s)
+        chosen = choose_served_model(model, directory)
+        if not chosen.listed:
+            typer.echo(f"warning: the server did not list its models; calling {model}", err=True)
+        elif chosen.context_tokens is None:
+            minimum = catalog().self_hosted.min_context_tokens
+            typer.echo(
+                f"warning: the server does not say the context window of {chosen.id}: make sure "
+                f"it holds at least {minimum:,} tokens",
+                err=True,
+            )
+        model = chosen.id
+    if model is None:
+        raise ConfigError("ai.model is not set")  # the configuration rules this out
+    if ai.provider == "anthropic":
+        root = (base_url or ANTHROPIC_URL).rstrip("/")
+        llm: Llm = AnthropicLlm(
+            api_key=key, model=model, prices=prices, timeout_s=timeout_s, base_url=root
+        )
+        return llm, model
+    llm = OpenAICompatibleLlm(
+        base_url=str(base_url),
+        model=model,
         prices=prices,
         api_key=key,
         timeout_s=timeout_s,
-        reasoning_effort=config.ai.reasoning_effort,
+        reasoning_effort=ai.reasoning_effort,
     )
+    return llm, model
+
+
+@app.command()
+def init(
+    repo: RepoArg = Path(),
+    *,
+    ai: Annotated[
+        str | None,
+        typer.Option(
+            "--ai",
+            help="The AI provider: openai, anthropic, or the URL of an OpenAI-compatible server "
+            "(Ollama, vLLM, a gateway). Asked when not given; Ukemi never picks it.",
+        ),
+    ] = None,
+    force: Annotated[bool, typer.Option("--force", help="Replace an existing file.")] = False,
+) -> None:
+    """Check Docker, gitleaks and Python, then write a first .ukemi.yml from the repository.
+
+    One question only, the AI provider. Exits with 2 when a tool is not ready.
+    """
+    with _errors_to_exit_codes():
+        target = repo / CONFIG_FILE_NAME
+        if target.exists() and not force:
+            raise ConfigError(f"{target} exists: ukemi init replaces it only with --force")
+        statuses = LocalHostTools(os.environ.get("UKEMI_GITLEAKS", "gitleaks")).check()
+        detected = detect(repo, f"{sys.version_info.major}.{sys.version_info.minor}")
+        python = str(detected.python.value)
+        image = sandbox_image(python).split("@")[0]
+        statuses = (*statuses, ToolStatus("Python", ready=True, detail=f"{python}, image {image}"))
+        for status in statuses:
+            typer.echo(f"{'ready  ' if status.ready else 'MISSING'} {status.name}: {status.detail}")
+        for label, found in (
+            ("python", detected.python),
+            ("sources", detected.sources),
+            ("tests", detected.tests),
+            ("install", detected.install),
+        ):
+            shown = found.value if isinstance(found.value, str) else ", ".join(found.value)
+            typer.echo(f"{label}: {shown} ({found.source})")
+        answer = (
+            ai
+            if ai is not None
+            else typer.prompt(
+                "AI provider: openai, anthropic, or the URL of an OpenAI-compatible server"
+            )
+        )
+        provider = provider_value(answer)
+        text = render_config(detected, provider, f"{SystemClock().now():%Y-%m-%d}")
+        parse_config(text, str(target))  # never write a file that would not load
+        target.write_text(text, encoding="utf-8")
+        typer.echo(f"wrote {target}")
+        if isinstance(provider, str):
+            variable = catalog().providers[provider].key_variable
+            typer.echo(f"the key is read from {variable}, or UKEMI_LLM_API_KEY")
+        else:
+            typer.echo("a server that needs a key reads it from UKEMI_LLM_API_KEY")
+        if not all(status.ready for status in statuses):
+            typer.echo("not ready yet: fix what is MISSING above before the first run", err=True)
+            raise typer.Exit(EXIT_CONFIG)
 
 
 @app.command(name="try")
@@ -410,16 +512,8 @@ def try_(
         year, iso_week = request.analyze.iso_year, request.analyze.iso_week
         generate: ExerciseGenerator
         if exercise_type is ExerciseType.CHANGE_REQUEST:
-            provider = _llm(loaded)
-            if keep_ai_io:
-                provider = _recording(provider, out / "ai-io")
-            llm = BudgetedLlm(provider, loaded.ai.budget_eur, _prices(loaded), loaded.ai.model)
-            changes = GenerateChangeRequest(llm, BuildContextPack(scanner), validator, work)
-
-            def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
-                run = ChangeRequestRun(analysis, loaded, year, iso_week, (), secrets.token_hex(16))
-                return to_bundle(changes.execute(run, report), run, llm)
-
+            ai_io = out / "ai-io" if keep_ai_io else None
+            generate = _change_requests(loaded, scanner, validator, work, (year, iso_week), ai_io)
         else:
             bugs = GenerateInjectedBug(runner, validator, randomness, work)
 
@@ -455,6 +549,38 @@ def try_(
         _print_try(result, out, forge_dir, drill=drill)
         if result.evaluation is None:
             raise typer.Exit(EXIT_NOTHING)
+
+
+def _change_requests(
+    loaded: UkemiConfig,
+    scanner: GitleaksScanner,
+    validator: ValidateCandidate,
+    work: Path,
+    week: tuple[int, int],
+    ai_io: Path | None,
+) -> ExerciseGenerator:
+    """Generate change requests with the configured AI, recording the models that answered."""
+    provider, model = _llm(loaded)
+    if ai_io is not None:
+        provider = _recording(provider, ai_io)
+    llm = BudgetedLlm(provider, loaded.ai.budget_eur, _prices(loaded), model)
+    changes = GenerateChangeRequest(llm, BuildContextPack(scanner), validator, work)
+
+    def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
+        run = ChangeRequestRun(analysis, loaded, *week, (), secrets.token_hex(16))
+        try:
+            return to_bundle(changes.execute(run, report), run, llm)
+        finally:
+            answered = tuple(sorted({call.model for call in llm.calls if call.ok}))
+            ai = RunAi(
+                provider=loaded.ai.provider,
+                model=model,
+                models_used=answered,
+                catalog_version=catalog().version,
+            )
+            report.set_ai(ai)
+
+    return generate
 
 
 def _check_keep_ai_io(exercise_type: ExerciseType) -> None:

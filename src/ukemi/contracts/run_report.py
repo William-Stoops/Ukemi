@@ -53,6 +53,15 @@ class RunEnvironment(Contract):
     packages: tuple[str, ...]
 
 
+class RunAi(Contract):
+    """The AI of a run: what the configuration named and which models actually answered."""
+
+    provider: str
+    model: str
+    models_used: tuple[str, ...]
+    catalog_version: str
+
+
 class RunReport(Contract):
     """Root of ``run-report.json``."""
 
@@ -64,3 +73,4 @@ class RunReport(Contract):
     candidates_tried: int = Field(ge=0)
     total_cost_eur: float = Field(ge=0)
     environment: RunEnvironment | None = None
+    ai: RunAi | None = None
