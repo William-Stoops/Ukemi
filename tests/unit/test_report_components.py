@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import locale
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 
 import pytest
@@ -13,16 +14,20 @@ from hypothesis import strategies as st
 from tests.unit.area_reports import NOW, area, layer
 from ukemi.application.report_map_svg import fit, map_drawing
 from ukemi.application.report_svg import (
+    CURVE_NARROW,
+    CURVE_WIDE,
     GAP,
     PALETTE,
     ai_bar,
     ball,
     balls,
+    curve_view,
     figure,
     month_chart,
     state_bar,
     timeline_view,
 )
+from ukemi.application.report_text import long_date
 from ukemi.application.report_view_file import Bar
 from ukemi.domain.archmap import MapGraph
 from ukemi.domain.knowledge import State
@@ -116,3 +121,31 @@ def test_the_map_has_an_entry_band_only_with_entry_areas_and_an_outside_band_wit
     plain = replace(layer(area("Ledger")), map=MapGraph(("ledger/",), (), (), (), frozenset(), 0))
     assert [b.title for b in map_drawing(plain).bands] == ["Inside your code"]
     assert map_drawing(layer(area("Ledger"))) is None
+
+
+def _months(last_share=1.0):
+    earlier = tuple((NOW - timedelta(days=30 * k), None) for k in range(11, 0, -1))
+    return (*earlier, (NOW, last_share))
+
+
+def test_dates_and_months_are_english_whatever_the_locale():
+    for name in ("fr_FR.UTF-8", "de_DE.UTF-8"):
+        try:
+            locale.setlocale(locale.LC_TIME, name)
+            break
+        except locale.Error:
+            continue
+    try:
+        assert long_date(NOW) == "11 December 2026"
+        months = [p.month for p in curve_view(_months(), CURVE_WIDE).points]
+        assert months == ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct",
+                          "Nov", "Dec"]  # fmt: skip
+    finally:
+        locale.setlocale(locale.LC_TIME, "C")
+
+
+def test_the_narrow_curve_names_every_third_month_ending_with_the_last():
+    points = curve_view(_months(), CURVE_NARROW).points
+    assert [p.month for p in points if p.named] == ["Mar", "Jun", "Sep", "Dec"]
+    assert points[0].value == "\N{EN DASH}"  # before the first commit
+    assert points[-1].value == "100%"

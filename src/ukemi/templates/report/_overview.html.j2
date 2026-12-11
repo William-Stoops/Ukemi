@@ -1,0 +1,117 @@
+{% set o = page.overview %}
+<section class="view" id="overview" aria-labelledby="overview-title" data-title="Ukemi report: {{ page.repo }}">
+<h1 id="overview-title" tabindex="-1">{{ o.title }}</h1>
+<p class="lead">{{ o.subtitle }}</p>
+{% if o.heading %}
+<section class="ruled" aria-labelledby="board-title">
+<div class="heading-row"><h2 id="board-title">{{ o.heading }}</h2>{% if o.note %}<p class="note">{{ o.note }}</p>{% endif %}</div>
+<ol class="board">
+{% for col in o.columns %}
+<li class="column">
+<a class="strong" href="#area-{{ col.slug }}">{{ col.name }}</a>
+<div class="figures">{{ c.people(col.filled, col.empty, col.more, VERDICT_FILL[col.verdict] if col.measured else C.BORDER, (C.RED if col.filled == 0 else C.AMBER_STROKE) if col.measured else C.LINE) }}</div>
+<p class="label" aria-hidden="true">{{ col.label }}</p>
+<p class="small sub" aria-hidden="true">{{ col.note }}</p>
+<span class="hidden">{{ col.spoken }}</span>
+<svg class="belt" width="100%" height="6" aria-hidden="true" focusable="false"><rect width="100%" height="6" fill="{{ VERDICT_FILL[col.verdict] if col.measured else 'url(#h-grey)' }}"/></svg>
+</li>
+{% endfor %}
+</ol>
+{% if o.more %}<p class="small sub">{{ o.more }}</p>{% endif %}
+<p class="facts">{% for text, strong in o.figures %}{% if strong %}<strong>{{ text }}</strong>{% else %}{{ text }}{% endif %}{% endfor %}</p>
+</section>
+{% endif %}
+<div class="pair">
+<section class="needs" aria-labelledby="needs-title">
+<h2 id="needs-title" class="red">Needs you</h2>
+<p class="sub">Decisions Ukemi cannot take for you.</p>
+{% if o.needs %}
+<ol class="numbered">
+{% for n in o.needs %}
+<li>
+<p class="strong">{% if n.link == "map" %}<a href="#map">{{ n.title }}</a>{% elif n.link %}<a href="#area-{{ n.link }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}</p>
+<p class="sub">{{ n.why }}</p>
+{% if n.code %}{{ c.copy("first-drill", n.code) }}{% endif %}
+<p class="strong">{% if n.link == "map" %}<a href="#map">{{ n.todo }}</a>{% else %}{{ n.todo }}{% endif %}</p>
+</li>
+{% endfor %}
+</ol>
+{% else %}
+<p>Nothing needs you.</p>
+{% endif %}
+</section>
+<section class="recent" aria-labelledby="recent-title">
+<h2 id="recent-title">Last 30 days</h2>
+<p class="sub">The drills taken, with their number of participants.</p>
+{% if o.recent %}
+<ul class="dated">
+{% for day, text in o.recent %}
+<li><span class="date sub">{{ day }}</span><span>{{ text }}</span></li>
+{% endfor %}
+</ul>
+{% else %}
+<p>No drill in the last 30 days.</p>
+{% endif %}
+</section>
+</div>
+{% if o.rows %}
+<section class="ruled" aria-labelledby="areas-title">
+<div class="heading-row"><div><h2 id="areas-title">{{ o.table_title }}</h2><p class="sub">{{ T.table_subtitle }}</p></div><a href="#map">See them on the architecture map</a></div>
+{{ c.areas_table(o.rows, o.table_title) }}
+{{ c.legend() }}
+</section>
+{% endif %}
+<section class="ruled folds">
+{% if o.others %}
+<details>
+<summary>Other areas ({{ o.others|length }})</summary>
+{{ c.areas_table(o.others, "Other areas") }}
+</details>
+{% endif %}
+<details>
+<summary>All files ({{ o.files|length }})</summary>
+<table class="files">
+<caption class="hidden">All files</caption>
+<thead><tr><th scope="col">File</th><th scope="col">Area</th><th scope="col">State</th><th scope="col">Source</th><th scope="col" class="number">Lines</th><th scope="col" class="number">Authors on the team</th><th scope="col" class="number">Exercises</th></tr></thead>
+<tbody>
+{% for f in o.files %}
+<tr><th scope="row" data-label="File"><a href="#module-{{ f.slug }}">{{ f.path }}</a></th><td data-label="Area">{{ f.area }}</td><td data-label="State">{{ f.state }}</td><td data-label="Source">{{ f.source }}</td><td data-label="Lines" class="number">{{ f.lines }}</td><td data-label="Authors on the team" class="number">{{ f.authors }}</td><td data-label="Exercises" class="number">{{ f.exercises }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+<details>
+<summary>Progress month by month</summary>
+{% for kind, curve in (("wide", o.curve), ("narrow", o.narrow_curve)) %}
+<svg class="curve-{{ kind }}" viewBox="0 0 {{ curve.width }} {{ curve.height }}" aria-hidden="true" focusable="false">
+{% for y, label in curve.rules %}
+<line x1="{{ curve.left }}" x2="{{ curve.width - curve.right }}" y1="{{ '%.2f'|format(y) }}" y2="{{ '%.2f'|format(y) }}" stroke="{{ C.RULE }}" stroke-width="1"/>
+<text x="{{ curve.left - 10 }}" y="{{ '%.2f'|format(y + 4) }}" fill="{{ C.SUB }}" font-size="13" text-anchor="end">{{ label }}</text>
+{% endfor %}
+{% if curve.line %}<polyline points="{{ curve.line }}" fill="none" stroke="{{ C.BLUE }}" stroke-width="2"/>{% endif %}
+{% for point in curve.points %}
+{% if point.y is not none %}<circle cx="{{ '%.2f'|format(point.x) }}" cy="{{ '%.2f'|format(point.y) }}" r="3" fill="{{ C.BLUE }}"/>{% endif %}
+{% if point.named %}<text x="{{ '%.2f'|format(point.x) }}" y="{{ curve.height - 10 }}" fill="{{ C.SUB }}" font-size="13" text-anchor="middle">{{ point.month }}</text>{% endif %}
+{% if loop.last and point.y is not none %}<text x="{{ '%.2f'|format(point.x + 10) }}" y="{{ '%.2f'|format(point.y + 4) }}" fill="{{ C.INK }}" font-size="13" font-weight="700">{{ point.value }}</text>{% endif %}
+{% endfor %}
+</svg>
+{% endfor %}
+<p class="small sub">Share of the lines of code in well-known modules, on the same day of each of the last 12 months.</p>
+<table class="hidden">
+<caption>Share of the lines of code in well-known modules</caption>
+<thead><tr><th scope="col">Month</th><th scope="col">Share</th></tr></thead>
+<tbody>
+{% for point in o.curve.points %}
+<tr><td>{{ point.month }}</td><td>{{ point.value }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+<details>
+<summary>How this report is made</summary>
+{% for paragraph in o.method %}
+<p>{{ paragraph }}</p>
+{% endfor %}
+</details>
+</section>
+</section>

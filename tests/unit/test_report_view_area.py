@@ -129,10 +129,10 @@ def test_the_files_come_least_known_first_with_their_last_human_change():
                                                 tuple(paths), ("ledger/**",)))  # fmt: skip
     left = ModuleFacts(0.25, _ago(26), False, (), (), (), 0, 0, 0, ())
     built = replace(layer(report), modules={"ledger/m01.py": left})
-    subtitle, rows, total = view.files(report, built, assessments, NOW)
-    assert (subtitle, len(rows), total) == ("The 12 least known of 14.", 12, 14)
+    subtitle, rows = view.files(report, built, assessments, NOW)
+    assert (subtitle, len(rows)) == ("The 12 least known of 14.", 14)
     first = rows[0]
-    assert (first.path, first.state, first.ai, first.last_change, first.imported_by) == (
+    assert (first.path, first.label, first.ai, first.last_change, first.imported_by) == (
         "m01.py", "Nobody knows", "25%", "15 Nov, not on the team", 1,
     )  # fmt: skip
     assert rows[1].path == "m02.py"

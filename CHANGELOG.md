@@ -23,6 +23,11 @@ All notable changes to this project are documented here. The format follows
 - The page's components as numbers (report-design.md, 6.2 and 8.3): Harvey balls, figures,
   bars by state and by AI agents, the monthly chart of a file, the timeline of an area's drills,
   and the map's bands, boxes and edges from its layout. Colours come from one palette.
+- `ukemi report` writes version 2 of the page (report-design.md, ADR-016): the overview, the
+  architecture map, a view per area and a view per file in one HTML file, each opened by the
+  URL's fragment, with the same Content Security Policy and no network request. The command now
+  prints `wrote {out}: {a} areas, {c} must not fail, {h} of them hold`, then names the declared
+  areas that match no module and the globs an earlier area keeps.
 
 - What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
   a year, its last change by a person and whether that person is on the team, who imports it
@@ -370,6 +375,11 @@ All notable changes to this project are documented here. The format follows
   skills, productivity, code-analysis, review and understanding tools compared on four
   criteria; threats ranked; list price, value metric, rotation of participants, deployment
   target and a 90-day validation plan with stop criteria.
+
+### Removed
+
+- The treemap, "Look here first" and "Drills by module" of the first page, with
+  `domain/treemap.py`.
 
 ### Fixed
 

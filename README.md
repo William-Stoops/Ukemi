@@ -311,7 +311,7 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 | `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
-| `ukemi report REPO --out report.html` | One HTML page of which modules the current team still knows: estimated from git (`--team FILE` for the team), measured by drills (`--drills DIR`, repeatable); counts only, no names |
+| `ukemi report REPO --out report.html` | One HTML page, by area of the code: whether it would hold if one person were missing, which areas must not fail, and how well the current team knows each file; estimated from git (`--team FILE` for the team), measured by drills (`--drills DIR`, repeatable); counts only, no names |
 | `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`send/exercise-<login>.sh`); `--difficulty` draws again until that difficulty, up to `--max-draws` |
 | `ukemi drill send OUT --for A` | Makes a participant's file now, for an exercise generated in advance; `--difficulty` refuses another difficulty |
 | `ukemi drill judge OUT` | Judges every answer in `OUT/received` not judged yet, in hand-in order, with a message for each participant |

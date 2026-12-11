@@ -70,7 +70,7 @@ from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishE
 from ukemi.application.record import RecordResult
 from ukemi.application.report import BuildReport, ReportRequest, ReportSettings, drill_attempts
 from ukemi.application.report_page import render_page
-from ukemi.application.report_text import percent
+from ukemi.application.report_view_overview import declaration_warnings, summary
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
 from ukemi.application.validate import ValidateCandidate
@@ -1313,10 +1313,10 @@ def report(
         request = ReportRequest(root, root.name, settings, members, attempts, SystemClock().now())
         built = BuildReport(GitHistory()).execute(request)
         out.write_text(render_page(built, __version__), encoding="utf-8")
-        known = percent(built.share)
-        typer.echo(
-            f"wrote {out}: {len(built.assessments)} modules, {known}% of the code well known"
-        )
+        layer = built.layer
+        typer.echo(f"wrote {out}: {summary(layer)}" if layer else f"wrote {out}")
+        for warning in declaration_warnings(layer) if layer else ():
+            typer.echo(warning)
         if built.unknown_co_authors:
             # Named here for the person who runs the command, never on the page.
             typer.echo(

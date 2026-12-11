@@ -26,7 +26,6 @@ RISK: Final = {
     State.NOBODY_KNOWS: 3,
 }
 CRITICAL_WEIGHT: Final = 2
-LOOK_FIRST: Final = 5
 MONTHS: Final = 12
 
 
@@ -91,15 +90,6 @@ def assess(
             )
         )
     return tuple(assessed)
-
-
-def look_first(assessments: Iterable[Assessment]) -> tuple[Assessment, ...]:
-    """The modules of highest priority: ties to the larger module, then to the path."""
-    ranked = sorted(
-        (a for a in assessments if a.priority > 0),
-        key=lambda a: (-a.priority, -a.lines, a.path),
-    )
-    return tuple(ranked[:LOOK_FIRST])
 
 
 def well_known_share(assessments: Iterable[Assessment]) -> float:

@@ -14,7 +14,7 @@ from ukemi.application.report_text import (
     short_date,
     thousands,
 )
-from ukemi.application.report_view_tables import RISK, STATE_LABELS, module_slug
+from ukemi.application.report_view_tables import NONE, RISK, STATE_LABELS, module_slug
 from ukemi.domain.continuity import MORE_THAN_THREE, Verdict
 from ukemi.domain.priority import Source
 from ukemi.domain.signals import EntryKind
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 
     from ukemi.application.report_areas import AreaLayer, AreaReport
     from ukemi.domain.areas import Area
+    from ukemi.domain.knowledge import State
     from ukemi.domain.priority import Assessment
 
 MAX_FIGURES: Final = 12
@@ -65,7 +66,8 @@ class FileRow:
 
     path: str
     slug: str
-    state: str
+    state: State
+    label: str
     measured: bool
     authors: int
     ai_share: float | None
@@ -246,8 +248,11 @@ def why(report: AreaReport) -> tuple[str, tuple[tuple[str, str], ...]]:
 
 def files(
     report: AreaReport, layer: AreaLayer, assessments: Mapping[str, Assessment], now: datetime
-) -> tuple[str, tuple[FileRow, ...], int]:
-    """The subtitle, the 12 least known files, and how many files the area has (5.4)."""
+) -> tuple[str, tuple[FileRow, ...]]:
+    """The subtitle and every file, the least known first (5.4).
+
+    The table shows the first 12; beyond them, a fold `All {n} files` holds every row.
+    """
     modules = [assessments[m] for m in report.area.modules if m in assessments]
     ranked = sorted(modules, key=lambda a: (RISK[a.state], -a.lines, a.path))
     total = len(ranked)
@@ -256,7 +261,7 @@ def files(
         if total <= MAX_FILES
         else f"The {MAX_FILES} least known of {total}."
     )
-    return subtitle_text, tuple(_file(a, report, layer, now) for a in ranked[:MAX_FILES]), total
+    return subtitle_text, tuple(_file(a, report, layer, now) for a in ranked)
 
 
 def _file(a: Assessment, report: AreaReport, layer: AreaLayer, now: datetime) -> FileRow:
@@ -269,7 +274,7 @@ def _file(a: Assessment, report: AreaReport, layer: AreaLayer, now: datetime) ->
         )
     share = facts.ai_share if facts else None
     return FileRow(
-        within(report.area, a.path), module_slug(a.path), STATE_LABELS[a.state],
+        within(report.area, a.path), module_slug(a.path), a.state, STATE_LABELS[a.state],
         a.source is Source.MEASURED, a.estimate.knowers, share,
-        "" if share is None else f"{percent(share)}%", last, a.fan_in, thousands(a.lines),
+        NONE if share is None else f"{percent(share)}%", last, a.fan_in, thousands(a.lines),
     )  # fmt: skip
