@@ -8,6 +8,51 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
+  a year, its last change by a person and whether that person is on the team, who imports it
+  and what it imports, its changes by agents, team and former members, and the lines changed
+  each month by people and agents over six months.
+
+- The overview's tables and folds (report-design.md, 3, 4.4 and 4.5): the header, the rows of
+  the tables of areas with passes only for a measured area, the other areas the worst first,
+  every file with its area, the paragraphs of "How this report is made" and the footer.
+
+- The overview's dashboard (report-design.md, 4.2 and 4.3): its heading and note, a column
+  per area with its figures, label and note, the sentence of figures, "Needs you" and "Last
+  30 days", tested without HTML.
+
+- The overview's title and subtitle, by the first rule that applies (report-design.md, 4.1),
+  tested without HTML; the drills over 90 days and 30 days, and the share of the critical
+  code measured well known, today and three months ago. The texts every view shares (counts,
+  dates, numbers, lists) move to `report_text.py`.
+
+- The report's area layer: `BuildReport` now assigns the modules to areas and, for each,
+  gives its figures, fixes, continuity, entry points, outside services, signals and status,
+  the riskiest first, with the architecture map's graph. Entry points include the targets of
+  `[project.scripts]` in the repository's `pyproject.toml`.
+
+- The layout of the architecture map (knowledge-model.md, 12.10): entry areas in the first
+  column, each other area as far right as its longest chain of imports, at most 3 inner
+  columns, a cycle in one column, outside services last; rows by the barycentre of the
+  neighbours before; boxes of 180 by 78 units and orthogonal edges, those going back to the
+  left under the boxes.
+
+- What the architecture map draws (knowledge-model.md, 12.10): the areas that must not fail
+  or are suggested, the entry areas that lead to them and their direct neighbours, 14 at
+  most and never a shared library; the outside services they reach, 4 at most with the
+  rest as "Other services"; and, from an entry point, the shortest path to each confirmed
+  area with its links to the outside.
+
+- Which areas must not fail (knowledge-model.md, 12.8 and 12.9): the categories of outside
+  services an area's imports reach, the links between areas and the shared libraries most
+  of them import, the four signals, and each area's status: confirmed by `critical_paths`,
+  dismissed by `not_critical`, or suggested when two signals point to it, 5 at most.
+
+- Two signals of code that must not fail (knowledge-model.md, 12.6 and 12.7): fixes and
+  reverts, read from commit subjects over 90 days, renames followed; and entry points read
+  from each module's syntax tree, never run: HTTP routes, workers, and command lines,
+  including the targets of `[project.scripts]`.
+
 - Whether an area would hold if one person were missing (knowledge-model.md, 12.3 to
   12.5): its key authors on the team, counted exactly up to 3 and "more than 3" beyond;
   the people tried and proven on it over a sharp 90-day window; the six verdicts and their

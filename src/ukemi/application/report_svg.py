@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from ukemi.application.report_view import MONTH_NAMES, NONE, percent, tooltip
+from ukemi.application.report_text import MONTH_NAMES, percent
+from ukemi.application.report_view import NONE, tooltip
 from ukemi.domain.knowledge import State
 from ukemi.domain.priority import Source
 from ukemi.domain.treemap import squarify

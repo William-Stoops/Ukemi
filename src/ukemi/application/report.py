@@ -11,7 +11,8 @@ from dataclasses import dataclass, replace
 from datetime import timedelta
 from typing import TYPE_CHECKING, Final
 
-from ukemi.application.analyze import fan_in_by_path, import_graph
+from ukemi.application.analyze import fan_in_by_path, import_graph, import_roots
+from ukemi.application.report_areas import AreaLayer, LayerInputs, build_area_layer
 from ukemi.config import UkemiConfig
 from ukemi.domain.areas import DeclaredArea
 from ukemi.domain.authorship import unknown_co_authors
@@ -44,10 +45,13 @@ if TYPE_CHECKING:
     from ukemi.application.drill import Timeline
     from ukemi.contracts.exercise import ExerciseFile
     from ukemi.domain.authorship import AuthoredCommit
+    from ukemi.domain.knowledge import ModuleHistory
+    from ukemi.domain.priority import Assessment
     from ukemi.domain.team import Member
     from ukemi.ports.history import History
 
 _PYTHON: Final = ".py"
+_PYPROJECT: Final = "pyproject.toml"
 _MINUTE: Final = timedelta(minutes=1)
 _DEFAULT_AGENTS: Final[tuple[str, ...]] = UkemiConfig.model_fields["known_agents"].default
 
@@ -115,6 +119,7 @@ class Report:
     drilled_modules: int
     measured_modules: int
     unknown_co_authors: tuple[str, ...] = ()
+    layer: AreaLayer | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -137,7 +142,7 @@ class BuildReport:
         commits = self._history.commits(request.repo)
         team = self._team(request, commits, params)
         sources = self._modules(request.repo, "HEAD", request.settings)
-        today = self._assess(request, commits, team, sources, request.now, params, importance=True)
+        today, histories, graph = self._today(request, commits, team, sources, params)
         months = [
             (when, self._share_at(request, commits, team, when, params))
             for when in monthly_samples(request.now)[:-1]
@@ -155,7 +160,82 @@ class BuildReport:
             drilled_modules=sum(1 for a in today if a.measurement is not None),
             measured_modules=sum(1 for a in today if a.source is Source.MEASURED),
             unknown_co_authors=unknown_co_authors(commits, request.settings.known_agents),
+            layer=self._layer(request, commits, team, sources, (today, histories, graph), params),
         )
+
+    def _today(
+        self,
+        request: ReportRequest,
+        commits: Sequence[AuthoredCommit],
+        team: _Team,
+        sources: Mapping[str, str],
+        params: ModelParams,
+    ) -> tuple[tuple[Assessment, ...], dict[str, ModuleHistory], dict[str, frozenset[str]]]:
+        """Today's assessments, with the histories and the import graph they come from."""
+        settings = request.settings
+        histories = module_histories(commits, sources, settings.known_agents, team.person)
+        estimates = {
+            path: estimate(h, team.people, request.now, params) for path, h in histories.items()
+        }
+        measured = measure(request.attempts, request.now, params)
+        lines = {path: count_code_lines(text) for path, text in sources.items()}
+        critical = {path for path in sources if matches_any(path, settings.critical_paths)}
+        graph = import_graph(request.repo, sources, settings.sources)
+        changes = {path: churn(h, request.now, params) for path, h in histories.items()}
+        assessed = assess(
+            lines, estimates, _within(measured, sources), critical, fan_in_by_path(graph), changes
+        )
+        return assessed, histories, graph
+
+    def _layer(
+        self,
+        request: ReportRequest,
+        commits: Sequence[AuthoredCommit],
+        team: _Team,
+        sources: Mapping[str, str],
+        today: tuple[tuple[Assessment, ...], dict[str, ModuleHistory], dict[str, frozenset[str]]],
+        params: ModelParams,
+    ) -> AreaLayer:
+        assessed, histories, graph = today
+        settings = request.settings
+        pyproject = self._history.texts(request.repo, "HEAD", [_PYPROJECT]).get(_PYPROJECT)
+        return build_area_layer(
+            LayerInputs(
+                sources=sources,
+                roots=import_roots(request.repo, settings.sources),
+                declared=settings.areas,
+                critical_paths=settings.critical_paths,
+                not_critical=settings.not_critical,
+                assessments={a.path: a for a in assessed},
+                histories=histories,
+                team=team.people,
+                attempts=request.attempts,
+                graph=graph,
+                commits=commits,
+                known_agents=settings.known_agents,
+                now=request.now,
+                params=params,
+                pyproject=pyproject,
+                past=self._past(request, commits, team, params),
+                person=team.person,
+            )
+        )
+
+    def _past(
+        self,
+        request: ReportRequest,
+        commits: Sequence[AuthoredCommit],
+        team: _Team,
+        params: ModelParams,
+    ) -> dict[str, Assessment] | None:
+        """The assessments of the tree at T3, three monthly samples ago (12.12)."""
+        when = monthly_samples(request.now)[-4]
+        before = [commit for commit in commits if commit.authored_at <= when]
+        if not before:
+            return None
+        sources = self._modules(request.repo, before[-1].sha, request.settings)
+        assessed = self._assess(request, before, team, sources, when, params)
+        return {a.path: a for a in assessed}
 
     def _team(
         self, request: ReportRequest, commits: Sequence[AuthoredCommit], params: ModelParams
@@ -190,23 +270,14 @@ class BuildReport:
         sources: Mapping[str, str],
         when: datetime,
         params: ModelParams,
-        *,
-        importance: bool,
     ) -> tuple[Assessment, ...]:
-        settings = request.settings
+        """The states of a past tree, for the curve: no importance needed."""
         known = [commit for commit in commits if commit.authored_at <= when]
-        histories = module_histories(known, sources, settings.known_agents, team.person)
+        histories = module_histories(known, sources, request.settings.known_agents, team.person)
         estimates = {path: estimate(h, team.people, when, params) for path, h in histories.items()}
         measured = measure(request.attempts, when, params)
         lines = {path: count_code_lines(text) for path, text in sources.items()}
-        if not importance:  # the curve needs states only
-            return assess(lines, estimates, _within(measured, sources), set(), {}, {})
-        critical = {path for path in sources if matches_any(path, settings.critical_paths)}
-        graph = import_graph(request.repo, sources, settings.sources)
-        changes = {path: churn(h, when, params) for path, h in histories.items()}
-        return assess(
-            lines, estimates, _within(measured, sources), critical, fan_in_by_path(graph), changes
-        )
+        return assess(lines, estimates, _within(measured, sources), set(), {}, {})
 
     def _share_at(
         self,
@@ -221,7 +292,7 @@ class BuildReport:
         if not before:
             return None
         sources = self._modules(request.repo, before[-1].sha, request.settings)
-        assessed = self._assess(request, before, team, sources, when, params, importance=False)
+        assessed = self._assess(request, before, team, sources, when, params)
         return well_known_share(assessed)
 
 
