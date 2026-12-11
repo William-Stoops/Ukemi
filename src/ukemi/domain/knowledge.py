@@ -78,6 +78,7 @@ class Estimate:
     knowers: int  # the bus factor: the module's authors who are on the team
     remembering: int  # those of them whose retention is at least ``knows``
     last_author_change: datetime | None  # the latest human change by one of those authors
+    authors: int  # the module's authors, on the team or not
 
 
 @dataclass(slots=True)
@@ -217,7 +218,8 @@ def estimate(
     while a single author remains: git cannot tell that an author has forgotten everything,
     only a drill can measure that nobody knows.
     """
-    team_authors = authors(history, params).intersection(team)
+    written_by = authors(history, params)
+    team_authors = written_by.intersection(team)
     remembering = sum(
         1 for who in team_authors if retention(history.people[who], now, params) >= params.knows
     )
@@ -230,7 +232,7 @@ def estimate(
     else:
         state = State.NOBODY_KNOWS
     last = max((history.people[who].last for who in team_authors), default=None)
-    return Estimate(state, len(team_authors), remembering, last)
+    return Estimate(state, len(team_authors), remembering, last, len(written_by))
 
 
 def churn(history: ModuleHistory, now: datetime, params: ModelParams) -> int:

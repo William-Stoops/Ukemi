@@ -494,7 +494,11 @@ area share a name.
 
 **Subtitle:** `Since {date}, {a} of its {c} changes were written by AI agents.`
 - `{date}` is the last change by a team author, otherwise the last human change.
-- Without any human change: `No person has changed it: AI agents made all {c} changes.`
+- `{c}` counts the changes after `{date}`, and `{a}` those of them that agents made.
+- With one change: `Since {date}, its only change was written by an AI agent.`, or `by a
+  person.`
+- Without any human change: `No person has changed it: AI agents made all {c} changes.`, or `No
+  person has changed it: an AI agent made its only change.`
 - Nothing when `c = 0`.
 
 ### 7.2 Two columns
@@ -507,15 +511,20 @@ Each sits under a 2 px INK rule.
 - **Labels:** the total above each bar in 13 px SUB, and the month under the axis.
 - **Legend:** right of the heading.
 - **Under the chart:** `Since {date}, people wrote {x} of the {y} changed lines.`, with the same
-  `{date}` as the subtitle. A hidden table gives the values.
+  `{date}` and the same changes as the subtitle; nothing when `y = 0`. A hidden table gives the
+  values.
 
 **`Why Ukemi says so`:** three blocks.
 - **`Authors`:**
-  - `{m} people wrote most of it; {t} of them are on the team.`, or `Nobody wrote most of it: it
-    has no author.`;
-  - then ` The last change by one of them on the team was on {date}.` when `t > 0`.
+  - `{m} people wrote most of it; {t} of them are on the team.` (`1 of them is`, `none of them
+    is`), or `Nobody wrote most of it: it has no author.`;
+  - with one author: `1 person wrote most of it; they are on the team.`, or `they are not on the
+    team.`;
+  - then ` The last change by one of them on the team was on {date}.` when `t > 0`, or ` Their
+    last change was on {date}.` with one author.
 - **`Changes, last 12 months`:** `{c} changes: {g} by AI agents, {h} by people on the team, {o}
-  by people no longer on it.` Parts that are zero are left out.
+  by people no longer on it.` Parts that are zero are left out; `No change in the last 12
+  months.` when `c = 0`.
 - **`Drills`:** `{e} exercises on this file, {n} participants.` (`1 exercise`, `1 participant`),
   or `No drill on this file yet.` The measured state, its Harvey ball, says the rest: the file
   view shows no count of passes.

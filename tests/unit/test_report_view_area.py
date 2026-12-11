@@ -9,7 +9,11 @@ import pytest
 
 from tests.unit.area_reports import NOW, area, layer
 from ukemi.application import report_view_area as view
+from ukemi.application.report_modules import ModuleFacts
+from ukemi.domain.areas import Area
+from ukemi.domain.knowledge import Estimate, State
 from ukemi.domain.measurement import Attempt
+from ukemi.domain.priority import Assessment, Source
 from ukemi.domain.signals import EntryKind
 from ukemi.domain.suggestion import Signal, Status
 
@@ -109,6 +113,30 @@ def test_next_steps_and_why_it_must_not_fail():
         "Where it sits",
         (("Where it sits", "0 files outside reporting import it."),),
     )
+
+
+def test_the_files_come_least_known_first_with_their_last_human_change():
+    paths = [f"ledger/m{i:02}.py" for i in range(14)]
+    states = [State.WELL_KNOWN, State.NOBODY_KNOWS, State.FRAGILE] + [State.WELL_KNOWN] * 11
+    assessments = {
+        path: Assessment(
+            path, 100 + i, state, Source.ESTIMATED, Estimate(state, 1, 1, None, 2), None,
+            False, i, 0, 0.0, 0.0,
+        )
+        for i, (path, state) in enumerate(zip(paths, states, strict=True))
+    }  # fmt: skip
+    report = replace(area("Ledger"), area=Area("ledger/", "Ledger", "ledger/", "ledger",
+                                                tuple(paths), ("ledger/**",)))  # fmt: skip
+    left = ModuleFacts(0.25, _ago(26), False, (), (), (), 0, 0, 0, ())
+    built = replace(layer(report), modules={"ledger/m01.py": left})
+    subtitle, rows, total = view.files(report, built, assessments, NOW)
+    assert (subtitle, len(rows), total) == ("The 12 least known of 14.", 12, 14)
+    first = rows[0]
+    assert (first.path, first.state, first.ai, first.last_change, first.imported_by) == (
+        "m01.py", "Nobody knows", "25%", "15 Nov, not on the team", 1,
+    )  # fmt: skip
+    assert rows[1].path == "m02.py"
+    assert rows[2].last_change == "No change by a person"
 
 
 def _ago(days):

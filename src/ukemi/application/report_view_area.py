@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final
 from ukemi.application.report_text import both, count, long_date, percent, short_date, thousands
 from ukemi.application.report_view_tables import RISK, STATE_LABELS, module_slug
 from ukemi.domain.continuity import MORE_THAN_THREE, Verdict
+from ukemi.domain.priority import Source
 from ukemi.domain.signals import EntryKind
 from ukemi.domain.suggestion import Signal, Status
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from ukemi.application.report_areas import AreaLayer, AreaReport
+    from ukemi.domain.areas import Area
     from ukemi.domain.priority import Assessment
 
 MAX_FIGURES: Final = 12
@@ -185,6 +187,15 @@ def next_steps(report: AreaReport) -> tuple[tuple[str, str], ...]:
     return (*((("You", you),) if you else ()), ("Drill", drill))
 
 
+def within(area: Area, path: str) -> str:
+    """The path below the area's folder, or the file's name when the area is one file."""
+    if area.key.endswith("/") and path.startswith(area.key):
+        return path[len(area.key) :]
+    if not area.key:
+        return path
+    return path.rsplit("/", 1)[-1]
+
+
 def quoted(globs: tuple[str, ...]) -> str:
     """`{glob}` in a sentence: each glob quoted, separated by commas."""
     return ", ".join(f'"{glob}"' for glob in globs)
@@ -243,12 +254,6 @@ def files(
 
 def _file(a: Assessment, report: AreaReport, layer: AreaLayer, now: datetime) -> FileRow:
     facts = layer.modules.get(a.path)
-    key = report.area.key
-    shown = (
-        a.path[len(key) :]
-        if key.endswith("/") and a.path.startswith(key)
-        else a.path.rsplit("/", 1)[-1]
-    )
     if facts is None or facts.last_human is None:
         last = "No change by a person"
     else:
@@ -257,7 +262,7 @@ def _file(a: Assessment, report: AreaReport, layer: AreaLayer, now: datetime) ->
         )
     share = facts.ai_share if facts else None
     return FileRow(
-        shown, module_slug(a.path), STATE_LABELS[a.state], a.source.value == "measured",
-        a.estimate.knowers, share, "" if share is None else f"{percent(share)}%", last,
-        a.fan_in, thousands(a.lines),
+        within(report.area, a.path), module_slug(a.path), STATE_LABELS[a.state],
+        a.source is Source.MEASURED, a.estimate.knowers, share,
+        "" if share is None else f"{percent(share)}%", last, a.fan_in, thousands(a.lines),
     )  # fmt: skip

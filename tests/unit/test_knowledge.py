@@ -124,6 +124,8 @@ def test_the_estimate_comes_from_the_team_s_authors():
     )
     stranger = estimate(history, {"dan@x.io"}, NOW, PARAMS)
     assert (stranger.state, stranger.knowers) == (State.NOBODY_KNOWS, 0)
+    # The file view counts every author, on the team or not.
+    assert {both.authors, one.authors, stranger.authors} == {2}
 
 
 def test_an_author_on_the_team_keeps_a_module_fragile_however_long_ago():

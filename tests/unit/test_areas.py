@@ -147,7 +147,7 @@ AREA = Area("pkg/", "Pkg", "pkg/", "pkg", ("pkg/a.py", "pkg/b.py"), ("pkg/**",))
 
 def assessment(path, lines, state, source, churn=0):
     return Assessment(
-        path, lines, state, source, Estimate(state, 0, 0, None), None, False, 0, churn, 0.0, 0.0
+        path, lines, state, source, Estimate(state, 0, 0, None, 0), None, False, 0, churn, 0.0, 0.0
     )
 
 

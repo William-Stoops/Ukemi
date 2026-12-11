@@ -17,10 +17,10 @@ from ukemi.domain.priority import (
 )
 
 ESTIMATES = {
-    "a.py": Estimate(State.NOBODY_KNOWS, 0, 0, None),
-    "b.py": Estimate(State.FRAGILE, 1, 0, None),
-    "c.py": Estimate(State.WELL_KNOWN, 2, 0, None),
-    "d.py": Estimate(State.BARELY_KNOWN, 0, 1, None),
+    "a.py": Estimate(State.NOBODY_KNOWS, 0, 0, None, 0),
+    "b.py": Estimate(State.FRAGILE, 1, 0, None, 1),
+    "c.py": Estimate(State.WELL_KNOWN, 2, 0, None, 2),
+    "d.py": Estimate(State.BARELY_KNOWN, 0, 1, None, 1),
 }
 LINES = {"a.py": 100, "b.py": 300, "c.py": 600, "d.py": 100}
 
@@ -50,7 +50,7 @@ def test_importance_weighs_critical_paths_imports_and_changes():
 
 def test_ties_go_to_the_larger_module_then_the_path_and_five_at_most():
     lines = {f"m{i}.py": 10 * (i % 3) + 10 for i in range(8)}
-    estimates = dict.fromkeys(lines, Estimate(State.NOBODY_KNOWS, 0, 0, None))
+    estimates = dict.fromkeys(lines, Estimate(State.NOBODY_KNOWS, 0, 0, None, 0))
     first = look_first(assess(lines, estimates, {}, set(), {}, {}))
     assert [x.path for x in first] == ["m2.py", "m5.py", "m1.py", "m4.py", "m7.py"]
 
