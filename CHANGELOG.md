@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The overview's dashboard (report-design.md, 4.2 and 4.3): its heading and note, a column
+  per area with its figures, label and note, the sentence of figures, "Needs you" and "Last
+  30 days", tested without HTML.
+
 - The overview's title and subtitle, by the first rule that applies (report-design.md, 4.1),
   tested without HTML; the drills over 90 days and 30 days, and the share of the critical
   code measured well known, today and three months ago. The texts every view shares (counts,

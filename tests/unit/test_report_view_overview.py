@@ -2,34 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pytest
 
+from tests.unit.area_reports import area, layer
 from ukemi.application import report_view_overview as overview
-from ukemi.application.report_areas import AreaLayer, AreaReport, DrillStats
-from ukemi.domain.archmap import MapGraph
-from ukemi.domain.areas import Area, AreaFigures
-from ukemi.domain.continuity import continuity
-from ukemi.domain.knowledge import State
 from ukemi.domain.suggestion import Status
-
-NOW = datetime(2026, 12, 11, tzinfo=UTC)
-
-
-def area(name, *, lines=100, tried=0, proven=0, tf=2, status=Status.CONFIRMED):
-    key = name.lower().replace(" ", "_") + "/"
-    figures = AreaFigures(lines, (), State.FRAGILE, False, None, None, 0, 0, 1, 0, None)
-    return AreaReport(
-        Area(key, name, key, key.strip("/"), (key + "m.py",), (key + "**",)),
-        figures, 0, continuity(tried, proven, tf, 3), frozenset(), (), frozenset(), status,
-    )  # fmt: skip
-
-
-def layer(*areas):
-    empty = MapGraph((), (), (), (), frozenset(), 0)
-    return AreaLayer(tuple(areas), empty, (), (), (), DrillStats(0, None, ()), None, None)
-
 
 ROUTING = area("Order routing", lines=900, tried=4, proven=0)
 LEDGER = area("Ledger", tried=3, proven=1)
