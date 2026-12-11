@@ -115,7 +115,12 @@ def test_the_map_has_an_entry_band_only_with_entry_areas_and_an_outside_band_wit
     drawing = map_drawing(replace(layer(api, ledger), map=graph))
     assert drawing is not None
     assert [b.title for b in drawing.bands] == ["Entry points", "Inside your code", "Outside"]
-    assert [(a.box.key, a.x) for a in drawing.areas] == [("api/", 0), ("ledger/", 230)]
+    api_box, ledger_box = drawing.areas
+    assert (api_box.box.key, ledger_box.box.key) == ("api/", "ledger/")
+    assert api_box.x + drawing.box_width < ledger_box.x
+    entry_band, inside, outside = drawing.bands
+    assert entry_band.x + entry_band.width == inside.x  # the bands meet mid-gap
+    assert outside.x + outside.width == drawing.width
     assert drawing.categories[0].libraries == "psycopg"
     assert [e.dark for e in drawing.edges] == [True, False]
     plain = replace(layer(area("Ledger")), map=MapGraph(("ledger/",), (), (), (), frozenset(), 0))

@@ -225,6 +225,19 @@ def _side(paths: tuple[str, ...], heading: str, empty: str) -> Neighbours:
     )
 
 
+def importers_line(facts: ModuleFacts | None, file: str) -> str | None:
+    """The subtitle of `What depends on it`; none when no file imports it (7.3)."""
+    return f"These files import {file}." if facts and facts.importers else None
+
+
+def crumbs(area: Area, file: str, path: str) -> tuple[tuple[str, str | None], ...]:
+    """The breadcrumb, each part with its view; the area is left out when it is this file."""
+    here = (file, None)
+    if area.modules == (path,):
+        return (("Overview", "overview"), here)
+    return (("Overview", "overview"), (area.name, f"area-{area.slug}"), here)
+
+
 def next_line(report: AreaReport) -> str:
     """The text after `Next.` (7.3)."""
     if report.status is Status.CONFIRMED:

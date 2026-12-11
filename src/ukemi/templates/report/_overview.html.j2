@@ -1,6 +1,6 @@
 {% set o = page.overview %}
-<section class="view" id="overview" aria-labelledby="overview-title" data-title="Ukemi report: {{ page.repo }}">
-<h1 id="overview-title" tabindex="-1">{{ o.title }}</h1>
+<section class="view" id="overview">
+<h1>{{ o.title }}</h1>
 <p class="lead">{{ o.subtitle }}</p>
 {% if o.heading %}
 <section class="ruled" aria-labelledby="board-title">
@@ -13,7 +13,7 @@
 <p class="label" aria-hidden="true">{{ col.label }}</p>
 <p class="small sub" aria-hidden="true">{{ col.note }}</p>
 <span class="hidden">{{ col.spoken }}</span>
-<svg class="belt" width="100%" height="6" aria-hidden="true" focusable="false"><rect width="100%" height="6" fill="{{ VERDICT_FILL[col.verdict] if col.measured else 'url(#h-grey)' }}"/></svg>
+<svg class="belt" width="100%" height="6" aria-hidden="true"><rect width="100%" height="6" fill="{{ VERDICT_FILL[col.verdict] if col.measured else 'url(#h-grey)' }}"/></svg>
 </li>
 {% endfor %}
 </ol>
@@ -70,12 +70,12 @@
 {% endif %}
 <details>
 <summary>All files ({{ o.files|length }})</summary>
-<table class="files">
+<table class="t-files">
 <caption class="hidden">All files</caption>
-<thead><tr><th scope="col">File</th><th scope="col">Area</th><th scope="col">State</th><th scope="col">Source</th><th scope="col" class="number">Lines</th><th scope="col" class="number">Authors on the team</th><th scope="col" class="number">Exercises</th></tr></thead>
+<thead><tr><th scope="col">File</th><th scope="col">Area</th><th scope="col">State</th><th scope="col">Source</th><th scope="col">Lines</th><th scope="col">Authors on the team</th><th scope="col">Exercises</th></tr></thead>
 <tbody>
 {% for f in o.files %}
-<tr><th scope="row" data-label="File"><a href="#module-{{ f.slug }}">{{ f.path }}</a></th><td data-label="Area">{{ f.area }}</td><td data-label="State">{{ f.state }}</td><td data-label="Source">{{ f.source }}</td><td data-label="Lines" class="number">{{ f.lines }}</td><td data-label="Authors on the team" class="number">{{ f.authors }}</td><td data-label="Exercises" class="number">{{ f.exercises }}</td></tr>
+<tr><th scope="row"><a href="#module-{{ f.slug }}">{{ f.path }}</a></th><td>{{ f.area }}</td><td>{{ f.state }}</td><td>{{ f.source }}</td><td>{{ f.lines }}</td><td>{{ f.authors }}</td><td>{{ f.exercises }}</td></tr>
 {% endfor %}
 </tbody>
 </table>
@@ -83,7 +83,7 @@
 <details>
 <summary>Progress month by month</summary>
 {% for kind, curve in (("wide", o.curve), ("narrow", o.narrow_curve)) %}
-<svg class="curve-{{ kind }}" viewBox="0 0 {{ curve.width }} {{ curve.height }}" aria-hidden="true" focusable="false">
+<svg class="curve-{{ kind }}" viewBox="0 0 {{ curve.width }} {{ curve.height }}" aria-hidden="true">
 {% for y, label in curve.rules %}
 <line x1="{{ curve.left }}" x2="{{ curve.width - curve.right }}" y1="{{ '%.2f'|format(y) }}" y2="{{ '%.2f'|format(y) }}" stroke="{{ C.RULE }}" stroke-width="1"/>
 <text x="{{ curve.left - 10 }}" y="{{ '%.2f'|format(y + 4) }}" fill="{{ C.SUB }}" font-size="13" text-anchor="end">{{ label }}</text>

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
+
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -77,3 +79,53 @@ def test_boxes_never_overlap_fit_the_map_and_edges_join_sides(drawn, entry):
         assert on_side(edge.points[-1], placed.boxes[edge.target])
         assert all(0 <= x <= placed.width and 0 <= y <= placed.height for x, y in edge.points)
     assert layout(drawn, frozenset(entry)) == placed
+
+
+def segments(edge):
+    return list(pairwise(edge.points))
+
+
+def shared(one, other):
+    """Two axis-aligned segments lie on one line and overlap over a positive length."""
+    (ax, ay), (bx, by) = one
+    (cx, cy), (dx, dy) = other
+    if ay == by == cy == dy:
+        return min(max(ax, bx), max(cx, dx)) - max(min(ax, bx), min(cx, dx)) > 0.01
+    if ax == bx == cx == dx:
+        return min(max(ay, by), max(cy, dy)) - max(min(ay, by), min(cy, dy)) > 0.01
+    return False
+
+
+def crosses(segment, box):
+    """A segment runs through the inside of a box."""
+    (ax, ay), (bx, by) = segment
+    if ay == by:
+        return (
+            box.y < ay < box.bottom and min(max(ax, bx), box.right) - max(min(ax, bx), box.x) > 0.01
+        )
+    return box.x < ax < box.right and min(max(ay, by), box.bottom) - max(min(ay, by), box.y) > 0.01
+
+
+@settings(max_examples=300)
+@given(graphs, st.sets(names, max_size=2))
+def test_edges_to_different_targets_never_share_a_segment_nor_cross_a_box(drawn, entry):
+    placed = layout(drawn, frozenset(entry))
+    for i, one in enumerate(placed.edges):
+        for segment in segments(one):
+            assert segment[0][0] == segment[1][0] or segment[0][1] == segment[1][1]  # orthogonal
+            assert not any(crosses(segment, box) for box in placed.boxes.values())
+        for other in placed.edges[i + 1 :]:
+            if other.target != one.target:
+                assert not any(shared(s, t) for s in segments(one) for t in segments(other))
+
+
+def test_edges_into_one_gap_each_get_their_own_lane():
+    # On the Ukemi repository, five edges ran down one trunk between two columns.
+    drawn = graph(
+        ["cli", "config", "contracts", "domain", "ports"],
+        [("cli", "config"), ("cli", "contracts"), ("cli", "domain"), ("cli", "ports"),
+         ("config", "domain"), ("contracts", "domain"), ("ports", "domain")],
+    )  # fmt: skip
+    placed = layout(drawn, frozenset({"cli"}))
+    lanes = [x for edge in placed.edges for (x, _), (x2, _) in segments(edge) if x == x2]
+    assert len(lanes) == len(set(lanes))

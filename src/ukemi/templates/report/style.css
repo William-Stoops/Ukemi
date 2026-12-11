@@ -19,7 +19,7 @@ body:has(#map:target) .tab-overview{color:#4b5870;font-weight:400;border-bottom-
 .view:target{display:block}
 body:not(:has(.view:target)) #overview{display:block}
 .crumbs{font-size:15px;margin:-12px 0 24px}
-.crumbs .slash{color:#9aa4b2;margin:0 8px}
+.crumbs a+a::before,.crumbs a+span::before{content:"/" / "";color:#9aa4b2;margin:0 8px;display:inline-block;text-decoration:none}
 h1{font-size:clamp(30px,3.4vw,40px);font-weight:800;line-height:1.15;letter-spacing:-0.02em;max-width:980px;margin:0 0 12px}
 .lead{font-size:18px;line-height:1.5;color:#4b5870;max-width:780px;margin:0 0 8px}
 h2{font-size:22px;font-weight:800;letter-spacing:-0.01em;line-height:1.3;margin:0 0 4px}
@@ -37,7 +37,7 @@ section.ruled,.pair{margin-top:48px}
 .red{color:#c81e5a}
 .hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .board{display:flex;flex-wrap:wrap;gap:24px 12px;list-style:none;margin:0;padding:0}
-.column{flex:1 1 120px;min-width:0;border-left:1px solid #dfe4ec;padding-left:12px;display:flex;flex-direction:column;gap:6px}
+.column{flex:1 1 120px;min-width:0;max-width:280px;border-left:1px solid #dfe4ec;padding-left:12px;display:flex;flex-direction:column;gap:6px}
 .column .figures{min-height:30px;display:flex;align-items:flex-end;gap:6px}
 .column .label{font-weight:700;margin:0}
 .column p{margin:0}
@@ -58,14 +58,19 @@ button{font:inherit;font-size:13px;color:#14213d;background:#ffffff;border:1px s
 table{border-collapse:collapse;width:100%;margin-top:8px}
 th,td{text-align:left;padding:12px 12px 12px 0;border-bottom:1px solid #dfe4ec;vertical-align:top;font-weight:400}
 thead th{font-size:13px;font-weight:600;color:#4b5870;border-bottom:2px solid #14213d;vertical-align:bottom}
-tbody th a{font-weight:700;display:inline-flex;align-items:center;gap:6px;min-height:24px}
+tbody th a{font-weight:700;display:inline-block;min-height:24px}
 tbody th .small{display:block}
 .number{text-align:right}
-.state{display:inline-flex;align-items:center;gap:8px}
-.ball{flex:none}
+.t-areas td:nth-of-type(4),.t-areas td:nth-of-type(6),.t-files td:nth-of-type(n+4),.t-area-files td:nth-of-type(2),.t-area-files td:nth-of-type(n+5),.t-found td:nth-of-type(2),.t-found td:nth-of-type(3){text-align:right}
+.t-areas th:nth-child(5),.t-areas th:nth-child(7),.t-files th:nth-child(n+5),.t-area-files th:nth-child(3),.t-area-files th:nth-child(n+6),.t-found th:nth-child(3),.t-found th:nth-child(4){text-align:right}
+.t-areas td:nth-of-type(n+5),.t-area-files td:nth-of-type(4),.t-area-files td:nth-of-type(6){color:#4b5870}
+section:has(>details.all:not([open])) tbody.more{display:none}
+.state svg{vertical-align:-3px;margin-right:8px}
+small{font-size:inherit;color:#4b5870}
+.go::after{content:"";display:inline-block;width:6px;height:6px;margin-left:8px;border:solid #14213d;border-width:2.4px 2.4px 0 0;transform:rotate(45deg);vertical-align:1px}
 .proven{display:inline-flex;align-items:center;gap:6px}
 .ai{display:inline-flex;align-items:center;gap:8px}
-.pct{display:inline-block;min-width:36px;text-align:right}
+.ai{min-width:140px;justify-content:space-between}
 .legend{display:flex;flex-wrap:wrap;gap:8px 20px;list-style:none;margin:16px 0 0;padding:0;font-size:13px;color:#4b5870}
 .legend li{display:flex;align-items:center;gap:8px}
 .folds details{border-bottom:1px solid #dfe4ec;padding:12px 0}
@@ -76,21 +81,31 @@ td summary{font-size:15px}
 .curve-narrow{display:none}
 .curve-wide,.curve-narrow,.chart,.timeline{display:block;width:100%;height:auto}
 .chart,.timeline{max-width:420px}
+.chart text{fill:#4b5870;font-size:13px;text-anchor:middle}
+.chart .p{fill:#1f5fd1}
+.chart .a{fill:#7a8699}
 .band .figures{display:flex;align-items:flex-end;flex-wrap:wrap;gap:6px;margin:12px 0}
 .steps{margin:12px 0 0}
 .steps div{display:flex;gap:12px;margin-bottom:12px}
 .steps dt{flex:0 0 72px;font-weight:800}
 .steps dd{margin:0}
-.block{margin-top:12px}
-.block p{margin:0}
-.key{display:inline-block;width:10px;height:10px;margin:0 6px 0 12px}
-.key-people{background:#1f5fd1}
-.key-agents{background:#7a8699}
+h3{font-size:15px;font-weight:700;margin:12px 0 0}
+h3+p{margin:0;color:#4b5870}
+.file section{border-top:2px solid #14213d;padding-top:16px;margin-top:48px}
+.file .pair>section{margin-top:0}
+.file h2+p{color:#4b5870}
+.side h3{margin:0}
+.keys i{display:inline-block;width:10px;height:10px;margin:0 6px 0 12px}
+.keys .kp{background:#1f5fd1}
+.keys .ka{background:#7a8699}
 .deps{display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin-top:16px}
 .side{flex:1 1 220px;min-width:0}
 .side ul{list-style:none;margin:6px 0 0;padding:0}
 .side li{overflow-wrap:anywhere;margin-bottom:4px}
-.centre{flex:0 1 260px;border:1px solid #c2c9d4;border-bottom-width:6px;padding:14px 16px}
+.centre{position:relative;flex:0 1 260px;border:1px solid #c2c9d4;border-bottom-width:6px;padding:14px 16px;margin:0 44px}
+.centre::before,.centre::after{content:"";position:absolute;top:calc(50% - 6px);width:28px;height:12px;background:#9aa4b2;clip-path:polygon(0 5px,21px 5px,21px 0,28px 6px,21px 12px,21px 7px,0 7px)}
+.centre::before{left:-44px}
+.centre::after{right:-44px}
 .centre.critical{border:3px solid #14213d;border-bottom-width:6px}
 .centre .name{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;overflow-wrap:anywhere}
 .edge-well{border-bottom-color:#1f5fd1}
@@ -127,7 +142,31 @@ thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%
 tr{border-bottom:1px solid #dfe4ec;padding:8px 0}
 th,td{border:0;padding:4px 0}
 tbody td{display:flex;justify-content:space-between;align-items:center;gap:12px}
-tbody td::before{content:attr(data-label);font-size:13px;color:#4b5870}
-.number{text-align:left}
-.arrow{display:none}
+tbody td::before{font-size:13px;color:#4b5870}
+.t-areas td:nth-of-type(1)::before{content:"State"}
+.t-areas td:nth-of-type(2)::before{content:"Proven people"}
+.t-areas td:nth-of-type(3)::before{content:"Code by state"}
+.t-areas td:nth-of-type(4)::before{content:"By AI agents"}
+.t-areas td:nth-of-type(5)::before{content:"Last drill"}
+.t-areas td:nth-of-type(6)::before{content:"Lines"}
+.t-files td:nth-of-type(1)::before{content:"Area"}
+.t-files td:nth-of-type(2)::before{content:"State"}
+.t-files td:nth-of-type(3)::before{content:"Source"}
+.t-files td:nth-of-type(4)::before{content:"Lines"}
+.t-files td:nth-of-type(5)::before{content:"Authors on the team"}
+.t-files td:nth-of-type(6)::before{content:"Exercises"}
+.t-area-files td:nth-of-type(1)::before{content:"State"}
+.t-area-files td:nth-of-type(2)::before{content:"Authors on the team"}
+.t-area-files td:nth-of-type(3)::before{content:"Written by AI agents"}
+.t-area-files td:nth-of-type(4)::before{content:"Last change by a person"}
+.t-area-files td:nth-of-type(5)::before{content:"Imported by"}
+.t-area-files td:nth-of-type(6)::before{content:"Lines"}
+.t-found td:nth-of-type(1)::before{content:"Why it must not fail"}
+.t-found td:nth-of-type(2)::before{content:"Files that depend on it"}
+.t-found td:nth-of-type(3)::before{content:"Fixes and reverts, 90 days"}
+.t-found td:nth-of-type(4)::before{content:"Proven people"}
+.t-found td:nth-of-type(5)::before{content:"Status"}
+[class^="t-"] td:nth-of-type(n){text-align:left}
+.centre{margin:0}
+.centre::before,.centre::after{display:none}
 }

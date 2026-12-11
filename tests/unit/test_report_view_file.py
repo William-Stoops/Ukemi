@@ -158,3 +158,23 @@ def test_next_says_how_drills_weigh_the_file():
     assert view.next_line(area("Billing", status=Status.NONE)) == (
         'Add "billing/**" to critical_paths if billing must not fail.'
     )
+
+
+def test_the_subtitle_of_what_depends_on_it_appears_only_with_importers():
+    assert view.importers_line(facts(importers=("src/a.py",)), "invoice.py") == (
+        "These files import invoice.py."
+    )
+    assert view.importers_line(facts(), "invoice.py") is None
+    assert view.importers_line(None, "invoice.py") is None
+
+
+def test_the_breadcrumb_skips_an_area_that_is_the_file_itself():
+    billing = area("Billing").area
+    assert view.crumbs(billing, "m.py", "src/billing/m.py") == (
+        ("Overview", "overview"), ("Billing", "area-billing"), ("m.py", None),
+    )  # fmt: skip
+    single = Area("src/__main__.py", "__main__.py", "__main__.py", "main-py",
+                  ("src/__main__.py",), ("src/__main__.py",))  # fmt: skip
+    assert view.crumbs(single, "__main__.py", "src/__main__.py") == (
+        ("Overview", "overview"), ("__main__.py", None),
+    )  # fmt: skip

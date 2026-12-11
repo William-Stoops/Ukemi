@@ -28,6 +28,12 @@ All notable changes to this project are documented here. The format follows
   URL's fragment, with the same Content Security Policy and no network request. The command now
   prints `wrote {out}: {a} areas, {c} must not fail, {h} of them hold`, then names the declared
   areas that match no module and the globs an earlier area keeps.
+- `scripts/demo_report.py` writes the report of a synthetic trading desk close to the mockups:
+  a year of history by fictitious people, agent commits, fixes and a revert, a team that lost
+  the two main authors of routing, and made-up drill results (report-design.md, 10).
+- The page of a repository of 2 000 modules weighs under 5 MB, held by a test: shapes used many
+  times are defined once, phone labels come from the stylesheet, and the views carry no line
+  break between their tags.
 
 - What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
   a year, its last change by a person and whether that person is on the team, who imports it
@@ -383,6 +389,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The report's architecture map gives each edge its own lane between columns and its own
+  ports, and carries long edges along channels between rows: no edge crosses a box, and two
+  edges toward different targets never share a segment, held by a property test.
+- The report's wording, after review: the overview's title never calls a suggested area
+  "yours" (`{k} of the {n}`, `all {n}`, `each of the {n}`); the header reads `{repo}, team of
+  {k}, {date}.`; an area neither confirmed nor suggested shows `Where it sits` even with two
+  signals; a file no one imports has no `These files import` line; the breadcrumb of a file
+  that is its own area is `Overview / {file}`; and without a confirmed area the command prints
+  `{s} suggested as must not fail`.
 - `ukemi report` on a repository without `.ukemi.yml` took `.` as its only source, so in a
   `src/` layout `src/pkg/a.py` was named `src.pkg.a` and no import resolved: on the Ukemi
   repository the import graph had 0 links instead of 322. The report now finds the sources

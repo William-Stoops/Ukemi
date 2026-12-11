@@ -68,7 +68,8 @@ def test_the_page_holds_no_forbidden_pattern_and_no_identity(repo, tmp_path):
     out = tmp_path / "report.html"
     result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    assert re.search(r"wrote .*: \d+ areas?, \d+ must not fail, \d+ of them hold", result.output)
+    # Nothing is confirmed in critical_paths: the command calls suggestions suggestions.
+    assert re.search(r"wrote .*: \d+ areas?, \d+ suggested as must not fail\n", result.output)
     assert f"\n  {PAIR}\n" in result.output  # for the person who runs it, never on the page
     page = out.read_text(encoding="utf-8")
     assert page.startswith("<!DOCTYPE html>")
@@ -175,3 +176,21 @@ def test_without_a_configuration_or_a_layout_the_report_keeps_the_whole_reposito
 
 def _digest(text):
     return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+
+def test_a_page_of_2000_modules_weighs_under_5_mb():
+    # report-design.md, section 1: the target, on a synthetic repository of 2 000 modules.
+    now = datetime(2026, 12, 11, 12, tzinfo=UTC)
+    tree = {
+        f"big/pkg{p}/mod{m}.py": f"from big.pkg{(p + 1) % 20} import mod{(m + 1) % 100}\n\n\n"
+        "def f(x):\n    return x + 1\n"
+        for p in range(20)
+        for m in range(100)
+    }
+    created = tuple(FileChange(path, ChangeKind.ADDED, 5, 0) for path in tree)
+    commit = AuthoredCommit("s1", now, "Ada", "ada@x.io", (), created)
+    history = FakeHistory((commit,), {"HEAD": tree, "s1": tree})
+    request = ReportRequest(Path("/repo"), "big", ReportSettings(), None, (), now)
+    page = render_page(BuildReport(history).execute(request), "1.0")
+    assert page.count('class="view file"') == 2000
+    assert len(page.encode("utf-8")) < 5_000_000

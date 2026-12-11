@@ -247,9 +247,31 @@ class MonthChart:
 
 
 CHART: Final = (420.0, 200.0)
+CHART_MONTHS: Final = 6
 _CHART_TOP: Final = 24.0  # room for the totals
 _CHART_BOTTOM: Final = 26.0  # room for the months
 _CHART_BAR: Final = 34.0
+
+
+@dataclass(frozen=True, slots=True)
+class ChartAxis:
+    """The axis every file's chart shares: its base line and its months, drawn once."""
+
+    width: float
+    height: float
+    base: float
+    months: tuple[tuple[float, str], ...]  # the centre of each bar and its month
+
+
+def chart_axis(now: datetime, size: tuple[float, float] = CHART) -> ChartAxis:
+    """The six months that end with the month of ``now``, under the centre of each bar."""
+    width, height = size
+    step = width / CHART_MONTHS
+    months = tuple(
+        (round(index * step + step / 2, 2), MONTHS[months_ago(now, ago).month - 1])
+        for index, ago in enumerate(range(CHART_MONTHS - 1, -1, -1))
+    )
+    return ChartAxis(width, height, height - _CHART_BOTTOM, months)
 
 
 def month_chart(bars: Sequence[Bar], size: tuple[float, float] = CHART) -> MonthChart:

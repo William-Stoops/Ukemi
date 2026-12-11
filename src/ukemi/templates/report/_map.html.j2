@@ -1,6 +1,6 @@
 {% set m = page.map %}
-<section class="view" id="map" aria-labelledby="map-title" data-title="Ukemi report: {{ page.repo }}, Architecture">
-<h1 id="map-title" tabindex="-1">{{ m.title }}</h1>
+<section class="view" id="map">
+<h1>{{ m.title }}</h1>
 <p class="lead">{{ T.map_subtitle }}</p>
 <section class="ruled" aria-labelledby="map-heading">
 <div class="heading-row"><h2 id="map-heading">{{ T.map_heading }}</h2>{% if m.note %}<p class="note small">{{ m.note }}</p>{% endif %}</div>
@@ -44,10 +44,10 @@
 {% for sentence in m.links %}<li>{{ sentence }}</li>{% endfor %}
 </ul>
 <ul class="legend">
-<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[0] }}</li>
-<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3" stroke-dasharray="6 4"/></svg>{{ LEGEND[1] }}</li>
-<li><svg width="28" height="16" aria-hidden="true" focusable="false"><path d="M1 8H27" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[2] }}</li>
-<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="0" y="10" width="28" height="6" fill="{{ C.AMBER }}"/></svg>{{ LEGEND[3] }}</li>
+<li><svg width="28" height="16" aria-hidden="true"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[0] }}</li>
+<li><svg width="28" height="16" aria-hidden="true"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3" stroke-dasharray="6 4"/></svg>{{ LEGEND[1] }}</li>
+<li><svg width="28" height="16" aria-hidden="true"><path d="M1 8H27" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[2] }}</li>
+<li><svg width="28" height="16" aria-hidden="true"><rect x="0" y="10" width="28" height="6" fill="{{ C.AMBER }}"/></svg>{{ LEGEND[3] }}</li>
 </ul>
 {% else %}
 <p class="sub">No area to draw yet.</p>
@@ -57,19 +57,19 @@
 <section class="ruled" aria-labelledby="found-title">
 <h2 id="found-title">What Ukemi found</h2>
 <p class="sub">{{ T.found_subtitle }}</p>
-<table class="found">
+<table class="t-found">
 <caption class="hidden">What Ukemi found</caption>
-<thead><tr><th scope="col">Area</th><th scope="col">Why it must not fail</th><th scope="col" class="number">Files that depend on it</th><th scope="col" class="number">Fixes and reverts, 90 days</th><th scope="col">Proven people</th><th scope="col">Status</th></tr></thead>
+<thead><tr><th scope="col">Area</th><th scope="col">Why it must not fail</th><th scope="col">Files that depend on it</th><th scope="col">Fixes and reverts, 90 days</th><th scope="col">Proven people</th><th scope="col">Status</th></tr></thead>
 <tbody>
 {% for row in m.found %}
 {% set r = row.area %}
 <tr>
-<th scope="row" data-label="Area"><a href="#area-{{ r.slug }}">{{ r.name }}{{ c.chevron() }}</a></th>
-<td data-label="Why it must not fail">{{ row.why }}</td>
-<td data-label="Files that depend on it" class="number">{{ row.dependents }}</td>
-<td data-label="Fixes and reverts, 90 days" class="number">{{ row.fixes }}</td>
-<td data-label="Proven people">{% if r.proven is not none %}<strong>{{ r.proven }}</strong> of {{ r.tried }}{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
-<td data-label="Status">{% if row.fold %}
+<th scope="row"><a class="go" href="#area-{{ r.slug }}">{{ r.name }}</a></th>
+<td>{{ row.why }}</td>
+<td>{{ row.dependents }}</td>
+<td>{{ row.fixes }}</td>
+<td>{% if r.proven is not none %}<span><strong>{{ r.proven }}</strong> of {{ r.tried }}</span>{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
+<td>{% if row.fold %}
 <details>
 <summary>Confirm or dismiss</summary>
 <p>{{ row.fold.confirm }}</p>

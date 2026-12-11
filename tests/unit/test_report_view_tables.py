@@ -17,7 +17,7 @@ def with_figures(report, **changes):
 
 
 def test_the_header_names_the_repository_the_team_and_the_date():
-    assert tables.header("desk", 14, NOW) == "desk, team of 14. 11 December 2026."
+    assert tables.header("desk", 14, NOW) == "desk, team of 14, 11 December 2026."
 
 
 def test_a_row_shows_passes_only_for_a_measured_area():

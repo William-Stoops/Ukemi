@@ -56,14 +56,17 @@ where to act, and why Ukemi says so. Three principles follow:
 
 - **JavaScript** is optional. It adds:
   - each view's tab title;
-  - the focus on the open view's `<h1>`, which has `tabindex="-1"`;
+  - the focus on the open view's `<h1>`, to which it gives `tabindex="-1"`: only the script
+    focuses it;
   - the `Copy` buttons;
   - the map's tooltips.
 - **Title.** `<title>` is `Ukemi report: {repo}`; the script appends `, {Area}` or `, {file}` for
   an area or a file view.
 - **Print** shows the open view.
 - **Weight.** It is measured on a synthetic repository of 2 000 modules, with a target under
-  5 MB.
+  5 MB: 4.996 MB on 11 December 2026, 2.5 KB per file view at most. Shapes used many times
+  (balls, figures, hatching, the months of the file charts) are SVG symbols and patterns defined
+  once; the line breaks between the tags of the views are left out.
 
 ## 2. The command
 
@@ -73,8 +76,10 @@ where to act, and why Ukemi says so. Three principles follow:
   wrote {out}: {a} areas, {c} must not fail, {h} of them hold
   ```
 
-  - `{c}` counts the confirmed areas, or the suggested ones when none is confirmed.
-  - `{h}` counts those whose verdict is measured `holds`.
+  - `{c}` counts the confirmed areas, and `{h}` those of them whose verdict is measured
+    `holds`.
+  - Without a confirmed area, a suggestion is not a decision: `wrote {out}: {a} areas, {s}
+    suggested as must not fail`.
 - **Trailers.** As before, it then lists the `Co-authored-by` trailers that name no known agent.
 - **Declared areas** (Q-36). It names:
   - each declared area that matches no module;
@@ -100,10 +105,11 @@ where to act, and why Ukemi says so. Three principles follow:
   - The current tab is bold, underlined by 3 px of INK, with `aria-current="page"`. It is
     `Overview` for the area and file views.
   - The other tab is in SUB.
-- **Right,** in 13 px SUB: `{repo}, team of {k}. {date}.`
+- **Right,** in 13 px SUB: `{repo}, team of {k}, {date}.` (a full stop after `{k}` read as `1.11`).
 - **Rule:** a 1 px RULE line runs under the header.
 - **Breadcrumb,** in the area and file views only, under the header: `Overview / {Area}`, then
-  `Overview / {Area} / {file}`. The separator `/` is in LINE, with `aria-hidden`.
+  `Overview / {Area} / {file}`, or `Overview / {file}` when the area is that one file. The
+  separator `/` is in LINE, drawn by the stylesheet with an empty alternative text.
 
 ## 4. Overview
 
@@ -131,8 +137,12 @@ Mockups 01, and 05 for the first report.
 | `N1` is not empty | `{A} rests on one proven person.`; from 2: `{k} {noun} rest on one proven person each.` |
 | All measured, all hold | `Every critical area has 2 or more proven people.` (`Every suggested area…`) |
 | At least one measured, and those hold | `Every critical area measured so far has 2 or more proven people.` |
-| None measured; `k` areas estimated `nobody` or `one`; `k > 0` | `Git suggests that {k} of your {n} {noun} rest on one person or on no one.` |
-| None measured, `k = 0` | `Git suggests that each of your {n} {noun} has 2 or more key authors on the team.` |
+| None measured, `n = 1` | `Git suggests that the {noun} rests on one person or on no one.`, or `… has 2 or more key authors on the team.` when `k = 0`, `{noun}` in the singular |
+| None measured, `k = n` | `Git suggests that all {n} {noun} rest on one person or on no one.` |
+| None measured; `k` areas estimated `nobody` or `one`; `k > 0` | `Git suggests that {k} of the {n} {noun} rest on one person or on no one.` |
+| None measured, `k = 0` | `Git suggests that each of the {n} {noun} has 2 or more key authors on the team.` |
+
+A suggested area is not yet the CTO's: these titles never say `your`.
 
 **Subtitle** (18 px, SUB):
 
@@ -352,8 +362,9 @@ and its text in SUB:
 
 - **No signal, confirmed:** the block is titled `Marked in .ukemi.yml`, with the text `You listed
   it in critical_paths.`
-- **Neither confirmed nor suggested:** the block is called `Where it sits`, and says
-  `{dependents} files outside {area} import it.`
+- **Neither confirmed nor suggested,** whatever its signals (an area past the 5 suggestions has
+  two): the column is called `Where it sits`, and its one block says `{dependents} files
+  outside {area} import it.`
 
 ### 5.4 Files
 
@@ -513,7 +524,8 @@ Each sits under a 2 px INK rule.
 **`Lines changed each month`:**
 - **Bars:** 6 stacked bars, `People` in BLUE at the bottom and `AI agents` in AGENT above,
   2 px apart.
-- **Labels:** the total above each bar in 13 px SUB, and the month under the axis.
+- **Labels:** the total above each bar in 13 px SUB, and the month under the axis; a month
+  without a change has no bar, so no total.
 - **Legend:** right of the heading.
 - **Under the chart:** `Since {date}, people wrote {x} of the {y} changed lines.`, with the same
   `{date}` and the same changes as the subtitle; nothing when `y = 0`. A hidden table gives the
@@ -536,7 +548,8 @@ Each sits under a 2 px INK rule.
 
 ### 7.3 What depends on it
 
-**Heading:** `What depends on it`, with the subtitle `These files import {file}.`
+**Heading:** `What depends on it`, with the subtitle `These files import {file}.` when a file
+imports it; no subtitle otherwise, which would contradict `No file imports it.`
 
 **One row, from left to right:**
 - the column `Imported by {n} files`: 5 paths at most, then `and {k} more`;
@@ -631,7 +644,8 @@ All in SVG, with their sizes in attributes, never in a style.
 - **AI bar:** 8 px, BLUE for people and AGENT for agents, 2 px apart, with the percentage on the
   right over 36 px.
 - **Dashboard belt:** 6 px, solid, or hatched in grey.
-- **Chevron of table links:** a 12 px SVG, with a stroke of 2.4 INK.
+- **Chevron of table links:** 12 px, with a stroke of 2.4 INK, drawn by the stylesheet so that
+  a row does not repeat it.
 
 ### 8.4 Responsive layout and accessibility
 
@@ -639,8 +653,9 @@ All in SVG, with their sizes in attributes, never in a style.
 - From 1024 px, pairs of sections sit side by side.
 - From 720 to 1023 px, they are stacked.
 - Under 720 px:
-  - every table row becomes a block, with `display: block` on `tr` and `td`, and the column's
-    name from `td::before { content: attr(data-label) }`;
+  - every table row becomes a block, with `display: block` on `tr`, each cell a line with the
+    column's name before it, given by the stylesheet for each table (`td:nth-of-type(n)::before`)
+    rather than by an attribute on every cell;
   - the dashboard shows two columns per row;
   - the map scrolls sideways.
 
