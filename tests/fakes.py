@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from pydantic import BaseModel
 
 from ukemi.adapters._llm_common import OutputInvalidError, invalid_after_repair, parse_output
+from ukemi.domain.authorship import AuthoredCommit
 from ukemi.domain.costs import TokenUsage
 from ukemi.domain.errors import UkemiError
 from ukemi.ports.llm import Completion, RenderedPrompt
@@ -89,3 +91,15 @@ class ServedModels:
         if self._error is not None:
             raise self._error
         return self._models
+
+
+@dataclass
+class FakeHistory:
+    """``History`` that returns the commits it was given, oldest first, whatever the ref."""
+
+    commits_given: tuple[AuthoredCommit, ...] = ()
+    calls: list[tuple[Path, str]] = field(default_factory=list)
+
+    def commits(self, repo: Path, ref: str = "HEAD") -> tuple[AuthoredCommit, ...]:
+        self.calls.append((repo, ref))
+        return self.commits_given
