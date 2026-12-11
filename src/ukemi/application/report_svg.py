@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from ukemi.application.report_text import MONTH_NAMES, percent
+from ukemi.application.report_text import MONTH_NAMES, months_ago, percent
 from ukemi.application.report_view import NONE, tooltip
 from ukemi.domain.knowledge import State
 from ukemi.domain.priority import Source
@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
     from datetime import datetime
 
+    from ukemi.application.report_view_file import Bar
     from ukemi.domain.priority import Assessment
     from ukemi.domain.treemap import Rect
 
@@ -163,3 +164,263 @@ def curve_view(
     line = " ".join(f"{p.x:.2f},{p.y:.2f}" for p in points if p.y is not None)
     rules = tuple((top + (1 - level) * plot, f"{percent(level)}%") for level in (0.0, 0.5, 1.0))
     return CurveView(width, height, left, right, points, line, rules)
+
+
+# The components of version 2 (report-design.md, 8.3). Sizes are SVG attributes, never styles.
+
+PALETTE: Final = {
+    "INK": "#14213d",
+    "SUB": "#4b5870",
+    "RULE": "#dfe4ec",
+    "PANEL": "#f4f6fa",
+    "LINE": "#9aa4b2",
+    "BORDER": "#c2c9d4",
+    "BLUE": "#1f5fd1",
+    "AMBER": "#f5b301",
+    "AMBER_STROKE": "#b07d00",
+    "ORANGE": "#e8590c",
+    "RED": "#c81e5a",
+    "AGENT": "#7a8699",
+    "WHITE": "#ffffff",
+}
+HATCH_TINTS: Final = ("#c9dafa", "#fde7a6", "#c98f00", "#fbd3bd", "#f6cddc", "#e6e9ef")
+STATE_FILL: Final = {
+    State.WELL_KNOWN: PALETTE["BLUE"],
+    State.FRAGILE: PALETTE["AMBER"],
+    State.BARELY_KNOWN: PALETTE["ORANGE"],
+    State.NOBODY_KNOWS: PALETTE["RED"],
+}
+STATE_STROKE: Final = STATE_FILL | {State.FRAGILE: PALETTE["AMBER_STROKE"]}
+HATCHES: Final = {  # tint and stroke of each state's hatching
+    State.WELL_KNOWN: ("#c9dafa", PALETTE["BLUE"]),
+    State.FRAGILE: ("#fde7a6", "#c98f00"),
+    State.BARELY_KNOWN: ("#fbd3bd", PALETTE["ORANGE"]),
+    State.NOBODY_KNOWS: ("#f6cddc", PALETTE["RED"]),
+}
+GREY_HATCH: Final = ("#e6e9ef", PALETTE["LINE"])
+STATE_ORDER: Final = (State.WELL_KNOWN, State.FRAGILE, State.BARELY_KNOWN, State.NOBODY_KNOWS)
+STATE_KEYS: Final = {
+    State.WELL_KNOWN: "well",
+    State.FRAGILE: "fragile",
+    State.BARELY_KNOWN: "barely",
+    State.NOBODY_KNOWS: "nobody",
+}
+GAP: Final = 2.0  # between the segments of a bar, and between people and agents
+BAR_WIDTH: Final = 140.0
+AI_WIDTH: Final = 96.0
+
+
+@dataclass(frozen=True, slots=True)
+class Ball:
+    """A Harvey ball of ``size``: its outline, and the sector, disc or slash inside."""
+
+    id: str
+    size: int
+    centre: float
+    radius: float
+    stroke: str
+    fill: str
+    dashed: bool
+    disc: bool
+    sector: str | None
+    slash: tuple[float, float, float, float] | None
+
+
+def ball(state: State, *, measured: bool, size: int) -> Ball:
+    """The ball of a state; an estimated one has the same shape in LINE, dashed."""
+    c = size / 2
+    r = c - 1.5
+    colour = STATE_STROKE[state] if measured else PALETTE["LINE"]
+    fill = STATE_FILL[state] if measured else PALETTE["LINE"]
+    sector = None
+    if state is State.FRAGILE:  # noon to six o'clock, clockwise
+        sector = f"M{c:g} {c - r:g}A{r:g} {r:g} 0 0 1 {c:g} {c + r:g}Z"
+    elif state is State.BARELY_KNOWN:  # noon to three o'clock
+        sector = f"M{c:g} {c:g}L{c:g} {c - r:g}A{r:g} {r:g} 0 0 1 {c + r:g} {c:g}Z"
+    slash = None
+    if state is State.NOBODY_KNOWS:
+        d = round(0.6 * r, 2)
+        slash = (c - d, c + d, c + d, c - d)
+    return Ball(
+        f"hb-{STATE_KEYS[state]}-{'m' if measured else 'e'}-{size}", size, c, r, colour, fill,
+        not measured, state is State.WELL_KNOWN, sector, slash,
+    )  # fmt: skip
+
+
+def balls() -> tuple[Ball, ...]:
+    """Every ball the page may use, defined once as a symbol."""
+    return tuple(
+        ball(state, measured=measured, size=size)
+        for size in (16, 14)
+        for measured in (True, False)
+        for state in STATE_ORDER
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class Figure:
+    """A person of width ``width``: its head and body (8.3)."""
+
+    id: str
+    width: int
+    height: int
+    head: tuple[float, float, float]
+    body: str
+
+
+def figure(width: int) -> Figure:
+    """The figure of width ``w`` and height ``round(1.25 w)``."""
+    h = round(1.25 * width)
+    left, right, shoulders = 0.18 * width, 0.82 * width, 0.52 * h
+    body = f"M{left:g} {h - 1}C{left:g} {shoulders:g} {right:g} {shoulders:g} {right:g} {h - 1}Z"
+    head = (width / 2, round(0.2 * h, 2), round(0.19 * width, 2))
+    return Figure(f"fig-{width}", width, h, head, body)
+
+
+@dataclass(frozen=True, slots=True)
+class Segment:
+    """A part of a bar by state: where it starts, how wide, and whether it is measured."""
+
+    x: float
+    width: float
+    state: State
+    measured: bool
+
+
+def state_bar(
+    parts: Sequence[tuple[State, Source, int]], width: float = BAR_WIDTH
+) -> tuple[Segment, ...]:
+    """The lines per state and source as segments of a bar, 2 px apart."""
+    total = sum(lines for _, _, lines in parts)
+    if not total:
+        return ()
+    room = width - GAP * (len(parts) - 1)
+    segments, x = [], 0.0
+    for state, source, lines in parts:
+        size = round(room * lines / total, 2)
+        segments.append(Segment(round(x, 2), size, state, source is Source.MEASURED))
+        x += size + GAP
+    return tuple(segments)
+
+
+def ai_bar(share: float, width: float = AI_WIDTH) -> tuple[float, float, float]:
+    """People's width, then the x and the width of agents' part, 2 px apart."""
+    if share <= 0:
+        return width, width, 0.0
+    if share >= 1:
+        return 0.0, 0.0, width
+    agents = round((width - GAP) * share, 2)
+    people = round(width - GAP - agents, 2)
+    return people, round(people + GAP, 2), agents
+
+
+@dataclass(frozen=True, slots=True)
+class ChartBar:
+    """One month of a file's chart: people at the bottom, agents above, the total on top."""
+
+    x: float
+    people_y: float
+    people_height: float
+    agents_y: float
+    agents_height: float
+    total_y: float
+    month: str
+    total: str
+
+
+@dataclass(frozen=True, slots=True)
+class MonthChart:
+    """`Lines changed each month` (7.2), in units of its `viewBox`."""
+
+    width: float
+    height: float
+    base: float
+    bar_width: float
+    bars: tuple[ChartBar, ...]
+
+
+CHART: Final = (360.0, 190.0)
+_CHART_TOP: Final = 24.0  # room for the totals
+_CHART_BOTTOM: Final = 26.0  # room for the months
+_CHART_BAR: Final = 34.0
+
+
+def month_chart(bars: Sequence[Bar], size: tuple[float, float] = CHART) -> MonthChart:
+    """Six stacked bars scaled to the busiest month; a month without change has none."""
+    width, height = size
+    base = height - _CHART_BOTTOM
+    plot = base - _CHART_TOP - GAP  # the gap between people and agents fits within the plot
+    busiest = max((b.people + b.agents for b in bars), default=0) or 1
+    step = width / max(1, len(bars))
+    drawn = []
+    for index, b in enumerate(bars):
+        people = plot * b.people / busiest
+        agents = plot * b.agents / busiest
+        gap = GAP if people and agents else 0.0
+        top = base - people - gap - agents
+        drawn.append(
+            ChartBar(
+                x=round(index * step + (step - _CHART_BAR) / 2, 2),
+                people_y=round(base - people, 2),
+                people_height=round(people, 2),
+                agents_y=round(top, 2),
+                agents_height=round(agents, 2),
+                total_y=round(top - 6, 2),
+                month=b.month,
+                total=b.total,
+            )
+        )
+    return MonthChart(width, height, base, _CHART_BAR, tuple(drawn))
+
+
+@dataclass(frozen=True, slots=True)
+class Dot:
+    """A numbered drill on the timeline; dots that would touch go one row up."""
+
+    x: float
+    y: float
+    number: int
+
+
+@dataclass(frozen=True, slots=True)
+class TimelineView:
+    """`Drills on {area}` (5.2): the last 6 months, monthly ticks and neutral dots."""
+
+    width: float
+    height: float
+    axis: float
+    left: float
+    right: float
+    ticks: tuple[tuple[float, str], ...]
+    dots: tuple[Dot, ...]
+
+
+TIMELINE: Final = (520.0, 96.0)
+DOT_RADIUS: Final = 11.0
+_TIMELINE_PAD: Final = 16.0
+_ROW: Final = 26.0
+
+
+def timeline_view(
+    days: Sequence[datetime], now: datetime, months: int, size: tuple[float, float] = TIMELINE
+) -> TimelineView:
+    """Place each drill's day between the first day ``months`` ago and ``now``."""
+    width, height = size
+    start = months_ago(now, months)
+    left, right = _TIMELINE_PAD, width - _TIMELINE_PAD
+    axis = height - 30
+
+    def at(when: datetime) -> float:
+        return round(left + (right - left) * (when - start) / (now - start), 2)
+
+    ticks = tuple(
+        (at(first), MONTHS[first.month - 1])
+        for first in (months_ago(now, k) for k in range(months, -1, -1))
+    )
+    dots: list[Dot] = []
+    for number, when in enumerate(days, start=1):
+        x = at(when)
+        crowded = dots and x - dots[-1].x < 2 * DOT_RADIUS + 2 and dots[-1].y == axis - _ROW + 6
+        y = axis - 2 * _ROW + 6 if crowded else axis - _ROW + 6
+        dots.append(Dot(x, y, number))
+    return TimelineView(width, height, axis, left, right, ticks, tuple(dots))

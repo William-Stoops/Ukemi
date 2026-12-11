@@ -5,7 +5,15 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
-from ukemi.application.report_text import both, count, long_date, percent, short_date, thousands
+from ukemi.application.report_text import (
+    both,
+    count,
+    long_date,
+    months_ago,
+    percent,
+    short_date,
+    thousands,
+)
 from ukemi.application.report_view_tables import RISK, STATE_LABELS, module_slug
 from ukemi.domain.continuity import MORE_THAN_THREE, Verdict
 from ukemi.domain.priority import Source
@@ -22,6 +30,7 @@ if TYPE_CHECKING:
 
 MAX_FIGURES: Final = 12
 MAX_DRILLS: Final = 6
+TIMELINE_MONTHS: Final = 6
 MAX_FILES: Final = 12
 KINDS: Final = {
     EntryKind.HTTP: "HTTP routes",
@@ -132,7 +141,7 @@ def band(report: AreaReport) -> Band:
 def timeline(report: AreaReport, layer: AreaLayer, now: datetime) -> tuple[Drill, ...]:
     """The drills of the last 6 months on the area, the 6 most recent, numbered (5.2)."""
     members = set(report.area.modules)
-    since = _months_ago(now, 6)
+    since = months_ago(now, TIMELINE_MONTHS)
     first: dict[str, datetime] = {}
     titles: dict[str, str] = {}
     people: dict[str, set[str]] = {}
@@ -153,13 +162,6 @@ def timeline(report: AreaReport, layer: AreaLayer, now: datetime) -> tuple[Drill
         )
         for i, e in enumerate(recent, start=1)
     )
-
-
-def _months_ago(now: datetime, months: int) -> datetime:
-    year, month = now.year, now.month - months
-    while month < 1:
-        year, month = year - 1, month + 12
-    return now.replace(year=year, month=month, day=1, hour=0, minute=0, second=0, microsecond=0)
 
 
 def next_steps(report: AreaReport) -> tuple[tuple[str, str], ...]:

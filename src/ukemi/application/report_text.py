@@ -61,3 +61,11 @@ def both(names: Sequence[str], *, shown: int = 3) -> str:
     if len(names) <= shown:
         return f"{', '.join(names[:-1])} and {names[-1]}"
     return f"{', '.join(names[: shown - 1])} and {len(names) - shown + 1} more"
+
+
+def months_ago(now: datetime, months: int) -> datetime:
+    """The first day of the month ``months`` before the month of ``now``, at midnight."""
+    year, month = now.year, now.month - months
+    while month < 1:
+        year, month = year - 1, month + 12
+    return now.replace(year=year, month=month, day=1, hour=0, minute=0, second=0, microsecond=0)

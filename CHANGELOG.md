@@ -20,6 +20,9 @@ All notable changes to this project are documented here. The format follows
   out, each box's lines and accessible label, the outside services with their libraries, the
   hidden list of links, and `What Ukemi found` with the lines that confirm or dismiss a
   suggested area.
+- The page's components as numbers (report-design.md, 6.2 and 8.3): Harvey balls, figures,
+  bars by state and by AI agents, the monthly chart of a file, the timeline of an area's drills,
+  and the map's bands, boxes and edges from its layout. Colours come from one palette.
 
 - What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
   a year, its last change by a person and whether that person is on the team, who imports it
