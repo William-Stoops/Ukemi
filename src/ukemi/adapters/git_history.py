@@ -8,6 +8,7 @@ and keeping it out of the delimited log output means no note can corrupt how com
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
@@ -52,7 +53,22 @@ class GitHistory:
         args += ["--find-renames", "--raw", "--numstat", "-z", _FORMAT, "--"]
         out = git(args, cwd=repo).stdout.decode("utf-8", errors="replace")
         notes = self._agent_lines(repo)
-        return tuple(_commit(chunk, notes) for chunk in out.split(_RECORD)[1:])
+        subjects = self._subjects(repo, ref)
+        return tuple(
+            replace(commit, subject=subjects.get(commit.sha, ""))
+            for commit in (_commit(chunk, notes) for chunk in out.split(_RECORD)[1:])
+        )
+
+    def _subjects(self, repo: Path, ref: str) -> dict[str, str]:
+        """The subject of each non-merge commit, read apart from the main log.
+
+        A subject is free text that may hold any separator but NUL, which git forbids in a
+        message: one NUL-separated record per commit keeps it from shifting other fields.
+        """
+        args = ["log", safe_ref(ref), "--no-merges", "-z", "--format=%H%x1f%s", "--"]
+        out = git(args, cwd=repo).stdout.decode("utf-8", errors="replace")
+        records = (record.partition(_FIELD) for record in out.split("\x00") if record)
+        return {sha: subject for sha, _, subject in records}
 
     def files(self, repo: Path, ref: str = "HEAD") -> tuple[str, ...]:
         """The paths of every file in the tree of ``ref``."""
