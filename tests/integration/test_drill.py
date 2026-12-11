@@ -294,8 +294,10 @@ def test_the_script_hands_in_the_sources_and_both_times_in_one_zip(drill, tmp_pa
     assert answer.opened_at == datetime.fromisoformat(cloned.group(1))
     assert answer.opened_at <= answer.submitted_at <= datetime.now(UTC)
 
-    record = use_case.submit_answer(EXERCISE, answer, keys.secret, SALT).record
+    assert use_case.judged_answers(EXERCISE) == frozenset()
+    record = use_case.submit_answer(EXERCISE, answer, keys.secret, SALT, "ab" * 32).record
     assert (record.attempt, record.outcome) == (1, VerdictOutcome.PASSED)
+    assert use_case.judged_answers(EXERCISE) == {"ab" * 32}
     (carol,) = use_case.timelines(EXERCISE, SALT)
     assert carol.judgments[0].declared == ParticipantClock(answer.opened_at, answer.submitted_at)
     with pytest.raises(ConfigError, match="not 2026-W51-ffff"):

@@ -265,3 +265,21 @@ def test_the_key_is_ukemi_s_variable_or_the_provider_s_and_both_leave_the_enviro
     assert _api_key(("UKEMI_LLM_API_KEY", "OPENAI_API_KEY")) == "sk-ukemi"
     assert "OPENAI_API_KEY" not in os.environ
     assert "UKEMI_LLM_API_KEY" not in os.environ
+
+
+@pytest.mark.parametrize(
+    ("given", "message"),
+    [
+        (" , ", "no participant"),
+        ("alice,-bob", "invalid login"),
+        ("alice,operator", "self-test"),
+        ("alice,Alice", "twice"),
+    ],
+)
+def test_drill_new_checks_its_participants_before_generating(given, message):
+    from ukemi.cli import _logins
+    from ukemi.domain.errors import ConfigError
+
+    with pytest.raises(ConfigError, match=message):
+        _logins(given)
+    assert _logins(" alice, bob-2 ") == ("alice", "bob-2")
