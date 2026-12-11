@@ -113,6 +113,7 @@ REVIEW_OK = {
     "r4_realism": 3,
     "r5_size": 2,
     "r6_no_leak": 3,
+    "r7_no_hint": 3,
     "verdict": "accept",
     "reasons": [],
 }
@@ -122,6 +123,8 @@ REVIEW_KO = {
     "verdict": "reject",
     "reasons": ["the ticket does not say what happens below zero"],
 }
+# Accepted, yet R7 at 1: the ticket says where to change the code (Q-34).
+REVIEW_HINT = {**REVIEW_OK, "r7_no_hint": 1, "reasons": ["it names the module and the steps"]}
 # P1's order, the third estimated medium: a target of medium tries it first.
 SIZED = {
     "ideas": [*IDEAS["ideas"][:2], idea("Reject negative amounts", lines=25), *IDEAS["ideas"][3:]]
@@ -216,9 +219,9 @@ def test_first_valid_candidate_wins(tmp_path):
     assert "+    return min(n, LIMIT + 1)" in change.reference.diff
     assert change.reference.lines_changed == 5  # one line removed, four added
     assert change.exercise_id.startswith("2026-W51-")
-    assert change.prompt_versions == {f"P{i}": 1 for i in range(1, 8)}
+    assert change.prompt_versions == {f"P{i}": 1 for i in range(1, 8)} | {"P4": 2, "P6": 2}
     assert change.ticket.title == TICKET["title"]
-    assert change.review_scores == {"R1": 3, "R2": 3, "R3": 3, "R4": 3, "R5": 2, "R6": 3}
+    assert change.review_scores == {"R1": 3, "R2": 3, "R3": 3, "R4": 3, "R5": 2, "R6": 3, "R7": 3}
     assert change.blind_solve == "passed"
     assert change.debrief.startswith("The reference raises")
     assert [p.id for p in scripted.prompts] == ["P1", "P2", "P3", "P4", "P6", "P7", "P5"]
@@ -330,6 +333,7 @@ def test_the_run_report_counts_repair_calls_per_stage(tmp_path):
     [
         ([LEAKY_TICKET], "write_ticket", "C9"),
         ([TICKET, REVIEW_KO], "review", "C10"),
+        ([TICKET, REVIEW_HINT], "review", "C10"),
     ],
 )
 def test_ticket_leaks_and_review_rejections_discard_the_candidate(
@@ -447,7 +451,10 @@ def test_a_validated_change_publishes_with_its_generation_metadata(tmp_path):
     seal = json.loads(crypto.unseal(sealed, keys.secret))
     assert seal["generation"]["provider"] == "anthropic"
     assert seal["generation"]["model"] == "scripted-model"
-    assert seal["generation"]["prompt_versions"] == {f"P{i}": 1 for i in range(1, 8)}
+    assert seal["generation"]["prompt_versions"] == {f"P{i}": 1 for i in range(1, 8)} | {
+        "P4": 2,
+        "P6": 2,
+    }
     assert seal["generation"]["blind_solve"] == "passed"
     assert seal["generation"]["cost_eur"] == pytest.approx(0.07)
     assert seal["hidden_tests"] == {HIDDEN_PATH: HIDDEN}

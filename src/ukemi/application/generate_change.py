@@ -41,7 +41,7 @@ from ukemi.prompts.schema import (
     HiddenTests,
     ProposedChanges,
     ReferenceEdits,
-    Review,
+    ReviewV2,
     Ticket,
 )
 
@@ -289,7 +289,7 @@ class _Loop:
 
     def _review(
         self, ticket: Ticket, files: tuple[tuple[str, str], ...], diff: str, candidate: int
-    ) -> Review:
+    ) -> ReviewV2:
         """P6 in a fresh context: the module alone, not the context pack of the run."""
         target = SourceFile(self.module, (self.tree / self.module).read_text(encoding="utf-8"))
         fresh = wrap(assemble(target, [], [], None, []), self.run_.nonce)
@@ -300,7 +300,7 @@ class _Loop:
                 hidden_files=files, reference_diff=diff,
             )  # fmt: skip
             review = self.llm.complete(
-                prompt, Review, temperature=spec.temperature,
+                prompt, ReviewV2, temperature=spec.temperature,
                 max_output_tokens=self.ceiling("P6"),
             ).output  # fmt: skip
             change_request.check_review(review.scores(), review.verdict)

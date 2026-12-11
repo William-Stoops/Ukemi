@@ -40,6 +40,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-31 | Output ceilings of reasoning models | Implemented, to confirm |
 | Q-32 | The client names a provider, not a model | Implemented, to confirm |
 | Q-33 | An exercise id for each generation | Implemented, to confirm |
+| Q-34 | A ticket that says what, not where or how | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -548,3 +549,45 @@ saved with the second, was accepted and judged against the second's hidden tests
 characters of sha256(seed + module path + nonce)>`, where the nonce is 128 random bits drawn
 for each generation, for example `2026-W51-a1b2`. Two generations of one draw are two
 exercises with two ids; publishing the same exercise again stays a no-op."
+
+## Q-34: A ticket that says what, not where or how
+
+**Ambiguity.** Section 9.3 asks P4 for a ticket with "context, expected behaviour, acceptance
+criteria, constraints", and the rubric of 9.4 checks that it does not reveal the implementation
+(R6). Neither forbids a ticket that names the module or the function to change, or that walks
+through the algorithm; P4 v1 forbade file paths only. On the pilot repository, the tickets said
+where to intervene and nearly described the algorithm, so an exercise no longer tested
+knowledge of the code, which R5 and the product's purpose ask for. R1, meanwhile, requires that
+everything the hidden tests check can be inferred from the ticket and the code: the ticket must
+give the interface the tests call.
+
+The two meet when the tests import a public name the code does not define yet: from the code
+alone, a developer cannot know which module must export it, and naming the module contradicts
+"never where". The code resolves it in favour of R1: the import path of such a new public name is
+part of the interface, and nothing more about where it lives.
+
+**What the code does.**
+
+- P4 v2 writes the ticket as a colleague or a product manager would: the need and why, the
+  expected behaviour from outside, acceptance criteria, constraints, and the public interface
+  the hidden tests call (names, parameters and defaults, return values, exceptions; the import
+  path of a public name not defined yet). It never names the file or module to change, an
+  internal function, class, method, variable or helper, nor a test, and never describes the
+  approach (algorithm, data structure, steps, code).
+- P6 v2 adds R7, no hint, scored before the verdict: 1 when the ticket names the file, module
+  or internal code to change or describes the approach, 2 when it only narrows down the area or
+  the approach, 3 when it gives the need and the public interface only. The rule of 9.4 is
+  unchanged (every criterion at least 2), so a ticket scored 1 is rejected (check C10).
+- `bench/rubric.md`, the human version of the rubric, gains R7, so that P6 can still be compared
+  with human reviewers (H1).
+- The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions were
+  compared with v1 on three generations on boltons only, which is not the gate.
+
+**Proposed change (9.3, 9.4 and 9.5).** In 9.3, P4 returns "a ticket in Markdown that states
+the need, the expected behaviour and the public interface the hidden tests call (names,
+parameters, return values, exceptions; the import path of a public name the code does not define
+yet), acceptance criteria and constraints; it never names the module or internal code to change,
+nor the approach". In 9.4, add "R7 | No hint | Does the ticket leave the developer to find where
+and how to change the code? The public interface the tests call is not a hint." In 9.5, state
+that until the golden set exists, a new prompt version is compared with the previous one on at
+least three generations of a bench repository, read by a human.
