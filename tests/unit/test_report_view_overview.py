@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from tests.unit.area_reports import area, layer
 from ukemi.application import report_view_overview as overview
+from ukemi.domain.areas import Shadowed
 from ukemi.domain.suggestion import Status
 
 ROUTING = area("Order routing", lines=900, tried=4, proven=0)
@@ -57,3 +60,22 @@ def test_suggested_areas_lead_only_when_none_is_confirmed():
 )
 def test_the_subtitle_says_what_the_figures_are(areas, expected):
     assert overview.subtitle(layer(*areas)) == expected
+
+
+def test_the_command_counts_the_areas_what_must_not_fail_and_what_holds():
+    built = layer(ROUTING, LEDGER, AUTH, area("Docs", status=Status.NONE))
+    assert overview.summary(built) == "4 areas, 3 must not fail, 1 of them hold"
+    assert overview.summary(layer(area("Docs", status=Status.SUGGESTED))) == (
+        "1 area, 1 must not fail, 0 of them hold"
+    )
+
+
+def test_the_command_names_unmatched_areas_and_shadowed_globs():
+    built = replace(
+        layer(LEDGER), unmatched=("Billing",), shadowed=(Shadowed("Risk", "src/desk/**", "Ledger"),)
+    )
+    assert overview.declaration_warnings(built) == (
+        'area "Billing" in .ukemi.yml matches no module: it is left off the page',
+        'area "Risk": "src/desk/**" also covers modules of "Ledger", declared before it, which '
+        "keeps them",
+    )

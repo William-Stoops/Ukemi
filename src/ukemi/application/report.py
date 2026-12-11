@@ -31,7 +31,6 @@ from ukemi.domain.priority import (
     Assessment,
     Source,
     assess,
-    look_first,
     monthly_samples,
     well_known_share,
 )
@@ -111,7 +110,6 @@ class Report:
     name: str
     now: datetime
     assessments: tuple[Assessment, ...]
-    look_first: tuple[Assessment, ...]
     share: float
     months: tuple[tuple[datetime, float | None], ...]  # None before the first commit
     team_size: int
@@ -152,7 +150,6 @@ class BuildReport:
             name=request.name,
             now=request.now,
             assessments=today,
-            look_first=look_first(today),
             share=well_known_share(today),
             months=tuple(months),
             team_size=len(team.people),

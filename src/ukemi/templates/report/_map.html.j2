@@ -1,0 +1,95 @@
+{% set m = page.map %}
+<section class="view" id="map" aria-labelledby="map-title" data-title="Ukemi report: {{ page.repo }}, Architecture">
+<h1 id="map-title" tabindex="-1">{{ m.title }}</h1>
+<p class="lead">{{ T.map_subtitle }}</p>
+<section class="ruled" aria-labelledby="map-heading">
+<div class="heading-row"><h2 id="map-heading">{{ T.map_heading }}</h2>{% if m.note %}<p class="note small">{{ m.note }}</p>{% endif %}</div>
+{% set d = m.drawing %}
+{% if d %}
+<p class="narrow small sub">{{ T.narrow }}</p>
+<div class="frame">
+<svg class="map" width="{{ d.width }}" height="{{ d.height }}" viewBox="{{ d.left }} 0 {{ d.width }} {{ d.height }}" role="group" aria-label="{{ T.map_heading }}">
+<defs>
+<marker id="map-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="{{ C.LINE }}"/></marker>
+<marker id="map-arrow-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 10 5 0 10Z" fill="{{ C.INK }}"/></marker>
+</defs>
+{% for b in d.bands %}
+<rect x="{{ b.x }}" y="0" width="{{ b.width }}" height="{{ d.height }}" fill="{{ C.PANEL if b.shaded else C.WHITE }}"/>
+<text x="{{ b.x + 12 }}" y="24" fill="{{ C.SUB }}" font-size="13" font-weight="700">{{ b.title }}</text>
+{% endfor %}
+{% for e in d.edges %}
+<polyline points="{{ e.points }}" fill="none" stroke="{{ C.INK if e.dark else C.LINE }}" stroke-width="{{ 3 if e.dark else 2 }}" marker-end="url(#map-arrow{{ '-dark' if e.dark else '' }})"/>
+{% endfor %}
+{% for p in d.areas %}
+{% set b = p.box %}
+<a class="node" href="#area-{{ b.slug }}" aria-label="{{ b.label }}" data-tip="{{ b.name }}">
+<rect x="{{ p.x }}" y="{{ p.y }}" width="{{ d.box_width }}" height="{{ d.box_height }}" fill="{{ C.WHITE }}" stroke="{{ C.INK if b.status.value != 'none' else C.BORDER }}" stroke-width="{{ 3 if b.status.value != 'none' else 1 }}"{% if b.status.value == 'suggested' %} stroke-dasharray="6 4"{% endif %}/>
+<rect x="{{ p.x }}" y="{{ p.y + d.box_height - 6 }}" width="{{ d.box_width }}" height="6" fill="{{ STATE_FILL[b.state] }}"/>
+<use href="#hb-{{ STATE_KEYS[b.state] }}-{{ 'm' if b.measured else 'e' }}-16" x="{{ p.x + 12 }}" y="{{ p.y + 11 }}" width="16" height="16"/>
+<text x="{{ p.x + 34 }}" y="{{ p.y + 24 }}" fill="{{ C.INK }}" font-size="15" font-weight="700">{{ p.name }}</text>
+<text x="{{ p.x + 12 }}" y="{{ p.y + 44 }}" fill="{{ C.SUB }}" font-size="13">{{ p.path }}</text>
+<text x="{{ p.x + 12 }}" y="{{ p.y + 62 }}" fill="{{ C.INK }}" font-size="13">{{ b.kinds or b.line }}</text>
+</a>
+{% endfor %}
+{% for p in d.categories %}
+<g class="node">
+<rect x="{{ p.x }}" y="{{ p.y }}" width="{{ d.box_width }}" height="{{ d.box_height }}" fill="{{ C.PANEL }}" stroke="{{ C.LINE }}" stroke-width="1" stroke-dasharray="4 3"/>
+<text x="{{ p.x + 12 }}" y="{{ p.y + 30 }}" fill="{{ C.INK }}" font-size="15" font-weight="700">{{ p.box.label }}</text>
+<text x="{{ p.x + 12 }}" y="{{ p.y + 52 }}" fill="{{ C.SUB }}" font-size="13">{{ p.libraries }}</text>
+</g>
+{% endfor %}
+</svg>
+</div>
+<ul class="hidden">
+{% for sentence in m.links %}<li>{{ sentence }}</li>{% endfor %}
+</ul>
+<ul class="legend">
+<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[0] }}</li>
+<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="25" height="13" fill="{{ C.WHITE }}" stroke="{{ C.INK }}" stroke-width="3" stroke-dasharray="6 4"/></svg>{{ LEGEND[1] }}</li>
+<li><svg width="28" height="16" aria-hidden="true" focusable="false"><path d="M1 8H27" stroke="{{ C.INK }}" stroke-width="3"/></svg>{{ LEGEND[2] }}</li>
+<li><svg width="28" height="16" aria-hidden="true" focusable="false"><rect x="0" y="10" width="28" height="6" fill="{{ C.AMBER }}"/></svg>{{ LEGEND[3] }}</li>
+</ul>
+{% else %}
+<p class="sub">No area to draw yet.</p>
+{% endif %}
+</section>
+{% if m.found %}
+<section class="ruled" aria-labelledby="found-title">
+<h2 id="found-title">What Ukemi found</h2>
+<p class="sub">{{ T.found_subtitle }}</p>
+<table class="found">
+<caption class="hidden">What Ukemi found</caption>
+<thead><tr><th scope="col">Area</th><th scope="col">Why it must not fail</th><th scope="col" class="number">Files that depend on it</th><th scope="col" class="number">Fixes and reverts, 90 days</th><th scope="col">Proven people</th><th scope="col">Status</th></tr></thead>
+<tbody>
+{% for row in m.found %}
+{% set r = row.area %}
+<tr>
+<th scope="row" data-label="Area"><a href="#area-{{ r.slug }}">{{ r.name }}{{ c.chevron() }}</a></th>
+<td data-label="Why it must not fail">{{ row.why }}</td>
+<td data-label="Files that depend on it" class="number">{{ row.dependents }}</td>
+<td data-label="Fixes and reverts, 90 days" class="number">{{ row.fixes }}</td>
+<td data-label="Proven people">{% if r.proven is not none %}<strong>{{ r.proven }}</strong> of {{ r.tried }}{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
+<td data-label="Status">{% if row.fold %}
+<details>
+<summary>Confirm or dismiss</summary>
+<p>{{ row.fold.confirm }}</p>
+{{ c.copy("confirm-" ~ r.slug, row.fold.lines|join("\n")) }}
+<p>{{ row.fold.dismiss }}</p>
+</details>
+{% else %}<span class="sub">In critical_paths</span>{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+{% endif %}
+<section class="ruled" aria-labelledby="decides-title">
+<h2 id="decides-title">How Ukemi decides an area must not fail</h2>
+<div class="signals">
+{% for title, text, source in SIGNALS %}
+<div class="signal"><p class="strong">{{ title }}</p><p>{{ text }}</p><p class="small sub">{{ source }}</p></div>
+{% endfor %}
+</div>
+<p>{{ T.decides }}</p>
+</section>
+</section>

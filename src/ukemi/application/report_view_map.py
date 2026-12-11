@@ -79,6 +79,7 @@ class AreaBox:
     line: str
     kinds: str | None  # the third line of an entry area that is neither confirmed nor suggested
     state: State
+    measured: bool  # whether the state is measured, for its ball
     status: Status
     label: str  # the link's `aria-label`
 
@@ -178,7 +179,7 @@ def _box(report: AreaReport) -> AreaBox:
         label += ", must not fail"
     return AreaBox(
         area.key, area.name, area.slug, area.display_path, line, kinds, figures.state,
-        report.status, label,
+        figures.state_measured, report.status, label,
     )  # fmt: skip
 
 

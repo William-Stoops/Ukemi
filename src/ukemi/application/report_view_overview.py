@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
-from ukemi.application.report_text import either
+from ukemi.application.report_text import count, either
 from ukemi.domain.continuity import Verdict
 from ukemi.domain.suggestion import Status
 
@@ -98,3 +98,26 @@ def _measured(board: tuple[AreaReport, ...], verdict: Verdict) -> list[AreaRepor
     """The areas measured with that verdict, the largest first."""
     found = [r for r in board if r.continuity.measured and r.continuity.verdict is verdict]
     return sorted(found, key=lambda r: (-r.figures.lines, r.area.key))
+
+
+def summary(layer: AreaLayer) -> str:
+    """What the command prints after the file's path (report-design.md, 2)."""
+    board = layer.dashboard
+    holding = sum(
+        1 for r in board if r.continuity.measured and r.continuity.verdict is Verdict.HOLDS
+    )
+    return f"{count(len(layer.areas), 'area')}, {len(board)} must not fail, {holding} of them hold"
+
+
+def declaration_warnings(layer: AreaLayer) -> tuple[str, ...]:
+    """The declared areas that match no module, and the globs an earlier area shadows (Q-36)."""
+    unmatched = tuple(
+        f'area "{name}" in .ukemi.yml matches no module: it is left off the page'
+        for name in layer.unmatched
+    )
+    shadowed = tuple(
+        f'area "{s.area}": "{s.glob}" also covers modules of "{s.kept_by}", declared before it, '
+        "which keeps them"
+        for s in layer.shadowed
+    )
+    return unmatched + shadowed

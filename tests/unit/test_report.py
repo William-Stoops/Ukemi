@@ -72,7 +72,6 @@ def test_git_alone_gives_estimates_importance_and_the_twelve_months():
     assert (a.estimate.knowers, a.estimate.remembering) == (2, 1)  # alice forgets, bob remembers
     assert (b.state, b.estimate.knowers) == (State.FRAGILE, 1)  # alice, carol's change an agent's
     assert (b.fan_in, b.churn, a.churn) == (1, 1, 2)
-    assert [x.path for x in report.look_first] == ["pkg/b.py", "pkg/a.py"]
     assert report.team_size == 2  # bob and alice changed code by hand in the last year
     assert (report.team_from_file, report.drilled_modules, report.measured_modules) == (
         False,

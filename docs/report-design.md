@@ -429,6 +429,7 @@ It sits under a 2 px INK rule.
     routing calls Database.`).
 - **Under 720 px:** the map scrolls sideways in its frame, with the line `Scroll sideways to see
   the whole map.`; the table that follows carries the same information.
+- **Without any area to draw:** `No area to draw yet.` in SUB.
 - **Legend:**
   - `Must not fail, confirmed`;
   - `Must not fail, suggested by Ukemi`;
@@ -722,7 +723,7 @@ The name of a real person never appears.
 - **Report:** `application/report.py` gains the areas and what the views need. It is cut into
   `report_areas.py` if it goes over 300 lines.
 - **View models:** one per view (`report_view_overview.py`, `report_view_map.py`,
-  `report_view_area.py`, `report_view_module.py`), and `report_text.py` for the shared helpers
+  `report_view_area.py`, `report_view_file.py`), and `report_text.py` for the shared helpers
   (counts, dates, thousands, the sentence form of areas).
 - **SVG:** `report_svg.py` (components, monthly chart, timeline) and `report_map_svg.py` (the
   map).

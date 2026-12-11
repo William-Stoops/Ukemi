@@ -1,4 +1,4 @@
-"""The report page as a file: what it must never contain (report-design.md, section 4)."""
+"""The report page as a file: what it must never contain (report-design.md, section 9)."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ from tests.conftest import git
 from tests.fakes import FakeHistory
 from ukemi.application.report import BuildReport, ReportRequest, ReportSettings
 from ukemi.application.report_page import render_page
+from ukemi.application.report_svg import HATCH_TINTS, PALETTE
 from ukemi.cli import app
 from ukemi.domain.authorship import AuthoredCommit, ChangeKind, FileChange
 from ukemi.domain.measurement import Attempt
@@ -23,7 +24,7 @@ pytestmark = pytest.mark.git
 
 AUTHORS = ("Ada Lovelace <ada@lovelace.example>", "Grace Hopper <grace@hopper.example>")
 PAIR = "Ken Thompson <ken@unix.example>"  # a co-author trailer that names no known agent
-COLOURS = {"#ffffff", "#0b1f3a", "#5b6b80", "#d5dce6", "#0e3d7e", "#257de0", "#84b9f3"}
+COLOURS = {*PALETTE.values(), *HATCH_TINTS}
 EMOJI = re.compile("[\U0001f000-\U0001faff☀-➿⬀-⯿]")
 FORBIDDEN = {
     "gradient": re.compile(r"gradient\(|<(linear|radial)Gradient", re.IGNORECASE),
@@ -37,7 +38,9 @@ FORBIDDEN = {
         re.IGNORECASE,
     ),
     "external": re.compile(r"https?://|<link\b|<img\b(?![^>]*src=\"data:)"),
-    "arrow": re.compile("→"),
+    "arrow": re.compile("\N{RIGHTWARDS ARROW}"),
+    "em dash": re.compile("\N{EM DASH}"),
+    "middle dot": re.compile("\N{MIDDLE DOT}"),
 }
 
 
@@ -65,7 +68,7 @@ def test_the_page_holds_no_forbidden_pattern_and_no_identity(repo, tmp_path):
     out = tmp_path / "report.html"
     result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    assert "2 modules" in result.output
+    assert re.search(r"wrote .*: \d+ areas?, \d+ must not fail, \d+ of them hold", result.output)
     assert f"\n  {PAIR}\n" in result.output  # for the person who runs it, never on the page
     page = out.read_text(encoding="utf-8")
     assert page.startswith("<!DOCTYPE html>")
@@ -90,11 +93,10 @@ def test_the_policy_pins_the_only_style_and_script(repo, tmp_path):
     page = out.read_text(encoding="utf-8")
     (style,) = re.findall(r"<style>(.*?)</style>", page, flags=re.DOTALL)
     (script,) = re.findall(r"<script>(.*?)</script>", page, flags=re.DOTALL)
-    digest = lambda text: base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()  # noqa: E731
     policy = re.search(r'http-equiv="Content-Security-Policy" content="([^"]+)"', page).group(1)
     assert policy == (
-        f"default-src &#39;none&#39;; style-src &#39;sha256-{digest(style)}&#39;; "
-        f"script-src &#39;sha256-{digest(script)}&#39;; font-src data:; img-src data:; "
+        f"default-src &#39;none&#39;; style-src &#39;sha256-{_digest(style)}&#39;; "
+        f"script-src &#39;sha256-{_digest(script)}&#39;; font-src data:; img-src data:; "
         "base-uri &#39;none&#39;; form-action &#39;none&#39;"
     )
     assert " style=" not in page  # an inline style attribute would need 'unsafe-inline'
@@ -120,6 +122,24 @@ def test_drill_logins_never_reach_the_page_and_the_output_is_stable():
     assert "3 of 3" in page  # the measurement is there, its people are not
 
 
+def test_no_count_of_passes_shows_for_fewer_than_3_participants():
+    now = datetime(2026, 12, 11, 12, tzinfo=UTC)
+    created = FileChange("pkg/a.py", ChangeKind.ADDED, 5, 0)
+    commit = AuthoredCommit("s1", now, "Ada", "ada@x.io", (), (created,))
+    history = FakeHistory(
+        (commit,), {"HEAD": {"pkg/a.py": "A = 1\n"}, "s1": {"pkg/a.py": "A = 1\n"}}
+    )
+    attempts = tuple(
+        Attempt("pkg/a.py", login, "2026-W50-a1b2", passed, now, 30)
+        for login, passed in (("zed", True), ("yan", False))
+    )
+    request = ReportRequest(Path("/repo"), "pkg", ReportSettings(), None, attempts, now)
+    page = render_page(BuildReport(history).execute(request), "1.0")
+    assert "Fewer than 3 drilled" in page
+    assert not re.search(r"\b[0-2] of 2\b", page)
+    assert "1 passed" not in page
+
+
 def test_without_a_configuration_the_src_layout_is_found_as_ukemi_init_finds_it(tmp_path):
     # Regression: the report took "." as the only source, so `src/pkg/a.py` was named
     # `src.pkg.a`, and `from pkg.b import B` resolved to nothing: the graph had no link.
@@ -135,7 +155,7 @@ def test_without_a_configuration_the_src_layout_is_found_as_ukemi_init_finds_it(
     result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert "sources: src (the src layout, no .ukemi.yml)" in result.output
-    assert "1 module imports it" in out.read_text(encoding="utf-8")  # src/pkg/b.py, by a.py
+    assert "Imported by 1 file" in out.read_text(encoding="utf-8")  # src/pkg/b.py, by a.py
 
 
 def test_without_a_configuration_or_a_layout_the_report_keeps_the_whole_repository(tmp_path):
@@ -149,4 +169,9 @@ def test_without_a_configuration_or_a_layout_the_report_keeps_the_whole_reposito
     result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
     assert result.exit_code == 0, result.output
     assert "sources: . (no layout found, no .ukemi.yml)" in result.output
-    assert "1 module" in result.output
+    assert ": 1 area, " in result.output
+    assert "tool.py" in out.read_text(encoding="utf-8")
+
+
+def _digest(text):
+    return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()

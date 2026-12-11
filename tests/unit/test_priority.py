@@ -11,7 +11,6 @@ from ukemi.domain.measurement import Measurement
 from ukemi.domain.priority import (
     Source,
     assess,
-    look_first,
     monthly_samples,
     well_known_share,
 )
@@ -45,14 +44,6 @@ def test_importance_weighs_critical_paths_imports_and_changes():
     assert c.importance == 0
     assert d.importance == pytest.approx(1)
     assert (a.priority, b.priority, c.priority, d.priority) == pytest.approx((6.3, 3.5, 0, 4))
-    assert [x.path for x in look_first((a, b, c, d))] == ["a.py", "d.py", "b.py"]
-
-
-def test_ties_go_to_the_larger_module_then_the_path_and_five_at_most():
-    lines = {f"m{i}.py": 10 * (i % 3) + 10 for i in range(8)}
-    estimates = dict.fromkeys(lines, Estimate(State.NOBODY_KNOWS, 0, 0, None, 0))
-    first = look_first(assess(lines, estimates, {}, set(), {}, {}))
-    assert [x.path for x in first] == ["m2.py", "m5.py", "m1.py", "m4.py", "m7.py"]
 
 
 def test_the_share_of_well_known_code_counts_lines():

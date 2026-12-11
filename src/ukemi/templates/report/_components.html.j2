@@ -1,0 +1,81 @@
+{# The components of report-design.md, 8.3. Sizes are SVG attributes: the CSP forbids styles. #}
+{% macro defs(balls, figures) %}
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+{% for state in STATE_ORDER %}
+<pattern id="h-{{ STATE_KEYS[state] }}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="{{ HATCHES[state][0] }}"/><rect width="2" height="6" fill="{{ HATCHES[state][1] }}"/></pattern>
+{% endfor %}
+<pattern id="h-grey" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="{{ GREY_HATCH[0] }}"/><rect width="2" height="6" fill="{{ GREY_HATCH[1] }}"/></pattern>
+{% for b in balls %}
+<symbol id="{{ b.id }}" viewBox="0 0 {{ b.size }} {{ b.size }}"><circle cx="{{ b.centre }}" cy="{{ b.centre }}" r="{{ b.radius }}" fill="{{ b.fill if b.disc else C.WHITE }}" stroke="{{ b.stroke }}" stroke-width="2"{% if b.dashed %} stroke-dasharray="2 2"{% endif %}/>
+{%- if b.sector %}<path d="{{ b.sector }}" fill="{{ b.fill }}"/>{% endif %}
+{%- if b.slash %}<line x1="{{ b.slash[0] }}" y1="{{ b.slash[1] }}" x2="{{ b.slash[2] }}" y2="{{ b.slash[3] }}" stroke="{{ b.stroke }}" stroke-width="2" stroke-linecap="round"/>{% endif %}</symbol>
+{% endfor %}
+{% for f in figures %}
+<symbol id="{{ f.id }}" viewBox="0 0 {{ f.width }} {{ f.height }}"><circle cx="{{ f.head[0] }}" cy="{{ f.head[1] }}" r="{{ f.head[2] }}"/><path d="{{ f.body }}"/></symbol>
+{% endfor %}
+<symbol id="chevron" viewBox="0 0 12 12"><path d="M4 2 8 6 4 10" fill="none" stroke="{{ C.INK }}" stroke-width="2.4"/></symbol>
+</svg>
+{% endmacro %}
+
+{% macro ball(state, measured, size=16) %}<svg class="ball" width="{{ size }}" height="{{ size }}" aria-hidden="true" focusable="false"><use href="#hb-{{ STATE_KEYS[state] }}-{{ 'm' if measured else 'e' }}-{{ size }}"/></svg>{% endmacro %}
+
+{% macro chevron() %}<svg class="chevron" width="12" height="12" aria-hidden="true" focusable="false"><use href="#chevron"/></svg>{% endmacro %}
+
+{% macro state(state, measured, label) %}<span class="state">{{ ball(state, measured) }}<span>{{ label }}{% if not measured %}<span class="sub">, estimated</span>{% endif %}</span></span>{% endmacro %}
+
+{# Filled figures, then dashed slots, then "+k"; ``slot`` is the slots' outline colour. #}
+{% macro people(filled, empty, more, fill, slot, width=24, gap=4) %}
+{% set f_height = (1.25 * width)|round|int %}
+{% set n = filled + empty %}
+{% if n %}<svg class="people" width="{{ n * (width + gap) - gap }}" height="{{ f_height }}" aria-hidden="true" focusable="false">
+{%- for i in range(filled) %}<use href="#fig-{{ width }}" x="{{ i * (width + gap) }}" width="{{ width }}" height="{{ f_height }}" fill="{{ fill }}"/>{% endfor %}
+{%- for i in range(filled, n) %}<use href="#fig-{{ width }}" x="{{ i * (width + gap) }}" width="{{ width }}" height="{{ f_height }}" fill="none" stroke="{{ slot }}" stroke-width="1.6" stroke-dasharray="2.5 2"/>{% endfor %}
+</svg>{% endif %}{% if more %}<span class="more">+{{ more }}</span>{% endif %}
+{% endmacro %}
+
+{% macro bar(parts) %}
+<svg class="bar" width="140" height="10" aria-hidden="true" focusable="false">
+{%- for s in state_bar(parts) %}<rect x="{{ s.x }}" width="{{ s.width }}" height="10" fill="{{ STATE_FILL[s.state] if s.measured else 'url(#h-' ~ STATE_KEYS[s.state] ~ ')' }}"/>{% endfor -%}
+</svg>
+{% endmacro %}
+
+{% macro ai(share, text) %}
+{% if share is none %}<span class="sub">{{ text }}</span>{% else %}
+{% set p = ai_bar(share) %}
+<span class="ai"><svg width="96" height="8" aria-hidden="true" focusable="false">{% if p[0] %}<rect width="{{ p[0] }}" height="8" fill="{{ C.BLUE }}"/>{% endif %}{% if p[2] %}<rect x="{{ p[1] }}" width="{{ p[2] }}" height="8" fill="{{ C.AGENT }}"/>{% endif %}</svg><span class="pct">{{ text }}</span></span>
+{% endif %}
+{% endmacro %}
+
+{% macro legend() %}
+<ul class="legend">
+{% for state in STATE_ORDER %}
+<li>{{ ball(state, true, 14) }}{{ STATE_LABELS[state] }}</li>
+{% endfor %}
+<li><svg width="28" height="10" aria-hidden="true" focusable="false"><rect width="28" height="10" fill="url(#h-fragile)"/></svg>Hatched: estimated from git, not measured yet</li>
+</ul>
+{% endmacro %}
+
+{% macro copy(id, code) %}
+<div class="code"><pre id="{{ id }}">{{ code }}</pre><button type="button" class="copy" data-copy="{{ id }}" hidden>Copy</button></div>
+{% endmacro %}
+
+{# The tables of areas (4.4): the dashboard's, then the fold of the others. #}
+{% macro areas_table(rows, caption) %}
+<table class="areas">
+<caption class="hidden">{{ caption }}</caption>
+<thead><tr><th scope="col">Area</th><th scope="col">State</th><th scope="col">Proven people</th><th scope="col">Code by state</th><th scope="col" class="number">By AI agents</th><th scope="col">Last drill</th><th scope="col" class="number">Lines</th></tr></thead>
+<tbody>
+{% for r in rows %}
+<tr>
+<th scope="row" data-label="Area"><a href="#area-{{ r.slug }}">{{ r.name }}{{ chevron() }}</a><span class="small sub">{{ r.path }}</span></th>
+<td data-label="State">{{ state(r.state, r.state_measured, r.state_label) }}</td>
+<td data-label="Proven people">{% if r.proven is not none %}{% set colour = C.BLUE if r.proven >= 2 else (C.AMBER if r.proven else C.RED) %}<span class="proven">{{ people([r.proven, 5]|min, [0, 2 - r.proven]|max, 0, colour, C.RED if r.proven == 0 else C.AMBER_STROKE, 13, 2) }}<strong>{{ r.proven }}</strong> of {{ r.tried }}</span>{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
+<td data-label="Code by state">{{ bar(r.parts) }}</td>
+<td data-label="By AI agents" class="number">{{ r.ai }}</td>
+<td data-label="Last drill" class="sub">{{ r.last_drill }}</td>
+<td data-label="Lines" class="number sub">{{ r.lines }}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+{% endmacro %}
