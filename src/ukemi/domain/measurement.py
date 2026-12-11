@@ -34,6 +34,7 @@ class Attempt:
     passed: bool
     judged_at: datetime
     minutes: int | None
+    title: str = ""  # the exercise's, for the area view's timeline of drills
 
 
 @dataclass(frozen=True, slots=True)

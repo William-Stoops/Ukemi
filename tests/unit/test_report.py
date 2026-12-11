@@ -119,6 +119,7 @@ def record(outcome, judged_at):
 def test_a_drill_gives_its_judged_attempts_except_with_an_assistant():
     class Exercise:
         id, module, type = "2026-W50-a1b2", "pkg/a.py", ExerciseType.CHANGE_REQUEST
+        title = "Round prices half up"
 
     opened = NOW - timedelta(hours=2)
     clock = ParticipantClock(opened, opened + timedelta(minutes=38, seconds=40))
@@ -130,7 +131,9 @@ def test_a_drill_gives_its_judged_attempts_except_with_an_assistant():
         Timeline("bo", opened, (judged,), remote=True, survey=helped),
     ]
     (attempt,) = drill_attempts(Exercise(), timelines)
-    assert attempt == Attempt("pkg/a.py", "ann", "2026-W50-a1b2", True, NOW, 39)
+    assert attempt == Attempt(
+        "pkg/a.py", "ann", "2026-W50-a1b2", True, NOW, 39, "Round prices half up"
+    )
     Exercise.type = ExerciseType.INJECTED_BUG
     assert drill_attempts(Exercise(), timelines) == ()
 
