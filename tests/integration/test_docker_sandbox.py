@@ -119,6 +119,11 @@ def test_memory_and_process_limits_contain_the_run(built):
 def test_cleanup_leaves_no_container(built):
     import subprocess
 
+    # A run killed on its timeout is the one whose container --rm no longer removes in step:
+    # listing right after it is what failed on a slow CI host (run 48769849420).
+    sandbox, env, _, _ = built
+    tree = tree_with(built, "cleanup", "def test_loop():\n    while True:\n        pass\n")
+    assert sandbox.run_pytest(tree, env, ["tests"], 5).timed_out
     names = subprocess.run(
         ["docker", "ps", "--all", "--format", "{{.Names}}"],
         capture_output=True,

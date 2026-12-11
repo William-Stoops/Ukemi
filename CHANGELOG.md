@@ -220,6 +220,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A sandbox run killed on its timeout could return while its container was still listed: the
+  docker client, killed after its grace period (pytest runs as PID 1 and ignores SIGTERM), no
+  longer waits for the removal `--rm` asks for, and `docker rm --force` can answer while the
+  daemon's own removal is under way. The sandbox now returns once the container is gone, and
+  reports an infrastructure error if it is still there a minute later. This is what made
+  `test_cleanup_leaves_no_container` fail when it ran right after the timeout test.
 - `ukemi drill new --difficulty` sent its second draw to the AI without a key, and OpenAI
   answered 401: each draw built a new AI client, and the key had left the environment at the
   first one. The client is now built once per process and reused by every draw. A run that
