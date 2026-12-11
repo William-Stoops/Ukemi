@@ -147,7 +147,7 @@ applies:
 | Measured | `Only {passed} of {n} drill participants pass it.` |
 | Nobody knows, imported by others | `Nobody on the team knows it; {fan_in} modules import it.` (`1 module imports it`) |
 | Nobody knows | `Nobody on the team knows it.` |
-| Barely known | `People on the team changed it, but none of them wrote it.` |
+| Barely known | `People on the team changed it but none of them wrote enough of it.` (the legend's own words) |
 | Fragile, one of its authors remembers | `Only one of its {k} authors on the team still remembers it.` |
 | Fragile, its authors forget | `None of its {k} authors on the team has changed it in {days} days.` |
 | Fragile and critical | `Critical, and only one person on the team knows it.` |

@@ -270,6 +270,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `ukemi report`: the reason of a barely-known module in "Look here first" now uses the
+  legend's words, "people on the team changed it but none of them wrote enough of it"; it
+  said "none of them wrote it", which the estimate does not claim.
+
 - A sandbox run killed on its timeout could return while its container was still listed: the
   docker client, killed after its grace period (pytest runs as PID 1 and ignores SIGTERM), no
   longer waits for the removal `--rm` asks for, and `docker rm --force` can answer while the

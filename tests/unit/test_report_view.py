@@ -103,7 +103,7 @@ def test_each_module_to_look_at_first_has_its_reason():
         "low.py": "Only 1 of 4 drill participants pass it.",
         "used.py": "Nobody on the team knows it; 1 module imports it.",
         "lone.py": "Nobody on the team knows it.",
-        "old.py": "People on the team changed it, but none of them wrote it.",
+        "old.py": "People on the team changed it but none of them wrote enough of it.",
     }
     fragile = report(
         {"a.py": FRAGILE, "b.py": FRAGILE, "c.py": FORGOTTEN, "d.py": FADING}, critical=("a.py",)
@@ -118,6 +118,14 @@ def test_each_module_to_look_at_first_has_its_reason():
     (reason,) = view.reasons(report({"z.py": WELL}, measured={"z.py": nobody_passes}))
     assert reason.text == "None of the 3 drill participants passes it."
     assert view.reasons(report({"a.py": WELL})) == ()
+
+
+def test_the_barely_known_reason_says_what_the_legend_says():
+    # A reader checks a module's reason against the legend: one state, one wording.
+    (reason,) = view.reasons(report({"a.py": BARELY}))
+    clause = reason.text.removesuffix(".")
+    (legend,) = [line for line in view.LEGEND if line.startswith("Barely known: ")]
+    assert legend.startswith(f"Barely known: {clause[0].lower()}{clause[1:]}, or ")
 
 
 def test_a_tooltip_says_state_source_people_drills_and_importance():

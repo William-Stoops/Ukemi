@@ -28,13 +28,15 @@ STATE_LABELS: Final = {
     State.BARELY_KNOWN: "Barely known",
     State.NOBODY_KNOWS: "Nobody knows",
 }
+# The legend's definition and the reason in "Look here first" say the same thing in the
+# same words, so that a reader can match one to the other.
+CHANGED_NOT_WRITTEN: Final = "people on the team changed it but none of them wrote enough of it"
 LEGEND: Final = (
     "Well known: at least two of its authors are on the team and remember it, or at least 75% "
     "of drill participants pass.",
     "Fragile: only one of its authors is on the team, or its authors are forgetting it, or 50 "
     "to 74% pass.",
-    "Barely known: people on the team changed it but none of them wrote enough of it, or fewer "
-    "than 50% pass.",
+    f"Barely known: {CHANGED_NOT_WRITTEN}, or fewer than 50% pass.",
     "Nobody knows: no one on the team wrote or changed it, or no participant passes.",
 )
 THIN_SPACE: Final = "\N{THIN SPACE}"
@@ -211,7 +213,7 @@ def _reason(assessment: Assessment, now: datetime) -> str:
     if assessment.state is State.NOBODY_KNOWS:
         return _unknown(assessment)
     if assessment.state is State.BARELY_KNOWN:
-        return "People on the team changed it, but none of them wrote it."
+        return f"{CHANGED_NOT_WRITTEN[0].upper()}{CHANGED_NOT_WRITTEN[1:]}."
     return _fragile(assessment, now)
 
 
