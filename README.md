@@ -181,25 +181,37 @@ export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bund
 
 ### Run a drill: several participants, judged later
 
-Two commands do the whole drill for participants working on their own machines. The first
-generates one exercise, checks it against its own reference change, and makes a folder for each
-participant in `drill-1/send/`, holding their bundle, the instructions and the hand-in script:
+A drill takes two commands, and each participant gets one file. The whole journey, with the
+exact text participants see (in French for the pilot), is in
+[docs/drill-journey.md](docs/drill-journey.md).
 
 ```bash
 ukemi drill new . --for alice,bob --out drill-1
 ```
 
-Send each participant their folder. Put the `<login>-reponse.zip` files they send back in
-`drill-1/inbox/`, then judge them all, in the order they were handed in:
+This generates one exercise, checks it against its own reference change, and writes
+`drill-1/envoyer/exercice-alice.sh` and `exercice-bob.sh`, each with a message to send with it.
+The file carries the exercise as a git bundle and needs nothing but sh and git: the participant
+runs `sh exercice-alice.sh` when ready, which states the rule (45 minutes, no assistant), clones
+the exercise into `exercice/` (the clock starts), shows the ticket and opens their editor; then
+`sh exercice-alice.sh rendre`, which asks whether it is the last attempt, asks the end survey
+when it is, and writes `alice-reponse.zip`, the one file they send back.
+
+Save each answer received in `drill-1/recu/`, under any name, then:
 
 ```bash
 ukemi drill judge drill-1
 ```
 
-`drill judge` can run as often as answers arrive: an answer already judged is never judged
-again, and one it refuses (not a zip, another exercise, a patch that does not apply) is listed
-and left for next time. `ukemi drill status drill-1` gives the times. The rest of this section
-details each step, and the commands to run a drill by hand.
+Each answer is judged once, in the order it was handed in, and comes with a message to copy to
+the participant: the verdict, the hidden tests passed, the time, and what to do next. The forge,
+the seal key and the reports stay in `drill-1/.ukemi/`. `ukemi drill status drill-1` shows who
+has finished, their times and their surveys. A second exercise is generated in advance with
+`ukemi drill new . --out drill-2` and its file made when it is sent, with
+`ukemi drill send drill-2 --for alice`.
+
+The rest of this section is the former journey, which still works: a bundle, its instructions
+and a hand-in script per participant, or a participant working on the forge itself.
 
 AI generation does not repeat, so `--submission` cannot judge a participant on an AI exercise
 generated earlier. `--drill` keeps what judging it later needs: the key that opens the sealed
@@ -279,8 +291,9 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 | `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
-| `ukemi drill new REPO --for A,B` | Generates one exercise and a folder to send each participant |
-| `ukemi drill judge OUT` | Judges every answer in `OUT/inbox` not judged yet, in hand-in order |
+| `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`envoyer/exercice-<login>.sh`) |
+| `ukemi drill send OUT --for A` | Makes a participant's file now, for an exercise generated in advance |
+| `ukemi drill judge OUT` | Judges every answer in `OUT/recu` not judged yet, in hand-in order, with a message for each participant |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
 | `ukemi drill submit OUT --answer F` or `--login L --patch P` | Judges a participant's answer as their next attempt |
 | `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |
