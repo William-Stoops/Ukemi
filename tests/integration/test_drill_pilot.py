@@ -111,6 +111,9 @@ def test_a_participant_starts_hands_in_then_sends_the_survey(drill, received, sh
     write_code(home, 2)
     first = run(shell, home, "submit", answers="n\n")
     assert first.returncode == 0, first.stderr
+    # git's advice about the ignored .venv would read as an error to a participant
+    assert "hint:" not in first.stdout + first.stderr
+    assert "ignored" not in first.stdout + first.stderr
     assert "This is attempt 1 of 2." in first.stdout
     assert "Send this file to the organiser, and nothing else." in first.stdout
     sent = answer_of(home)

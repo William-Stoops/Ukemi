@@ -220,6 +220,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `sh exercise-<login>.sh submit` printed git's warning that `.venv` is ignored, with three
+  `hint:` lines, in any project whose `.gitignore` ignores it: a participant would read it as
+  an error. The script no longer names `.venv` to `git add`; it ignores it in the clone's own
+  `.git/info/exclude`, so it still never leaves, and git's real errors still show.
 - `ukemi drill new --difficulty` sent its second draw to the AI without a key, and OpenAI
   answered 401: each draw built a new AI client, and the key had left the environment at the
   first one. The client is now built once per process and reused by every draw. A run that

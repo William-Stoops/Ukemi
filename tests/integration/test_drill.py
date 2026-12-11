@@ -56,6 +56,7 @@ def make_drill(tmp_path, config=CONFIG, page=ExercisePage.DRILL):
     (tree / "src/pkg").mkdir(parents=True)
     (tree / "tests").mkdir()
     (tree / "src/pkg/__init__.py").write_text("")
+    (tree / ".gitignore").write_text(".venv\n__pycache__/\n")  # as most projects have
     (tree / "src/pkg/mod.py").write_text("def f():\n    return 1\n")
     (tree / "tests/test_mod.py").write_text("def test_visible():\n    assert True\n")
     hidden = f"def test_h1():\n    assert '{CANARY}'\n\ndef test_h2():\n    assert True\n"
