@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Rule 6 of the pre-registered drill test: at the end of each window of H3, the organiser asks
+  every participant who has sent nothing back to run `rendre` and choose to give up, so that
+  the time they started comes back.
 - A drill journey a participant can follow without help (docs/drill-journey.md, with the exact
   text of each step). `ukemi drill new` now writes one file per participant,
   `envoyer/exercice-<login>.sh`, carrying the exercise as a git bundle after its last line, so
