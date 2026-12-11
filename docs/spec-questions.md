@@ -785,29 +785,31 @@ The report is a file that `ukemi report` computes locally, so:
    - **When.** It must be in place before any drill at a client. It is not part of the report's
      work, and is not coded there.
 
-**To decide (found while building 12.3).**
+**Decided (found while building 12.3).**
 
 5. **The greedy truck factor can say an area holds when one person would do.**
-   - **The property fails.** 12.3 removes key authors greedily, as Avelino et al. do, and asks
-     for the property "adding a team author never lowers `tf`". The greedy count breaks it:
-     on 20 000 random areas, 234 counterexamples.
-   - **The smallest one:** `m0` written by b and c, `m1` by nobody on the team, `m2` by e.
-     - The greedy count removes b first (on the tie, more lines), then c, and gives `tf = 2`:
-       `Holds, probably`.
-     - Yet losing e alone leaves `m1` and `m2`, two modules of three, without an author: the
-       true count is 1.
-     - Adding e as an author of `m1` makes the greedy count remove e first and give 1. The
-       count "falls", because the first value was too high.
-   - **The risk.** An overestimate is the dangerous direction: the board would say `Holds`
-     where one departure is enough.
-   - **Proposal:**
-     - Up to 3, compute the exact count: the smallest set of team authors whose departure
-       leaves more than half of the modules without a team author. It is searched by sets of
-       1, 2, then 3 people, which is cheap.
-     - Above 3, keep the greedy count, which is then also above 3.
-     - The verdicts (0, 1, 2 or more) are then always exact, and the property is tested on
-       `min(tf, 4)`.
-   - **The other way:** keep the published greedy count, and drop the property.
+   - **The problem.** 12.3 removed key authors greedily, as Avelino et al. do, and asked for
+     the property "adding a team author never lowers `tf`". The greedy count broke it: on
+     20 000 random areas, there were 234 counterexamples.
+   - **The cause.** The greedy count can count too many people, which errs towards `Holds`.
+   - **Example.** Take 10 files:
+     - 4 have no team author;
+     - P alone wrote 2;
+     - Q and R together wrote the other 4.
+
+     The greedy count removes Q, then R, and gives 2. Yet P's departure alone leaves 6 files
+     of 10 without an author.
+   - **Decision (product owner, 11 December 2026):**
+     - `tf` is the size of the smallest set of 0, 1, 2 or 3 team members whose departure leaves
+       more than half of the area's files without an author.
+     - Only the authors of a file with at most 3 team authors are tried.
+     - When no set of 3 is enough, `tf` is "more than 3".
+     - The monotony property stays.
+   - **On the page:**
+     - "more than 3" shows as 3 grey figures and `+1`, with the note `More than 3 key authors
+       on the team`;
+     - the area view's title ends `Git counts more than 3 key authors on the team.`;
+     - "How this report is made" names the exact count.
 
 ## Q-37: A drill on chosen paths
 

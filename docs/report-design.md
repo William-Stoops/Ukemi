@@ -165,8 +165,8 @@ from top to bottom:
 3. the verdict's label (12.5), 15 px 700;
 4. a note in 13 px SUB:
    - measured: `{proven} of {tried} passed`;
-   - estimated: `{tf} key authors on the team`, `1 key author on the team` or
-     `No key author on the team`;
+   - estimated: `{tf} key authors on the team`, `1 key author on the team`,
+     `No key author on the team`, or `More than 3 key authors on the team`;
 5. a 6 px belt, in the verdict's colour when measured, grey and hatched when estimated.
 
 For screen readers, each column carries a hidden text: `{Area}: {verdict label}. {note}.`
@@ -256,9 +256,10 @@ They sit under a 2 px INK rule. Each summary is 18 px 700, and all start closed.
   3. `A person is proven on an area when their most recent drill there, in the last 90 days and
      without an AI assistant, passed. Pass counts appear once 3 people have taken a drill on the
      area. An area holds when 2 people or more are proven, so that one of them can be away.`
-  4. `Without a drill result, the board shows the area's key authors on the team: how many of
-     them it could lose before most of its files have no author left. This is the truck factor
-     of Avelino et al. (2016), limited to the current team.`
+  4. `Without a drill result, the board shows the area's key authors on the team: the fewest
+     people whose departure would leave most of its files without an author. This is the truck
+     factor as Avelino et al. (2016) define it, computed exactly up to 3 people rather than with
+     their greedy estimate.`
   5. `Ukemi suggests that an area must not fail when two of four signals point to it: many files
      depend on it, it changes and breaks often, it touches the outside, it handles requests. You
      confirm it in critical_paths.`
@@ -283,7 +284,8 @@ Mockup 03.
 | Measured `one` | `One person has proven they can work on {area}.` |
 | Measured `holds` | `{proven} people have proven they can work on {area}.` |
 | Estimated, `tf = 0` | `No drill result on {area} yet, and no key author of it is on the team.` |
-| Estimated, `tf ≥ 1` | `No drill result on {area} yet. Git counts {tf} key authors on the team.` (`one key author`) |
+| Estimated, `tf` from 1 to 3 | `No drill result on {area} yet. Git counts {tf} key authors on the team.` (`one key author`) |
+| Estimated, `tf` more than 3 | `No drill result on {area} yet. Git counts more than 3 key authors on the team.` |
 
 **Subtitle:** the sentences that apply, in this order:
 
@@ -604,7 +606,8 @@ All in SVG, with their sizes in attributes, never in a style.
       AMBER_STROKE when 1 is;
     - estimated: filled with BORDER.
   - Measured: `proven` filled figures, then empty slots up to 2.
-  - Estimated: `tf` grey figures, then grey slots up to 2.
+  - Estimated: `tf` grey figures, then grey slots up to 2. More than 3: 3 grey figures and
+    `+1`.
   - Beyond 5: `+{k}` in 13 px SUB.
 - **Bar by state:** 10 px high, segments in the order well known, fragile, barely known, nobody
   knows, 2 px apart.
