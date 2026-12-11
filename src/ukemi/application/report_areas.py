@@ -98,6 +98,7 @@ class AreaLayer:
     measured_share: float | None  # of the dashboard's lines, measured well known (8.2)
     measured_share_t3: float | None  # the same three months ago
     modules: Mapping[str, ModuleFacts]
+    attempts: tuple[Attempt, ...] = ()  # read for timelines of drills, never shown by person
 
     @property
     def dashboard(self) -> tuple[AreaReport, ...]:
@@ -197,6 +198,7 @@ def build_area_layer(given: LayerInputs) -> AreaLayer:
             given.known_agents,
             given.now,
         ),
+        tuple(given.attempts),
     )
 
 

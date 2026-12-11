@@ -321,6 +321,7 @@ def drill_attempts(exercise: ExerciseFile, timelines: Iterable[Timeline]) -> tup
                     passed=record.outcome is VerdictOutcome.PASSED,
                     judged_at=record.judged_at,
                     minutes=None if spent is None else round(spent / _MINUTE),
+                    title=exercise.title,
                 )
             )
     return tuple(attempts)

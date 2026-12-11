@@ -128,7 +128,7 @@ def test_measured_verdicts_are_surer_than_estimated_ones():
 def test_the_share_measured_well_known_counts_lines():
     def assessed(path, lines, state, source):
         return Assessment(
-            path, lines, state, source, Estimate(state, 0, 0, None), None, False, 0, 0, 0.0, 0.0
+            path, lines, state, source, Estimate(state, 0, 0, None, 0), None, False, 0, 0, 0.0, 0.0
         )
 
     assessments = {

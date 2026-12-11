@@ -33,6 +33,16 @@ class MonthLines:
 
 
 @dataclass(frozen=True, slots=True)
+class Change:
+    """One change to a file: when, whether a person made it, and the lines each side changed."""
+
+    at: datetime
+    human: bool  # as change_author decides: agents wrote at most half of its added lines
+    people: int  # lines added and removed by people
+    agents: int  # lines added and removed by agents
+
+
+@dataclass(frozen=True, slots=True)
 class ModuleFacts:
     """The facts of one file for its area's table and its own view."""
 
@@ -45,6 +55,7 @@ class ModuleFacts:
     changes_by_agents: int  # over the last 365 days, for the file view
     changes_by_team: int
     changes_by_former: int
+    changes: tuple[Change, ...]  # every change, the newest first, for the file view's `since`
 
 
 def module_facts(
@@ -99,6 +110,7 @@ class _Tally:
         self.last_human: datetime | None = None
         self.last_by_team = False
         self.by_agents = self.by_team = self.by_former = 0
+        self.changes: list[Change] = []
 
     def add(
         self,
@@ -125,10 +137,17 @@ class _Tally:
                 self.by_team += 1
             else:
                 self.by_former += 1
+        change = Change(
+            commit.authored_at,
+            human,
+            people=added - by_agent + (deleted if human else 0),
+            agents=by_agent + (0 if human else deleted),
+        )
+        self.changes.append(change)
         index = self._month(when)
         if index is not None:
-            self.agents[index] += by_agent + (0 if human else deleted)
-            self.people[index] += added - by_agent + (deleted if human else 0)
+            self.people[index] += change.people
+            self.agents[index] += change.agents
 
     def _month(self, when: datetime) -> int | None:
         for index in range(len(self.starts) - 1, -1, -1):
@@ -150,4 +169,5 @@ class _Tally:
             changes_by_agents=self.by_agents,
             changes_by_team=self.by_team,
             changes_by_former=self.by_former,
+            changes=tuple(self.changes),
         )

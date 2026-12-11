@@ -34,7 +34,7 @@ def report(estimates, *, lines=None, critical=(), measured=None, fan_in=None, te
 
 def estimate(state, knowers=0, remembering=None, last_days=None):
     last = None if last_days is None else NOW - timedelta(days=last_days)
-    return Estimate(state, knowers, knowers if remembering is None else remembering, last)
+    return Estimate(state, knowers, knowers if remembering is None else remembering, last, knowers)
 
 
 WELL, FRAGILE = estimate(State.WELL_KNOWN, 2), estimate(State.FRAGILE, 1)

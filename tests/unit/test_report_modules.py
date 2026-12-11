@@ -63,3 +63,10 @@ def test_lines_changed_each_month_split_people_and_agents_over_six_months():
     assert [(m.people, m.agents) for m in months] == [
         (12, 0), (0, 0), (0, 45), (0, 0), (2, 10), (4, 0),
     ]  # fmt: skip
+
+
+def test_each_change_keeps_its_date_its_maker_and_the_lines_of_each_newest_first():
+    changes = facts().changes
+    assert [(c.at.month, c.human, c.people, c.agents) for c in changes] == [
+        (12, True, 4, 0), (11, False, 2, 10), (9, False, 0, 45), (7, True, 12, 0), (9, True, 100, 0),
+    ]  # fmt: skip
