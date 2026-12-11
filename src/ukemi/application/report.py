@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Final
 
 from ukemi.application.analyze import fan_in_by_path, import_graph
 from ukemi.config import UkemiConfig
+from ukemi.domain.areas import DeclaredArea
 from ukemi.domain.authorship import unknown_co_authors
 from ukemi.domain.knowledge import (
     ModelParams,
@@ -63,6 +64,8 @@ class ReportSettings:
         *(f"{folder}/**" for folder in ("bench", "benchmarks")),
     )
     critical_paths: tuple[str, ...] = ()
+    not_critical: tuple[str, ...] = ()
+    areas: tuple[DeclaredArea, ...] = ()
     known_agents: tuple[str, ...] = _DEFAULT_AGENTS
     min_group: int = 3
 
@@ -74,6 +77,8 @@ class ReportSettings:
             test_paths=config.tests.paths,
             exclude=config.exclude,
             critical_paths=config.critical_paths,
+            not_critical=config.not_critical,
+            areas=tuple(DeclaredArea(area.name, area.paths) for area in config.areas),
             known_agents=config.known_agents,
             min_group=config.privacy.min_group_size,
         )

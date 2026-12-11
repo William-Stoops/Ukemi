@@ -104,6 +104,13 @@ class ExercisesConfig(_Section):
     module_cooldown_weeks: int = Field(default=4, ge=0, le=52)
 
 
+class AreaConfig(_Section):
+    """A named part of the code that the report shows (knowledge-model.md, 12.1)."""
+
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    paths: tuple[GlobStr, ...] = Field(min_length=1)
+
+
 class SealConfig(_Section):
     """The age recipient hidden tests are sealed for."""
 
@@ -261,7 +268,10 @@ class UkemiConfig(_Section):
     sources: tuple[RelativePathStr, ...] = Field(min_length=1)
     tests: TestsConfig = Field(default_factory=TestsConfig)
     critical_paths: tuple[GlobStr, ...] = ()
+    # Areas Ukemi suggested as must-not-fail and the team dismissed (knowledge-model.md, 12.9).
+    not_critical: tuple[GlobStr, ...] = ()
     exclude: tuple[GlobStr, ...] = ()
+    areas: tuple[AreaConfig, ...] = ()
     exercises: ExercisesConfig = Field(default_factory=ExercisesConfig)
     # Both serve the GitHub flow of M2; a local drill or try needs neither (Q-32).
     exercise_repository: Annotated[
@@ -278,6 +288,15 @@ class UkemiConfig(_Section):
         "Devin",
     )
     privacy: PrivacyConfig = Field(default_factory=PrivacyConfig)
+
+    @model_validator(mode="after")
+    def _area_names_are_unique(self) -> Self:
+        seen: set[str] = set()
+        for area in self.areas:
+            if area.name.casefold() in seen:
+                raise ValueError(f"areas: the name {area.name!r} is used twice")
+            seen.add(area.name.casefold())
+        return self
 
     @property
     def install_argv(self) -> tuple[str, ...]:

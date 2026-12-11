@@ -12,7 +12,9 @@ from tests.fakes import FakeHistory
 from ukemi.application.drill import Judgment, ParticipantClock, Timeline
 from ukemi.application.drill_answer import Survey
 from ukemi.application.report import BuildReport, ReportRequest, ReportSettings, drill_attempts
+from ukemi.config import parse_config
 from ukemi.contracts.records import ResultRecord
+from ukemi.domain.areas import DeclaredArea
 from ukemi.domain.authorship import AuthoredCommit, ChangeKind, FileChange
 from ukemi.domain.knowledge import State
 from ukemi.domain.measurement import Attempt
@@ -131,3 +133,21 @@ def test_a_drill_gives_its_judged_attempts_except_with_an_assistant():
     assert attempt == Attempt("pkg/a.py", "ann", "2026-W50-a1b2", True, NOW, 39)
     Exercise.type = ExerciseType.INJECTED_BUG
     assert drill_attempts(Exercise(), timelines) == ()
+
+
+def test_the_settings_carry_the_declared_areas_and_the_dismissed_suggestions():
+    config = parse_config(
+        "version: 1\npython: '3.12'\ninstall: pip install -e .\nsources: [src]\n"
+        "ai: {provider: anthropic, model: m, price_eur_per_mtok: {input: 3, output: 15}}\n"
+        "critical_paths: ['src/desk/routing/**']\nnot_critical: ['src/desk/reporting/**']\n"
+        "areas: [{name: Risk checks, paths: ['src/desk/risk/**', 'src/desk/limits.py']}]\n"
+    )
+    settings = ReportSettings.from_config(config)
+    assert settings.areas == (
+        DeclaredArea("Risk checks", ("src/desk/risk/**", "src/desk/limits.py")),
+    )
+    assert (settings.critical_paths, settings.not_critical) == (
+        ("src/desk/routing/**",),
+        ("src/desk/reporting/**",),
+    )
+    assert (ReportSettings().areas, ReportSettings().not_critical) == ((), ())

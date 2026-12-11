@@ -49,11 +49,32 @@ def test_defaults_of_spec_section_6_4():
         ("privacy: {min_group_size: 2}", "min_group_size"),
         ("tests: {command: 'nose2'}", "tests"),
         ("exclude: ['src/[x']", "exclude"),
+        ("not_critical: ['src/[x']", "not_critical"),
+        ("areas: [{name: Ledger, paths: []}]", "paths"),
+        ("areas: [{name: Ledger, paths: ['src/[x']}]", "paths"),
+        ("areas: [{name: '  ', paths: [src/**]}]", "name"),
+        ("areas: [{name: Ledger, paths: [src/**], critical: true}]", "critical"),
+        ("areas: [{name: Ledger, paths: [a/**]}, {name: ledger, paths: [b/**]}]", "used twice"),
     ],
 )
 def test_invalid_values_are_rejected(extra, message):
     with pytest.raises(ConfigError, match=message):
         parse_config(MINIMAL + extra + "\n")
+
+
+def test_areas_and_dismissed_suggestions_are_optional():
+    config = parse_config(MINIMAL)
+    assert (config.areas, config.not_critical) == ((), ())
+    config = parse_config(
+        MINIMAL + "not_critical: ['src/reporting/**']\nareas:\n"
+        "  - {name: Order routing, paths: ['src/desk/routing/**']}\n"
+        "  - {name: Risk checks, paths: ['src/desk/risk/**', 'src/desk/limits.py']}\n"
+    )
+    assert config.not_critical == ("src/reporting/**",)
+    assert [(area.name, area.paths) for area in config.areas] == [
+        ("Order routing", ("src/desk/routing/**",)),
+        ("Risk checks", ("src/desk/risk/**", "src/desk/limits.py")),
+    ]
 
 
 def test_sources_cannot_escape_the_repository():

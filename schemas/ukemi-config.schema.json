@@ -112,6 +112,31 @@
         }
       ]
     },
+    "AreaConfig": {
+      "additionalProperties": false,
+      "description": "A named part of the code that the report shows (knowledge-model.md, 12.1).",
+      "properties": {
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "paths": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Paths",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "paths"
+      ],
+      "title": "AreaConfig",
+      "type": "object"
+    },
     "ExerciseType": {
       "description": "Kind of exercise (spec 3.1).",
       "enum": [
@@ -272,6 +297,14 @@
     "ai": {
       "$ref": "#/$defs/AiConfig"
     },
+    "areas": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AreaConfig"
+      },
+      "title": "Areas",
+      "type": "array"
+    },
     "critical_paths": {
       "default": [],
       "items": {
@@ -324,6 +357,14 @@
       "default": "python",
       "title": "Language",
       "type": "string"
+    },
+    "not_critical": {
+      "default": [],
+      "items": {
+        "type": "string"
+      },
+      "title": "Not Critical",
+      "type": "array"
     },
     "privacy": {
       "$ref": "#/$defs/PrivacyConfig"

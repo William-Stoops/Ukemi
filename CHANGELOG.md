@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `areas` and `not_critical` in `.ukemi.yml`, for the report by area: named parts of the
+  code, each a name and globs, with unique names; and the areas Ukemi suggested as
+  must-not-fail that the team dismissed. The specification's table of keys (6.4) lists both.
+
 - `ukemi report REPO [--drills DIR ...] [--team FILE] --out report.html`: one HTML page, in
   English, that says which modules the current team still knows (docs/report-design.md). A
   title that gives the conclusion; a squarified treemap of the modules with an ordinal ink
