@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<!--
+The font of this page, Atkinson Hyperlegible Next, is embedded under its licence:
+
+{{ licence|safe }}
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="{{ csp }}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.tab_title }}</title>
+<style>{{ style|safe }}</style>
+</head>
+<body>
+<main>
+<p class="context">{{ page.context }}</p>
+<h1>{{ page.title }}</h1>
+<p class="source">{{ page.source }}</p>
+<div class="top">
+<figure class="map">
+{% for kind, map in (("wide", page.wide), ("tall", page.tall)) %}
+<svg class="map-{{ kind }}" viewBox="0 0 {{ map.width }} {{ map.height }}" role="group" aria-label="Modules" data-map>
+<defs>
+<pattern id="ink-{{ kind }}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="8" fill="#ffffff" fill-opacity="0.45"/></pattern>
+<pattern id="white-{{ kind }}" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="8" fill="#84b9f3"/></pattern>
+</defs>
+{% for cell in map.cells %}
+<g data-cell data-tip="{{ cell.tip_text }}" aria-label="{{ cell.aria_label }}" role="img" tabindex="{{ 0 if loop.first else -1 }}">
+<rect x="{{ '%.2f'|format(cell.x) }}" y="{{ '%.2f'|format(cell.y) }}" width="{{ '%.2f'|format(cell.width) }}" height="{{ '%.2f'|format(cell.height) }}" fill="{{ cell.fill }}"{% if cell.dotted %} stroke="#0e3d7e" stroke-width="1" stroke-dasharray="2 3"{% endif %}/>
+{% if cell.hatch %}
+<rect x="{{ '%.2f'|format(cell.x) }}" y="{{ '%.2f'|format(cell.y) }}" width="{{ '%.2f'|format(cell.width) }}" height="{{ '%.2f'|format(cell.height) }}" fill="url(#{{ 'white' if cell.hatch == 'hatch-on-white' else 'ink' }}-{{ kind }})"/>
+{% endif %}
+{% if cell.critical and cell.width > 3 and cell.height > 3 %}
+<rect x="{{ '%.2f'|format(cell.x + 1.5) }}" y="{{ '%.2f'|format(cell.y + 1.5) }}" width="{{ '%.2f'|format(cell.width - 3) }}" height="{{ '%.2f'|format(cell.height - 3) }}" fill="none" stroke="#0b1f3a" stroke-width="3"/>
+{% endif %}
+{% if cell.label %}
+<rect x="{{ '%.2f'|format(cell.x) }}" y="{{ '%.2f'|format(cell.y) }}" width="{{ '%.2f'|format(cell.label_width) }}" height="{{ page.label_band }}" fill="{{ cell.fill }}"/>
+<text x="{{ '%.2f'|format(cell.x + 8) }}" y="{{ '%.2f'|format(cell.y + 17) }}" fill="{{ cell.label_color }}" font-size="{{ page.label_size }}" font-weight="650">{{ cell.label }}</text>
+{% endif %}
+<rect class="ring" x="{{ '%.2f'|format(cell.x - 2) }}" y="{{ '%.2f'|format(cell.y - 2) }}" width="{{ '%.2f'|format(cell.width + 4) }}" height="{{ '%.2f'|format(cell.height + 4) }}" fill="none" stroke="#0b1f3a" stroke-width="2"/>
+</g>
+{% endfor %}
+</svg>
+{% endfor %}
+<figcaption>Each rectangle is a module, sized by its lines of code.</figcaption>
+<ul class="legend">
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" fill="#0e3d7e"/></svg>Well known</li>
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" fill="#257de0"/></svg>Fragile</li>
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><rect width="20" height="14" fill="#84b9f3"/></svg>Barely known</li>
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><rect x="0.5" y="0.5" width="19" height="13" fill="#ffffff" stroke="#0e3d7e" stroke-width="1" stroke-dasharray="2 3"/></svg>Nobody knows</li>
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><defs><pattern id="ink-legend" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="5" fill="#ffffff" fill-opacity="0.45"/></pattern></defs><rect width="20" height="14" fill="#257de0"/><rect width="20" height="14" fill="url(#ink-legend)"/></svg>Estimated from git</li>
+<li><svg viewBox="0 0 20 14" aria-hidden="true"><rect x="1.5" y="1.5" width="17" height="11" fill="#ffffff" stroke="#0b1f3a" stroke-width="3"/></svg>Critical path</li>
+</ul>
+<ul class="definitions">
+{% for definition in page.legend %}
+<li>{{ definition }}</li>
+{% endfor %}
+</ul>
+</figure>
+<section class="first" aria-labelledby="first">
+<h2 id="first">Look here first</h2>
+{% if page.reasons %}
+<ol>
+{% for reason in page.reasons %}
+<li><span class="path">{{ reason.path }}</span>{{ reason.text }}</li>
+{% endfor %}
+</ol>
+{% else %}
+<p>{{ page.nothing }}</p>
+{% endif %}
+</section>
+</div>
+<section aria-labelledby="drills">
+<h2 id="drills">Drills by module</h2>
+{% if page.drills %}
+<table>
+<thead><tr><th scope="col">Module</th><th scope="col" class="number">Exercises</th><th scope="col">Passed</th><th scope="col">Median time</th></tr></thead>
+<tbody>
+{% for row in page.drills %}
+<tr><td class="path-cell">{{ row.path }}</td><td class="number">{{ row.exercises }}</td><td>{{ row.passed }}</td><td>{{ row.median }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+{% else %}
+<p>{{ page.no_drill }}</p>
+{% endif %}
+</section>
+<section aria-labelledby="curve">
+<h2 id="curve">Well-known code, month by month</h2>
+{% for kind, curve in (("wide", page.curve), ("narrow", page.narrow_curve)) %}
+<svg class="curve-{{ kind }}" viewBox="0 0 {{ curve.width }} {{ curve.height }}" aria-hidden="true">
+{% for y, label in curve.rules %}
+<line x1="{{ curve.left }}" x2="{{ curve.width - curve.right }}" y1="{{ '%.2f'|format(y) }}" y2="{{ '%.2f'|format(y) }}" stroke="#d5dce6" stroke-width="1"/>
+<text x="{{ curve.left - 10 }}" y="{{ '%.2f'|format(y + 4) }}" fill="#5b6b80" font-size="13" text-anchor="end">{{ label }}</text>
+{% endfor %}
+{% if curve.line %}
+<polyline points="{{ curve.line }}" fill="none" stroke="#0e3d7e" stroke-width="2"/>
+{% endif %}
+{% for point in curve.points %}
+{% if point.y is not none %}
+<circle cx="{{ '%.2f'|format(point.x) }}" cy="{{ '%.2f'|format(point.y) }}" r="3" fill="#0e3d7e"/>
+{% endif %}
+{% if point.named %}
+<text x="{{ '%.2f'|format(point.x) }}" y="{{ curve.height - 10 }}" fill="#5b6b80" font-size="13" text-anchor="middle">{{ point.month }}</text>
+{% endif %}
+{% if loop.last and point.y is not none %}
+<text x="{{ '%.2f'|format(point.x + 10) }}" y="{{ '%.2f'|format(point.y + 4) }}" fill="#0b1f3a" font-size="13" font-weight="650">{{ point.value }}</text>
+{% endif %}
+{% endfor %}
+</svg>
+{% endfor %}
+<p class="caption">Share of the lines of code in well-known modules, on the same day of each of the last 12 months.</p>
+<table class="hidden">
+<caption>Share of the lines of code in well-known modules</caption>
+<thead><tr><th scope="col">Month</th><th scope="col">Share</th></tr></thead>
+<tbody>
+{% for point in page.curve.points %}
+<tr><td>{{ point.month }}</td><td>{{ point.value }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</section>
+<section>
+<details>
+<summary>All modules ({{ page.modules|length }})</summary>
+<table>
+<thead><tr><th scope="col">Module</th><th scope="col">State</th><th scope="col">Source</th><th scope="col" class="number">Lines</th><th scope="col" class="number">Authors on the team</th><th scope="col" class="number">Exercises</th></tr></thead>
+<tbody>
+{% for row in page.modules %}
+<tr><td class="path-cell">{{ row.path }}</td><td>{{ row.state }}</td><td>{{ row.source }}</td><td class="number">{{ row.lines }}</td><td class="number">{{ row.knowers }}</td><td class="number">{{ row.exercises }}</td></tr>
+{% endfor %}
+</tbody>
+</table>
+</details>
+</section>
+<section aria-labelledby="read">
+<h2 id="read">How to read this report</h2>
+{% for paragraph in page.explanation %}
+<p>{{ paragraph }}</p>
+{% endfor %}
+</section>
+</main>
+<div id="tip" class="tip" role="tooltip"></div>
+<script>{{ script|safe }}</script>
+</body>
+</html>
