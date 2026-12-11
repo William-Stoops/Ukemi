@@ -251,6 +251,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The design of `ukemi report` version 2 (report-design.md): one file of views, with the
+  exact text of each element. Its file, command, header, overview and visual system come
+  first. No code changes yet.
+
 - The model of `ukemi report` version 2, for a CTO: an area layer above the unchanged model
   per module (knowledge-model.md, section 12), with key authors, proven people over 90 days,
   a continuity verdict, fixes and reverts, entry points, side effects, the four signals of
