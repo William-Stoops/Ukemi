@@ -5,9 +5,19 @@ from pydantic import ValidationError
 
 from ukemi.adapters._llm_common import OutputInvalidError, parse_output, provider_schema
 from ukemi.prompts import PROMPTS, render
-from ukemi.prompts.schema import HiddenTests, ProposedChanges
+from ukemi.prompts.schema import HiddenTests, ProposedChanges, Review, ReviewV2
 
 NONCE = "f00dfeedcafe1234beef"
+REVIEW = {
+    "r1_complete_specification": 3,
+    "r2_not_too_narrow": 3,
+    "r3_not_too_wide": 3,
+    "r4_realism": 3,
+    "r5_size": 2,
+    "r6_no_leak": 3,
+    "verdict": "accept",
+    "reasons": [],
+}
 IDEA = {
     "title": "Cap partial refunds",
     "motivation": "Fraud on partial refunds.",
@@ -85,7 +95,9 @@ def test_p4_to_p7_render_and_have_the_spec_settings():
         reference_summary="5 changed lines in 1 file(s)",
         hidden_files=files,
     )
-    assert "never file paths" in p4.system
+    assert "never where or how" in p4.system
+    assert "never names the file or module to change" in p4.system
+    assert "the public interface the hidden tests call" in p4.system
     assert "5 changed lines" in p4.user
     p5 = render(
         "P5", context="c", nonce=NONCE, module="src/pay/refunds.py", idea=IDEA, reference_diff="+x"
@@ -95,11 +107,29 @@ def test_p4_to_p7_render_and_have_the_spec_settings():
         "P6", context="c", nonce=NONCE, ticket="# T", hidden_files=files, reference_diff="+x"
     )
     assert "R6 no leak" in p6.system
+    assert "R7 no hint" in p6.system
+    # Drills run without an assistant (hypothesis A): R5 sizes the work done by hand.
+    words = " ".join(p6.system.split())
+    assert (
+        "R5 size: is it doable in about 30 minutes by a Python developer who knows this code "
+        "base, without any AI tool, while still requiring an understanding of the module?"
+    ) in words
+    assert "using AI tools" not in words
     p7 = render("P7", context="c", nonce=NONCE, ticket="# Ticket body", sources=["src"])
     assert p7.user == "# Ticket body"
     assert "hidden" not in p7.user.lower()
     assert PROMPTS["P6"].temperature == 0.0
-    assert {PROMPTS[p].version for p in PROMPTS} == {1}
+    assert {p: PROMPTS[p].version for p in PROMPTS if PROMPTS[p].version != 1} == {"P4": 2, "P6": 2}
+
+
+def test_older_prompt_versions_still_render():
+    # Past exercises stay reproducible (spec 9.3): v1 of P4 and P6 keep their files and model.
+    from ukemi.prompts import _ENV
+
+    for name in ("write_ticket/v1.md.j2", "review_exercise/v1.md.j2"):
+        assert _ENV.get_template(name) is not None
+    assert "r7_no_hint" not in Review.model_fields
+    assert "R7" in ReviewV2.model_validate({**REVIEW, "r7_no_hint": 2}).scores()
 
 
 GEMMA_TYPO = '"""Tests for the new category."\n\ndef test_a():\n    """Doc."""\n    assert 1\n"""'

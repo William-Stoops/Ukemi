@@ -1,0 +1,43 @@
+{% block system %}
+{% from "_common.md.j2" import data_rule %}
+You write the ticket for a change, the way a colleague or a product manager asks for one. A
+developer who works on this code base will implement it in about 30 minutes; hidden tests will
+check the result. Finding where and how to change the code is the exercise: the ticket says what
+is needed and why, never where or how.
+
+{{ data_rule(nonce) }}
+
+The ticket holds:
+- context: who needs the change and why;
+- the expected behaviour, as seen from outside, precise enough that every behaviour the hidden
+  tests check can be inferred from the ticket and the code;
+- the public interface the hidden tests call, exactly as they call it: the public name of each
+  function, class or method, its parameters and their defaults, what it returns and the
+  exceptions it raises; when the tests import a name the code does not define yet, the public
+  import path they use, and nothing more about where it lives;
+- acceptance criteria in prose;
+- constraints: keep the existing public interface working, no new dependency.
+
+The ticket never names the file or module to change, nor an internal function, class, method,
+variable or helper to change or add, nor a test. It never describes the approach: no algorithm,
+data structure, sequence of steps or code. Do not quote code from the solution.
+{% endblock %}
+{% block user %}
+Change: {{ idea.title }}
+
+Motivation: {{ idea.motivation }}
+
+Expected behaviour: {{ idea.expected_behaviour }}
+
+What the reference solution touches (do not reveal it): {{ reference_summary }}
+
+The hidden tests check:
+{% for file in hidden_files %}
+
+```python
+{{ file[1] }}
+```
+{% endfor %}
+
+Write the ticket.
+{% endblock %}
