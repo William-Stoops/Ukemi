@@ -9,6 +9,7 @@ from __future__ import annotations
 import shlex
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal, Self
+from urllib.parse import urlsplit
 
 import yaml
 from pydantic import (
@@ -221,9 +222,27 @@ class AiConfig(_Section):
 
     @property
     def key_variables(self) -> tuple[str, ...]:
-        """Where the API key is read: Ukemi's variable first, then the provider's usual one."""
+        """Where the API key is read: Ukemi's variable, then the provider's usual one.
+
+        The usual variable of a provider (``OPENAI_API_KEY``) is read for that provider only,
+        named as such, and only while ``base_url`` is its own: a key written for one host never
+        leaves for another. A server named by its URL gets ``UKEMI_LLM_API_KEY`` alone.
+        """
         entry = catalog().providers.get(self.provider)
-        return ("UKEMI_LLM_API_KEY", *((entry.key_variable,) if entry else ()))
+        if entry is None or not _same_origin(self.base_url, entry.base_url):
+            return ("UKEMI_LLM_API_KEY",)
+        return ("UKEMI_LLM_API_KEY", entry.key_variable)
+
+
+def _same_origin(url: HttpUrl | str | None, expected: str) -> bool:
+    """Same scheme, host and port: where a key would actually be sent."""
+    return url is not None and _origin(str(url)) == _origin(expected)
+
+
+def _origin(url: str) -> tuple[str, str | None, int | None]:
+    parts = urlsplit(url)
+    default = {"https": 443, "http": 80}.get(parts.scheme)
+    return parts.scheme, parts.hostname, parts.port or default
 
 
 class PrivacyConfig(_Section):

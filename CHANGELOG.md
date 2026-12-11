@@ -19,7 +19,9 @@ All notable changes to this project are documented here. The format follows
   whose model is read from `/v1/models` and whose context window is checked when the server
   gives it. Every value can still be set, the long form stays valid, and a model other than
   the catalog's needs its prices. No bench has chosen an Anthropic model yet, so `anthropic`
-  asks for one. The key is read from `UKEMI_LLM_API_KEY` or the provider's usual variable.
+  asks for one. The key is read from `UKEMI_LLM_API_KEY`, or else the provider's usual
+  variable, which goes to that provider's own URL only: a self-hosted server or another
+  `base_url` gets `UKEMI_LLM_API_KEY` alone.
   The run report records the provider, the model called and the models that answered.
   `exercise_repository` and `seal` have local defaults.
 

@@ -147,7 +147,8 @@ default model cites the bench that chose it, and each price is dated with its so
 them can be set in the file (`ai: {provider: openai, reasoning_effort: medium}`); a model other
 than the catalog's needs its prices. The full form of the specification still works. The key is
 read once, from `UKEMI_LLM_API_KEY` or else the provider's usual variable, and removed from the
-environment.
+environment. The usual variable is read only for that provider and its own URL: with another
+`base_url`, or a server named by `url`, only `UKEMI_LLM_API_KEY` is sent.
 
 ```bash
 OPENAI_API_KEY=... ukemi try . --type change_request --out ukemi-try

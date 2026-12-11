@@ -500,8 +500,12 @@ GitHub flow of M2 reads: a local `try` or drill seals with a key it generates.
   entry cites, and each price is dated and sourced from the provider's own page; the prices are
   in USD counted as EUR, which overstates the cost. A provider no bench has measured has no
   default model: `ai: anthropic` asks for `ai.model` and `ai.price_eur_per_mtok`.
-- The key is read from `UKEMI_LLM_API_KEY`, or else from the provider's usual variable
-  (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`); both leave the environment once read.
+- The key is read from `UKEMI_LLM_API_KEY`, or else from the provider's usual variable:
+  `OPENAI_API_KEY` only for `ai: openai`, `ANTHROPIC_API_KEY` only for `ai: anthropic`, and
+  only while `base_url` is that provider's own (same scheme, host and port), so that a key
+  written for one host never leaves for another. A server named by its URL, or the long form
+  `openai_compatible`, gets `UKEMI_LLM_API_KEY` alone. Every variable read leaves the
+  environment.
 - The run report gains `ai`: the provider, the model called, the models that actually
   answered, and the catalog version.
 - `exercise_repository` defaults to `local/exercises` and `seal` is optional.
