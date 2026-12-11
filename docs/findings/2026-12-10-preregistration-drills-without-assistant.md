@@ -108,23 +108,33 @@ the thresholds, their definitions and the stop rule above do not change.
 | What | When |
 |---|---|
 | Drills | Between 12 and 19 December 2026; each first exercise is sent no later than 15 December and finished no later than 16 December 2026 |
-| Second exercises | Started within 7 days of finishing the first, after 19 December too |
+| Second exercises | Started within 7 days of being sent, after 19 December too |
 | The five buyer conversations | Between 5 and 23 January 2027; the 14-day window of M is unchanged, counted from each conversation |
 
 This replaces "in the same two weeks" of the protocol for the buyers. The reason: over the
 holidays, developers away would not take a second exercise and buyers away would not ask for a
 next step, so H3 and M would fail for a cause unrelated to the hypothesis.
 
-The 7 days of H3 prevail over the drill window: a second exercise started on 21 December, 6
-days after a first finished on 15 December, counts. The results give the date each exercise
-started.
+The 7 days of H3 prevail over the drill window: a second exercise sent on 15 December and
+started on 21 December, 6 days later, counts. The results give the date each exercise started.
 
-**Two rules added to the protocol.**
+**What "finished" means** (made precise on 11 December 2026, before the first participant).
+The time of judging is not used: it depends on the organiser.
+
+- A first exercise is finished when the participant sends back the survey that follows it
+  (spec 15.2, step 5), whether they passed, used all their attempts or gave up.
+- Their second exercise is sent as soon as that survey is received, and the 7-day window of H3
+  runs from that sending. The time the second exercise's bundle was made is authoritative.
+- At the end of 16 December, a participant who has neither passed nor sent back the survey is
+  counted as having given up, not passed for H2, and their second exercise is sent that day.
+
+**Three rules added to the protocol.**
 
 1. Each first exercise is finished no later than 16 December 2026, so that every window of H3
    closes by 23 December, before Christmas.
 2. Each participant's second exercise is generated in advance and sent as soon as their first
-   is judged, so that the time before a second start depends on the participant alone.
+   is finished, so that the time before a second start depends on the participant alone.
+3. The organiser judges each answer the day it is received.
 
 **Known limit: the time of a remote participant is declared.** A participant who works from a
 bundle is timed by their own machine: the hand-in script reads when the bundle was cloned from
