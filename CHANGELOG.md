@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
   URL's fragment, with the same Content Security Policy and no network request. The command now
   prints `wrote {out}: {a} areas, {c} must not fail, {h} of them hold`, then names the declared
   areas that match no module and the globs an earlier area keeps.
+- `scripts/demo_report.py` writes the report of a synthetic trading desk close to the mockups:
+  a year of history by fictitious people, agent commits, fixes and a revert, a team that lost
+  the two main authors of routing, and made-up drill results (report-design.md, 10).
 - The page of a repository of 2 000 modules weighs under 5 MB, held by a test: shapes used many
   times are defined once, phone labels come from the stylesheet, and the views carry no line
   break between their tags.
