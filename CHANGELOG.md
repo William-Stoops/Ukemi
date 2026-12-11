@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The figures of an area (knowledge-model.md, 12.2): its lines and their split by state and
+  source, its state (of most lines, the worse on a tie) and whether it is measured, the share
+  of lines agents added in a year, its last drill, the modules outside it that import it,
+  its churn, its main and former authors and the last change of a former one. Its fixes and
+  reverts come with the signals.
+
 - The areas of the report by area (knowledge-model.md, 12.1): each module in the first
   declared area whose glob covers it, else in a folder below its import root, one level
   deeper when every module sits in one package; each area with its key, name, path to show,
