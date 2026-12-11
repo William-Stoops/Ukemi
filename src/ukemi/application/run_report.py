@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ukemi.contracts.run_report import (
+    RunAi,
     RunEnvironment,
     RunOutcome,
     RunReport,
@@ -36,6 +37,7 @@ class RunReportBuilder:
         self._stages: list[StageReport] = []
         self._candidates = 0
         self._environment: RunEnvironment | None = None
+        self._ai: RunAi | None = None
 
     def add(
         self,
@@ -134,6 +136,10 @@ class RunReportBuilder:
         self._candidates += 1
         return self._candidates
 
+    def set_ai(self, ai: RunAi) -> None:
+        """Record the provider, the model called and the models that actually answered."""
+        self._ai = ai
+
     def set_environment(self, python: str, packages: tuple[str, ...]) -> None:
         """Record the analysis environment (spec 7.1, step 1)."""
         self._environment = RunEnvironment(python=python, packages=packages)
@@ -148,4 +154,5 @@ class RunReportBuilder:
             candidates_tried=self._candidates,
             total_cost_eur=round(sum(stage.cost_eur for stage in self._stages), 4),
             environment=self._environment,
+            ai=self._ai,
         )

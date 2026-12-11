@@ -32,6 +32,7 @@ from ukemi.adapters._llm_common import (
 )
 from ukemi.domain.costs import TokenUsage, cost_eur
 from ukemi.domain.errors import ProviderError
+from ukemi.ports.llm import ServedModel
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -249,3 +250,59 @@ def _usage(raw: dict[str, Any]) -> TokenUsage:
         output_tokens=int(raw.get("completion_tokens") or 0),
         cache_read_input_tokens=cached,
     )
+
+
+# Where servers say how long a context they serve: vLLM, then OpenRouter and LM Studio.
+_CONTEXT_KEYS: Final = ("max_model_len", "context_length", "context_window")
+_NOT_A_LIST: Final = "the server's /models answer is not a model list"
+
+
+class OpenAICompatibleModels:
+    """``GET /v1/models`` of an OpenAI-compatible server (the ``ModelDirectory`` port)."""
+
+    def __init__(
+        self,
+        *,
+        base_url: str,
+        api_key: str = "",
+        timeout_s: float = DEFAULT_TIMEOUT_S,
+        transport: httpx.BaseTransport | None = None,
+    ) -> None:
+        """Configure the client like ``OpenAICompatibleLlm``."""
+        headers = {"authorization": f"Bearer {api_key}"} if api_key else {}
+        self._client = httpx.Client(
+            base_url=base_url.rstrip("/") + "/",
+            headers=headers,
+            timeout=timeout_s,
+            transport=transport,
+        )
+
+    def models(self) -> tuple[ServedModel, ...]:
+        """The models the server lists, with their context window when it gives one."""
+        try:
+            response = self._client.get("models")
+        except httpx.HTTPError as err:
+            raise ProviderError(
+                f"cannot list the models of the server: {type(err).__name__}", retryable=False
+            ) from err
+        if response.status_code != httpx.codes.OK:
+            raise http_error(response)
+        try:
+            listed = response.json().get("data")
+        except (ValueError, AttributeError) as err:
+            raise ProviderError(_NOT_A_LIST, retryable=False) from err
+        if not isinstance(listed, list):
+            raise ProviderError(_NOT_A_LIST, retryable=False)
+        return tuple(
+            ServedModel(str(item["id"]), _context_tokens(item))
+            for item in listed
+            if isinstance(item, dict) and item.get("id")
+        )
+
+
+def _context_tokens(item: dict[str, Any]) -> int | None:
+    for key in _CONTEXT_KEYS:
+        value = item.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value > 0:
+            return value
+    return None

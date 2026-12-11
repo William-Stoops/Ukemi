@@ -99,29 +99,28 @@ The same week and seed rebuild the same exercise, so your patch applies and is j
 
 ### Run it on your own repository
 
-Add a `.ukemi.yml` at the root of the repository (or pass `--config`):
+`ukemi init` checks Docker, gitleaks and the repository's Python, reads the Python version, the
+sources, the tests and the install command from the repository, and writes a first
+`.ukemi.yml`. It asks one question, the AI provider, and never picks it for you:
+
+```bash
+ukemi init .
+```
 
 ```yaml
+# Written by `ukemi init` on 2026-12-10. Check each value; see docs/spec.md 6.4.
 version: 1
-python: "3.12"
-install: pip install -e ".[test]"   # one command, no shell; must install pytest
-sources: [src]
+python: '3.13'  # the newest version requires-python '>=3.10' allows
+install: 'pip install -e ".[test]"'  # the test extra of pyproject.toml
+sources: [src]  # the src layout
 tests:
-  command: pytest -q
-  paths: [tests]
-  timeout_minutes: 10
-critical_paths: ["src/payments/**"]
-exclude: ["src/legacy/**", "**/migrations/**"]
-exercises:
-  types: [change_request, injected_bug]
-exercise_repository: acme/billing-exercises
-seal:
-  public_key: "age1..."            # placeholder until `ukemi install` exists (M2)
-ai:
-  provider: anthropic
-  model: "<model id>"              # unused by injected bugs
-  price_eur_per_mtok: {input: 3.0, output: 15.0}
+  paths: [tests]  # the tests/ folder
+ai: openai  # your provider; its model comes from Ukemi's catalog
 ```
+
+Every key of the specification can still be added (`critical_paths`, `exclude`,
+`exercises`...). `exercise_repository` and `seal`, which only the GitHub flow reads, have local
+defaults.
 
 ```bash
 ukemi analyze . --out analysis.json
@@ -133,44 +132,42 @@ ukemi try . --out ukemi-try
 
 ### Generate a change request with AI
 
-Injected bugs need no AI. Change requests, the core exercise type, are written by the AI provider
-configured under `ai` in `.ukemi.yml` (Anthropic, or any OpenAI-compatible endpoint): the key is
-read once from `UKEMI_LLM_API_KEY` and removed from the environment, and `ai.budget_eur` caps the
-spend of the run.
+Injected bugs need no AI. Change requests, the core exercise type, are written by the AI
+provider `ai` names, and `ai.budget_eur` caps the spend of the run. The file names a provider,
+not a model:
+
+| `ai:` | What it stands for |
+|---|---|
+| `openai` | OpenAI's API, `gpt-6-luna` at reasoning effort `low`, the model the bench chose; key in `OPENAI_API_KEY` |
+| `anthropic` | Anthropic's API; no bench has chosen a model yet, so give `model` and `price_eur_per_mtok`; key in `ANTHROPIC_API_KEY` |
+| `{url: "http://localhost:11434/v1"}` | A self-hosted OpenAI-compatible server (Ollama, vLLM, a gateway): its model is read from `/v1/models` |
+
+These values come from Ukemi's AI catalog (`src/ukemi/ai_catalog.json`), versioned by date: each
+default model cites the bench that chose it, and each price is dated with its source. Any of
+them can be set in the file (`ai: {provider: openai, reasoning_effort: medium}`); a model other
+than the catalog's needs its prices. The full form of the specification still works. The key is
+read once, from `UKEMI_LLM_API_KEY` or else the provider's usual variable, and removed from the
+environment. The usual variable is read only for that provider and its own URL: with another
+`base_url`, or a server named by `url`, only `UKEMI_LLM_API_KEY` is sent.
 
 ```bash
-UKEMI_LLM_API_KEY=... ukemi try . --type change_request --out ukemi-try
+OPENAI_API_KEY=... ukemi try . --type change_request --out ukemi-try
 ```
 
-The run report (`ukemi-try/run-report.json`) gives the duration and AI cost of every stage and
-the check that rejected each discarded candidate.
+The run report (`ukemi-try/run-report.json`) gives the duration and AI cost of every stage, the
+check that rejected each discarded candidate, and the models that actually answered.
 
 To see what the AI was sent and what it answered, add `--keep-ai-io`: the prompts and answers
 land in `ukemi-try/ai-io/`, numbered in call order (`02-P2-v1-answer.json` holds the hidden
 tests of the first candidate). The folder holds your code and the hidden tests, so it is
 readable by you only and the option is refused when `CI=true`. Do not commit it.
 
-A local model needs no key: point `ai` at any OpenAI-compatible server, for example Ollama.
-
-```yaml
-ai:
-  provider: openai_compatible
-  base_url: "http://localhost:11434/v1"
-  model: "gemma4:26b"
-  timeout_seconds: 900  # default 120: a laptop writes long answers slowly
-  reasoning_effort: "none"  # a thinking model otherwise spends max_tokens on reasoning
-  price_eur_per_mtok: {input: 0, output: 0}
-```
-
-Give the server a context window of at least 65,536 tokens first (for Ollama,
-`OLLAMA_CONTEXT_LENGTH=65536`, checked with `ollama ps`): the context pack alone holds up to
-60,000 characters, and a server whose window is too small cuts the prompt without an error.
-
-OpenAI works the same way: `provider: openai_compatible`, `base_url: "https://api.openai.com/v1"`,
-the model id, and the key in `UKEMI_LLM_API_KEY`. Its reasoning models refuse `max_tokens` and
-custom temperatures; Ukemi notices it on the first call and adapts. With `reasoning_effort`
-other than `none`, every prompt may write at least 25,000 tokens, reasoning included
-(`ai.min_output_tokens` changes that floor).
+A self-hosted server needs no key, unless it asks for one in `UKEMI_LLM_API_KEY`. When it
+serves several models, name one with `ai: {url: ..., model: ...}`. Give it a context window of
+at least 65,536 tokens (for Ollama, `OLLAMA_CONTEXT_LENGTH=65536`, checked with `ollama ps`):
+the context pack alone holds up to 60,000 characters, and a server whose window is too small
+cuts the prompt without an error. Ukemi checks the window when the server's `/v1/models` gives
+it (vLLM does, Ollama does not). A thinking model may need `reasoning_effort: none`.
 
 Your project must meet the prerequisites of the specification: Python 3.10 to 3.13, a green
 pytest suite under 10 minutes that needs no network, an editable install command, and at most
@@ -259,6 +256,7 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 
 | Command | What it does |
 |---|---|
+| `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |

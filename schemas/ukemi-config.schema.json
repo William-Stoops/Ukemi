@@ -1,96 +1,116 @@
 {
   "$defs": {
     "AiConfig": {
-      "additionalProperties": false,
-      "description": "The AI provider the client approved.",
-      "properties": {
-        "base_url": {
-          "anyOf": [
-            {
-              "format": "uri",
-              "maxLength": 2083,
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Base Url"
-        },
-        "budget_eur": {
-          "default": 1.0,
-          "exclusiveMinimum": 0,
-          "maximum": 100,
-          "title": "Budget Eur",
-          "type": "number"
-        },
-        "min_output_tokens": {
-          "anyOf": [
-            {
-              "maximum": 128000,
-              "minimum": 1000,
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Min Output Tokens"
-        },
-        "model": {
-          "maxLength": 200,
-          "minLength": 1,
-          "title": "Model",
-          "type": "string"
-        },
-        "price_eur_per_mtok": {
-          "$ref": "#/$defs/Prices"
-        },
-        "provider": {
+      "anyOf": [
+        {
           "enum": [
             "anthropic",
-            "openai_compatible"
+            "openai"
           ],
-          "title": "Provider",
           "type": "string"
         },
-        "reasoning_effort": {
-          "anyOf": [
-            {
-              "enum": [
-                "none",
-                "minimal",
-                "low",
-                "medium",
-                "high"
+        {
+          "additionalProperties": false,
+          "description": "The AI provider the client approved.\n\nThree forms (Q-32): a provider name, ``ai: openai``, whose URL, model, effort, timeout\nand prices come from the catalog Ukemi ships (``ukemi.ai_catalog``); a self-hosted\nOpenAI-compatible server, ``ai: {url: ...}``, whose model is read from its ``/v1/models``;\nor every key written out, as before. Any catalog value can be set in the file. A model\nother than the catalog's takes none of the catalog's model values: its prices must be\ngiven.",
+          "properties": {
+            "base_url": {
+              "anyOf": [
+                {
+                  "format": "uri",
+                  "maxLength": 2083,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ],
+              "default": null,
+              "title": "Base Url"
+            },
+            "budget_eur": {
+              "default": 1.0,
+              "exclusiveMinimum": 0,
+              "maximum": 100,
+              "title": "Budget Eur",
+              "type": "number"
+            },
+            "min_output_tokens": {
+              "anyOf": [
+                {
+                  "maximum": 128000,
+                  "minimum": 1000,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min Output Tokens"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model"
+            },
+            "price_eur_per_mtok": {
+              "$ref": "#/$defs/Prices"
+            },
+            "provider": {
+              "enum": [
+                "openai",
+                "anthropic",
+                "openai_compatible"
+              ],
+              "title": "Provider",
               "type": "string"
             },
-            {
-              "type": "null"
+            "reasoning_effort": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "none",
+                    "minimal",
+                    "low",
+                    "medium",
+                    "high"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reasoning Effort"
+            },
+            "timeout_seconds": {
+              "default": 120,
+              "maximum": 1800,
+              "minimum": 10,
+              "title": "Timeout Seconds",
+              "type": "integer"
+            },
+            "url": {
+              "description": "A self-hosted OpenAI-compatible server; its model is read from /models",
+              "format": "uri",
+              "type": "string"
             }
-          ],
-          "default": null,
-          "title": "Reasoning Effort"
-        },
-        "timeout_seconds": {
-          "default": 120,
-          "maximum": 1800,
-          "minimum": 10,
-          "title": "Timeout Seconds",
-          "type": "integer"
+          },
+          "title": "AiConfig",
+          "type": "object"
         }
-      },
-      "required": [
-        "provider",
-        "model",
-        "price_eur_per_mtok"
-      ],
-      "title": "AiConfig",
-      "type": "object"
+      ]
     },
     "ExerciseType": {
       "description": "Kind of exercise (spec 3.1).",
@@ -269,6 +289,7 @@
       "type": "array"
     },
     "exercise_repository": {
+      "default": "local/exercises",
       "pattern": "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$",
       "title": "Exercise Repository",
       "type": "string"
@@ -318,7 +339,15 @@
       "type": "string"
     },
     "seal": {
-      "$ref": "#/$defs/SealConfig"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SealConfig"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "sources": {
       "items": {
@@ -342,8 +371,6 @@
     "python",
     "install",
     "sources",
-    "exercise_repository",
-    "seal",
     "ai"
   ],
   "title": "UkemiConfig",

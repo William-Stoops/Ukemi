@@ -80,3 +80,24 @@ class Llm(Protocol):
                 validate even after one repair call.
         """
         ...
+
+
+@dataclass(frozen=True, slots=True)
+class ServedModel:
+    """A model a self-hosted server lists on ``/v1/models``."""
+
+    id: str
+    context_tokens: int | None  # None when the server does not say
+
+
+class ModelDirectory(Protocol):
+    """The models an OpenAI-compatible server serves."""
+
+    def models(self) -> tuple[ServedModel, ...]:
+        """List them.
+
+        Raises:
+            ProviderError: The server cannot be reached or does not list its models.
+            ConfigError: The server refused the credentials.
+        """
+        ...

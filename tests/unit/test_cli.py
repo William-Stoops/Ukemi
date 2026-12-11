@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from typer.testing import CliRunner
 
+from tests.fakes import ServedModels
 from ukemi import __version__
 from ukemi.cli import EXIT_CONFIG, app, sandbox_image
 
@@ -113,6 +114,7 @@ def test_the_configured_ai_timeout_reaches_the_adapter(monkeypatch, provider):
     seen: dict[str, object] = {}
     adapter = "AnthropicLlm" if provider == "anthropic" else "OpenAICompatibleLlm"
     monkeypatch.setattr(f"ukemi.cli.{adapter}", lambda **kwargs: seen.update(kwargs))
+    monkeypatch.setattr("ukemi.cli.OpenAICompatibleModels", lambda **_: ServedModels(ai.model))
     _llm(config.model_copy(update={"ai": ai}))
     assert seen["timeout_s"] == 900
 
@@ -132,6 +134,8 @@ def test_the_configured_reasoning_effort_reaches_the_adapter(monkeypatch):
     )
     seen: dict[str, object] = {}
     monkeypatch.setattr("ukemi.cli.OpenAICompatibleLlm", lambda **kwargs: seen.update(kwargs))
+    served = ServedModels(ai.model)
+    monkeypatch.setattr("ukemi.cli.OpenAICompatibleModels", lambda **_: served)
     _llm(config.model_copy(update={"ai": ai}))
     assert seen["reasoning_effort"] == "none"
 
@@ -245,3 +249,19 @@ def test_an_answer_file_comes_alone(tmp_path):
     result = runner.invoke(app, args)
     assert result.exit_code == EXIT_CONFIG
     assert "give it alone" in result.output
+
+
+def test_the_key_is_ukemi_s_variable_or_the_provider_s_and_both_leave_the_environment(
+    monkeypatch,
+):
+    import os
+
+    from ukemi.cli import _api_key
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-provider")
+    assert _api_key(("UKEMI_LLM_API_KEY", "OPENAI_API_KEY")) == "sk-provider"
+    monkeypatch.setenv("UKEMI_LLM_API_KEY", "sk-ukemi")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-provider")
+    assert _api_key(("UKEMI_LLM_API_KEY", "OPENAI_API_KEY")) == "sk-ukemi"
+    assert "OPENAI_API_KEY" not in os.environ
+    assert "UKEMI_LLM_API_KEY" not in os.environ

@@ -1,5 +1,38 @@
 {
   "$defs": {
+    "RunAi": {
+      "additionalProperties": false,
+      "description": "The AI of a run: what the configuration named and which models actually answered.",
+      "properties": {
+        "catalog_version": {
+          "title": "Catalog Version",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "models_used": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Models Used",
+          "type": "array"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "model",
+        "models_used",
+        "catalog_version"
+      ],
+      "title": "RunAi",
+      "type": "object"
+    },
     "RunEnvironment": {
       "additionalProperties": false,
       "description": "Python version and installed packages of the analysis environment (spec 7.1, step 1).\n\nNot in spec 11.5 v0.2, which asks for them in prose (see docs/spec-questions.md, Q-03).",
@@ -122,6 +155,17 @@
   "additionalProperties": false,
   "description": "Root of ``run-report.json``.",
   "properties": {
+    "ai": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RunAi"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
     "candidates_tried": {
       "minimum": 0,
       "title": "Candidates Tried",
