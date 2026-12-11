@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Final
 from ukemi.domain.profiling import is_agent_commit
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Iterable, Mapping
     from datetime import datetime
 
 GIT_AI_SCHEMA: Final = re.compile(r"^authorship/3\.\d+\.\d+$")
@@ -96,6 +96,27 @@ def change_author(
     if commit.author_name.endswith(BOT_SUFFIX) or is_agent_commit((identity,), known_agents):
         return Author.AGENT
     return Author.HUMAN
+
+
+def unknown_co_authors(
+    commits: Iterable[AuthoredCommit], known_agents: tuple[str, ...]
+) -> tuple[str, ...]:
+    """The ``Co-authored-by`` values that name no known agent, sorted, each once.
+
+    Their commits stay their authors' own. A person pairing is one of them, and so is an agent
+    missing from ``known_agents``: the report counts them, and the command lists them so that
+    the list can be completed (knowledge-model.md, section 2).
+    """
+    return tuple(
+        sorted(
+            {
+                value
+                for commit in commits
+                for value in commit.co_authors
+                if not is_agent_commit((value,), known_agents)
+            }
+        )
+    )
 
 
 def agent_lines_of_note(note: str) -> dict[str, int] | None:

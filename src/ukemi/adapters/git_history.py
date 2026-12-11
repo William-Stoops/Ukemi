@@ -16,11 +16,12 @@ from ukemi.domain.authorship import AuthoredCommit, ChangeKind, FileChange, agen
 from ukemi.domain.errors import VcsError
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Collection, Iterator, Mapping
     from pathlib import Path
 
 NOTES_REF: Final = "refs/notes/ai"
 MAX_NOTE_BYTES: Final = 1024 * 1024  # an authorship log of this size is not a real one
+MAX_SOURCE_BYTES: Final = 5 * 1024 * 1024  # a larger file is generated code, not a module
 _RECORD: Final = "\x1e"
 _FIELD: Final = "\x1f"
 _TRAILER: Final = "\x1d"
@@ -53,6 +54,29 @@ class GitHistory:
         notes = self._agent_lines(repo)
         return tuple(_commit(chunk, notes) for chunk in out.split(_RECORD)[1:])
 
+    def files(self, repo: Path, ref: str = "HEAD") -> tuple[str, ...]:
+        """The paths of every file in the tree of ``ref``."""
+        out = git(["ls-tree", "-r", "-z", "--name-only", safe_ref(ref)], cwd=repo).stdout
+        return tuple(path for path in out.decode("utf-8", errors="replace").split("\x00") if path)
+
+    def texts(self, repo: Path, ref: str, paths: Collection[str]) -> dict[str, str]:
+        """The content of each path at ``ref``, read in one ``cat-file --batch``.
+
+        A path holding a newline cannot be asked for in a batch, and a file over
+        ``MAX_SOURCE_BYTES`` is not a module: both are left out, as missing paths are.
+        """
+        wanted = [path for path in sorted(paths) if "\n" not in path]
+        if not wanted:
+            return {}
+        commit = safe_ref(ref)
+        batch = "".join(f"{commit}:{path}\n" for path in wanted).encode()
+        out = git(["cat-file", "--batch"], cwd=repo, stdin=batch).stdout
+        found: dict[str, str] = {}
+        for path, (_, content) in zip(wanted, _batch_objects(out, MAX_SOURCE_BYTES), strict=True):
+            if content is not None:
+                found[path] = content.decode("utf-8", errors="replace")
+        return found
+
     def _agent_lines(self, repo: Path) -> dict[str, dict[str, int]]:
         """The agent lines of each commit that has a valid Git AI note, by commit sha."""
         listed = git(["notes", f"--ref={NOTES_REF}", "list"], cwd=repo, check=False)
@@ -67,8 +91,10 @@ class GitHistory:
         batch = "".join(f"{blob}\n" for blob in commit_of).encode()
         out = git(["cat-file", "--batch"], cwd=repo, stdin=batch).stdout
         found: dict[str, dict[str, int]] = {}
-        for blob, content in _batch_objects(out):
-            lines = agent_lines_of_note(content.decode("utf-8", errors="replace"))
+        for blob, content in _batch_objects(out, MAX_NOTE_BYTES):
+            lines = (
+                None if content is None else agent_lines_of_note(content.decode("utf-8", "replace"))
+            )
             if lines is not None and blob in commit_of:
                 found[commit_of[blob]] = lines
         return found
@@ -137,16 +163,20 @@ def _lines(count: str) -> int:
     return int(count) if count.isdigit() else 0  # "-" for a binary file
 
 
-def _batch_objects(out: bytes) -> Iterator[tuple[str, bytes]]:
-    """Objects printed by ``git cat-file --batch``: ``<sha> <type> <size>``, then the bytes."""
+def _batch_objects(out: bytes, limit: int) -> Iterator[tuple[str, bytes | None]]:
+    """Objects printed by ``git cat-file --batch``, one per request, in order.
+
+    Each is ``<sha> <type> <size>`` then the bytes; a missing object is ``<name> missing``.
+    Content is None for a missing object, and for one larger than ``limit``.
+    """
     position = 0
     while position < len(out):
         newline = out.index(b"\n", position)
-        header = out[position:newline].decode("ascii", errors="replace").split()
+        header = out[position:newline].decode("utf-8", errors="replace").split()
         position = newline + 1
-        if len(header) != _BATCH_HEADER or not header[2].isdigit():  # "<sha> missing"
+        if len(header) != _BATCH_HEADER or not header[2].isdigit():
+            yield (header[0] if header else ""), None
             continue
         size = int(header[2])
-        if size <= MAX_NOTE_BYTES:
-            yield header[0], out[position : position + size]
+        yield header[0], (out[position : position + size] if size <= limit else None)
         position += size + 1
