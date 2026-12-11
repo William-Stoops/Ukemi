@@ -80,7 +80,7 @@ from ukemi.domain.errors import (
     SecurityViolationError,
     UkemiError,
 )
-from ukemi.domain.models import ExerciseType, VerdictOutcome
+from ukemi.domain.models import Difficulty, ExerciseType, VerdictOutcome
 from ukemi.ports.host import ToolStatus
 
 if TYPE_CHECKING:
@@ -89,6 +89,7 @@ if TYPE_CHECKING:
     from ukemi.application.drill import Judgment, Timeline
     from ukemi.application.drill_answer import Answer
     from ukemi.application.local_cycle import TryResult
+    from ukemi.contracts.exercise import ExerciseFile
     from ukemi.contracts.records import ResultRecord
     from ukemi.ports.llm import Llm
     from ukemi.ports.sandbox import Sandbox
@@ -306,6 +307,9 @@ ConfigOpt = Annotated[
 RepositoryOpt = Annotated[str | None, typer.Option(help="owner/name used in the seed.")]
 WeekOpt = Annotated[str | None, typer.Option(help="ISO week of the seed, e.g. 2026-W51.")]
 RunIndexOpt = Annotated[int, typer.Option(min=0, help="Run index of the seed (manual reruns).")]
+DifficultyOpt = Annotated[
+    Difficulty | None, typer.Option(help="Keep only an exercise of this difficulty.")
+]
 KeepOpt = Annotated[bool, typer.Option("--keep-work", help="Keep the work directory.")]
 UnsafeOpt = Annotated[
     bool, typer.Option("--unsafe", help="Run untrusted code WITHOUT a sandbox (tests only).")
@@ -535,6 +539,7 @@ class _TryRun:
     drill: bool
     submission: str | None = None
     page: ExercisePage | None = None
+    difficulty: Difficulty | None = None
 
 
 def _try(run: _TryRun, work: Path) -> TryResult:
@@ -569,7 +574,9 @@ def _try(run: _TryRun, work: Path) -> TryResult:
     generate: ExerciseGenerator
     if run.exercise_type is ExerciseType.CHANGE_REQUEST:
         ai_io = out / "ai-io" if run.keep_ai_io else None
-        generate = _change_requests(loaded, scanner, validator, work, (year, iso_week), ai_io)
+        generate = _change_requests(
+            loaded, scanner, validator, work, (year, iso_week), ai_io, run.difficulty
+        )
     else:
         bugs = GenerateInjectedBug(runner, validator, randomness, work)
 
@@ -611,6 +618,7 @@ def _change_requests(
     work: Path,
     week: tuple[int, int],
     ai_io: Path | None,
+    difficulty: Difficulty | None = None,
 ) -> ExerciseGenerator:
     """Generate change requests with the configured AI, recording the models that answered."""
     provider, model = _llm(loaded)
@@ -620,7 +628,9 @@ def _change_requests(
     changes = GenerateChangeRequest(llm, BuildContextPack(scanner), validator, work)
 
     def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
-        run = ChangeRequestRun(analysis, loaded, *week, (), secrets.token_hex(16))
+        run = ChangeRequestRun(
+            analysis, loaded, *week, (), secrets.token_hex(16), difficulty=difficulty
+        )
         try:
             return to_bundle(changes.execute(run, report), run, llm)
         finally:
@@ -925,43 +935,69 @@ def drill_new(
     ] = Path("ukemi-drill"),
     config: ConfigOpt = None,
     exercise_type: TypeOpt = ExerciseType.CHANGE_REQUEST,
+    difficulty: DifficultyOpt = None,
+    max_draws: Annotated[
+        int,
+        typer.Option(
+            min=1, max=10, help="With --difficulty: generations to try at most, each in budget."
+        ),
+    ] = 3,
     repository: RepositoryOpt = None,
     week: WeekOpt = None,
     run_index: RunIndexOpt = 0,
     unsafe: UnsafeOpt = False,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Generate one exercise, check it against its own reference, and make each one's file."""
+    """Generate one exercise, check it against its own reference, and make each one's file.
+
+    With --difficulty, only an exercise of that difficulty is kept: draws are made again, with
+    the next run index, up to --max-draws, and the AI cost of all of them is shown.
+    """
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
         logins = _logins(participants) if participants is not None else ()
         if (out / HIDDEN / DRILL_SECRETS).exists() or (out / DRILL_SECRETS).exists():
             raise ConfigError(f"{out} already holds a drill, whose results would be lost: --out")
+        if exercise_type is ExerciseType.INJECTED_BUG and difficulty not in {None, Difficulty.EASY}:
+            raise ConfigError("an injected bug is a one-line fix, always easy: use change_request")
         hidden = out / HIDDEN
-        run = _TryRun(
-            repo=repo,
-            config=config,
-            out=hidden,
-            login=SELF_TEST_LOGIN,
-            repository=repository,
-            week=week,
-            run_index=run_index,
-            exercise_type=exercise_type,
-            unsafe=unsafe,
-            keep_ai_io=False,
-            drill=True,
-            page=ExercisePage.PILOT,
-        )
-        result = _try(run, work)
-        if result.publication is None or result.evaluation is None:
-            _print_try(result, hidden, hidden / "forge", drill=True)
+        draws = max_draws if difficulty is not None else 1
+        spent = 0.0
+        exercise = None
+        for draw in range(draws):
+            run = _TryRun(
+                repo=repo,
+                config=config,
+                out=hidden,
+                login=SELF_TEST_LOGIN,
+                repository=repository,
+                week=week,
+                run_index=run_index + draw,
+                exercise_type=exercise_type,
+                unsafe=unsafe,
+                keep_ai_io=False,
+                drill=True,
+                page=ExercisePage.PILOT,
+                difficulty=difficulty,
+            )
+            result = _try(run, work)
+            spent += result.report.total_cost_eur
+            outcome, exercise = _draw_outcome(result, difficulty)
+            if draws > 1 or exercise is None:
+                cost = result.report.total_cost_eur
+                typer.echo(f"draw {draw + 1} of {draws}: {outcome} (EUR {cost:.4f})")
+            if exercise is not None:
+                break
+        if draws > 1:
+            made = f"{draw + 1} draw" + ("s" if draw else "")
+            typer.echo(f"AI cost of the {made}: EUR {spent:.4f}")
+        if exercise is None:
+            # A rejected exercise may have been published: `drill send` must not find it.
+            (hidden / DRILL_SECRETS).unlink(missing_ok=True)
+            typer.echo(f"no exercise kept: the run report is in {hidden / 'run-report.json'}")
             raise typer.Exit(EXIT_NOTHING)
-        exercise, self_test = result.publication.exercise, result.evaluation.record
         typer.echo(
             f"exercise {exercise.id} ({exercise.type}, {exercise.difficulty}): {exercise.title}"
         )
-        if self_test.outcome is not VerdictOutcome.PASSED:
-            typer.echo(f"its reference change is {self_test.outcome}: no file made", err=True)
-            raise typer.Exit(EXIT_NOTHING)
         (out / TO_SEND).mkdir(exist_ok=True)
         (out / RECEIVED).mkdir(exist_ok=True)
         if logins:
@@ -972,6 +1008,20 @@ def drill_new(
             )
 
 
+def _draw_outcome(
+    result: TryResult, difficulty: Difficulty | None
+) -> tuple[str, ExerciseFile | None]:
+    """What one draw of `drill new` gave, and its exercise when it can be sent."""
+    if result.publication is None or result.evaluation is None:
+        return f"nothing published, {result.reason}", None
+    exercise, self_test = result.publication.exercise, result.evaluation.record
+    if self_test.outcome is not VerdictOutcome.PASSED:
+        return f"its reference change is {self_test.outcome}", None
+    if difficulty is not None and exercise.difficulty is not difficulty:
+        return f"{exercise.difficulty}, not {difficulty}", None
+    return f"{exercise.difficulty} exercise {exercise.id}", exercise
+
+
 @drill_app.command(name="send")
 def drill_send(
     out: DrillOutArg = Path("ukemi-drill"),
@@ -979,11 +1029,24 @@ def drill_send(
     participants: Annotated[
         str, typer.Option("--for", help="Participants' logins, comma separated.")
     ],
+    difficulty: DifficultyOpt = None,
     keep_work: KeepOpt = False,
 ) -> None:
-    """Make the file to send each participant now: its time starts the 7 days of H3."""
+    """Make the file to send each participant now: its time starts the 7 days of H3.
+
+    With --difficulty, nothing is sent unless the drill's exercise has that difficulty.
+    """
     with _errors_to_exit_codes(), _work_root(keep_work) as work:
-        _send(out, work, _logins(participants))
+        logins = _logins(participants)
+        if difficulty is not None:
+            drill, saved = _open_drill(out, work, unsafe=False)
+            found = drill.exercise(saved.exercise_id).difficulty
+            if found is not difficulty:
+                raise ConfigError(
+                    f"the exercise of {out} is {found}, not {difficulty}: generate another "
+                    "with ukemi drill new --difficulty"
+                )
+        _send(out, work, logins)
 
 
 def _send(out: Path, work: Path, logins: tuple[str, ...]) -> None:

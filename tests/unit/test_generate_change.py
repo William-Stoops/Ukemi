@@ -24,6 +24,7 @@ from ukemi.domain.errors import (
     ProviderError,
 )
 from ukemi.domain.models import (
+    Difficulty,
     ModuleFacts,
     ModuleProfile,
     RepoSnapshot,
@@ -61,7 +62,7 @@ def idea(title, **flags):
         "motivation": "Partners need a higher cap.",
         "expected_behaviour": "cap() allows up to three and rejects negatives.",
         "entry_points": ["pkg.mod.cap"],
-        "estimated_lines": 8,
+        "estimated_lines": flags.get("lines", 8),
         "needs_new_dependency": False,
         "needs_network": flags.get("network", False),
         "needs_file_io": False,
@@ -121,6 +122,13 @@ REVIEW_KO = {
     "verdict": "reject",
     "reasons": ["the ticket does not say what happens below zero"],
 }
+# P1's order, the third estimated medium: a target of medium tries it first.
+SIZED = {
+    "ideas": [*IDEAS["ideas"][:2], idea("Reject negative amounts", lines=25), *IDEAS["ideas"][3:]]
+}
+# 17 changed lines in one file: a medium reference (spec 7.2), where EDITS is easy.
+NOTES = "".join(f"    # Partners settle in batches of three (rule {i}).\n" for i in range(12))
+MEDIUM_EDITS = {"edits": [{**EDITS["edits"][0], "new_text": EDITS["edits"][0]["new_text"] + NOTES}]}
 DEBRIEF = {
     "body": "The reference raises the cap by one and rejects negative amounts before capping, "
     "because partners settle in batches of three."
@@ -176,7 +184,7 @@ def make_analysis(tmp_path):
     )
 
 
-def generate(tmp_path, answers, budget=1.0, blind_solve=True, config=CONFIG):
+def generate(tmp_path, answers, budget=1.0, blind_solve=True, config=CONFIG, difficulty=None):
     work = tmp_path / "work"
     work.mkdir(parents=True)
     scripted = ScriptedLlm(answers, cost_eur=0.01)
@@ -194,6 +202,7 @@ def generate(tmp_path, answers, budget=1.0, blind_solve=True, config=CONFIG):
         ("Old exercise",),
         "f00dfeedcafe1234beef",
         blind_solve=blind_solve,
+        difficulty=difficulty,
     )
     return use_case.execute(run, report), report, scripted, sandbox
 
@@ -256,6 +265,26 @@ def test_a_rejected_candidate_moves_to_the_next_idea_without_asking_p1_again(tmp
         if s.status is StageStatus.REJECTED
     ]
     assert [(s.name, s.check) for s in rejected] == [("write_tests", "C7")]
+
+
+def test_a_difficulty_tries_the_ideas_that_fit_first_and_rejects_another_size(tmp_path):
+    answers = [SIZED, TESTS, EDITS, TESTS, MEDIUM_EDITS, TICKET, REVIEW_OK, EDITS, DEBRIEF]
+    change, report, scripted, sandbox = generate(tmp_path, answers, difficulty=Difficulty.MEDIUM)
+    assert "Reject negative amounts" in scripted.prompts[1].user  # its estimate is medium
+    assert change.idea.title == "Raise the cap to three"
+    assert change.difficulty is Difficulty.MEDIUM
+    rejected = [
+        (s.name, s.check, s.reason)
+        for s in report.build(RunOutcome.VALIDATED, None).stages
+        if s.status is StageStatus.REJECTED
+    ]
+    assert rejected == [("write_reference", "difficulty", "the reference is easy, not medium")]
+    assert len(sandbox.runs) == 5  # the easy reference was rejected before any validation
+
+
+def test_without_a_difficulty_any_size_is_kept_in_p1_order(tmp_path):
+    change, _, _, _ = generate(tmp_path, [SIZED, *FULL[1:]])
+    assert (change.idea.title, change.difficulty) == ("Raise the cap to three", Difficulty.EASY)
 
 
 def test_a_fence_around_the_hidden_tests_is_removed_before_the_checks(tmp_path):

@@ -283,3 +283,116 @@ def test_drill_new_checks_its_participants_before_generating(given, message):
     with pytest.raises(ConfigError, match=message):
         _logins(given)
     assert _logins(" alice, bob-2 ") == ("alice", "bob-2")
+
+
+def draw(difficulty, cost, outcome="passed", published=True):
+    """What `_try` returns for one draw of `drill new`, reduced to what the command reads."""
+    from types import SimpleNamespace
+
+    from ukemi.domain.models import Difficulty, VerdictOutcome
+
+    exercise = SimpleNamespace(
+        id=f"2026-W51-{difficulty}",
+        type="change_request",
+        difficulty=Difficulty(difficulty),
+        title="Raise the cap",
+    )
+    return SimpleNamespace(
+        publication=SimpleNamespace(exercise=exercise) if published else None,
+        evaluation=SimpleNamespace(record=SimpleNamespace(outcome=VerdictOutcome(outcome)))
+        if published
+        else None,
+        report=SimpleNamespace(total_cost_eur=cost),
+        reason=None if published else "generate: no valid change request after 3 candidates",
+    )
+
+
+@pytest.fixture
+def draws(monkeypatch):
+    """Replace generation with scripted draws; each one leaves a drill key, as publishing does."""
+    from ukemi import cli
+
+    script, runs = [], []
+
+    def fake_try(run, work):
+        runs.append(run)
+        run.out.mkdir(parents=True, exist_ok=True)
+        (run.out / cli.DRILL_SECRETS).write_text("{}")
+        return script.pop(0)
+
+    monkeypatch.setattr(cli, "_try", fake_try)
+    return script, runs
+
+
+def test_drill_new_draws_again_until_the_difficulty_and_shows_the_total_cost(tmp_path, draws):
+    script, runs = draws
+    script += [draw("easy", 0.0312), draw("medium", 0.0451)]
+    new = ["drill", "new", str(tmp_path), "--out", str(tmp_path / "d"), "--run-index", "4"]
+    result = runner.invoke(app, [*new, "--difficulty", "medium"])
+    assert result.exit_code == 0, result.output
+    assert "draw 1 of 3: easy, not medium (EUR 0.0312)" in result.output
+    assert "draw 2 of 3: medium exercise 2026-W51-medium (EUR 0.0451)" in result.output
+    assert "AI cost of the 2 draws: EUR 0.0763" in result.output
+    assert [(run.run_index, run.difficulty) for run in runs] == [(4, "medium"), (5, "medium")]
+
+
+def test_drill_new_stops_at_its_draw_cap_and_keeps_nothing(tmp_path, draws):
+    from ukemi.cli import DRILL_SECRETS, EXIT_NOTHING
+
+    script, _ = draws
+    script += [
+        draw("easy", 0.03),
+        draw("hard", 0.05, "failed"),
+        draw("easy", 0.02, published=False),
+    ]
+    out = tmp_path / "d"
+    result = runner.invoke(
+        app, ["drill", "new", str(tmp_path), "--out", str(out), "--difficulty", "medium"]
+    )
+    assert result.exit_code == EXIT_NOTHING
+    assert "draw 2 of 3: its reference change is failed (EUR 0.0500)" in result.output
+    assert "draw 3 of 3: nothing published, generate: no valid" in result.output
+    assert "AI cost of the 3 draws: EUR 0.1000" in result.output
+    assert "no exercise kept" in result.output
+    assert not (out / ".ukemi" / DRILL_SECRETS).exists()  # drill send finds no exercise to send
+
+
+def test_drill_new_draws_once_without_a_difficulty(tmp_path, draws):
+    script, runs = draws
+    script.append(draw("hard", 0.04))
+    result = runner.invoke(app, ["drill", "new", str(tmp_path), "--out", str(tmp_path / "d")])
+    assert result.exit_code == 0, result.output
+    assert "exercise 2026-W51-hard (change_request, hard)" in result.output
+    assert "draw 1" not in result.output
+    assert "AI cost" not in result.output
+    assert len(runs) == 1
+
+
+def test_an_injected_bug_is_always_easy(tmp_path, draws):
+    _, runs = draws
+    new = ["drill", "new", str(tmp_path), "--type", "injected_bug", "--difficulty", "medium"]
+    result = runner.invoke(app, [*new, "--out", str(tmp_path / "d")])
+    assert result.exit_code == EXIT_CONFIG
+    assert "always easy" in result.output
+    assert runs == []
+
+
+def test_drill_send_sends_nothing_of_another_difficulty(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from ukemi import cli
+    from ukemi.domain.models import Difficulty
+
+    sent = []
+    exercise = SimpleNamespace(difficulty=Difficulty.EASY)
+    drill = SimpleNamespace(exercise=lambda _id: exercise)
+    opened = (drill, SimpleNamespace(exercise_id="x"))
+    monkeypatch.setattr(cli, "_open_drill", lambda _out, _work, **_: opened)
+    monkeypatch.setattr(cli, "_send", lambda _out, _work, logins: sent.append(logins))
+    send = ["drill", "send", str(tmp_path), "--for", "erin", "--difficulty"]
+    result = runner.invoke(app, [*send, "medium"])
+    assert result.exit_code == EXIT_CONFIG
+    assert "is easy, not medium" in result.output
+    assert sent == []
+    assert runner.invoke(app, [*send, "easy"]).exit_code == 0
+    assert sent == [("erin",)]
