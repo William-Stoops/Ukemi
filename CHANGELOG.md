@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- What the architecture map draws (knowledge-model.md, 12.10): the areas that must not fail
+  or are suggested, the entry areas that lead to them and their direct neighbours, 14 at
+  most and never a shared library; the outside services they reach, 4 at most with the
+  rest as "Other services"; and, from an entry point, the shortest path to each confirmed
+  area with its links to the outside.
+
 - Which areas must not fail (knowledge-model.md, 12.8 and 12.9): the categories of outside
   services an area's imports reach, the links between areas and the shared libraries most
   of them import, the four signals, and each area's status: confirmed by `critical_paths`,
