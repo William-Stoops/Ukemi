@@ -1,4 +1,4 @@
-"""``ukemi try --drill``, then ``ukemi drill``: participants judged later on the kept exercise."""
+"""``ukemi drill``: one exercise generated once, participants judged later on it."""
 
 from __future__ import annotations
 
@@ -32,8 +32,12 @@ class Drill:
     output: str
 
     @property
+    def hidden(self):
+        return self.out / ".ukemi"
+
+    @property
     def saved(self):
-        return json.loads((self.out / DRILL_SECRETS).read_text())
+        return json.loads((self.hidden / DRILL_SECRETS).read_text())
 
     def branch(self, login):
         return f"answer/{self.saved['exercise_id']}/{login}"
@@ -48,7 +52,7 @@ class Drill:
 
     def leaks(self, *texts):
         secrets = (self.saved["identity"], self.saved["salt"])
-        results = (self.out / "forge" / "results.jsonl").read_text()
+        results = (self.hidden / "forge" / "results.jsonl").read_text()
         return [secret for secret in secrets for text in (*texts, results) if secret in text]
 
 
@@ -64,22 +68,32 @@ def drill(tmp_path_factory):
     return Drill(repo, out, result.output)
 
 
-def test_drill_new_bundles_the_exercise_for_each_participant(drill):
+def test_drill_new_shows_only_what_to_send_and_what_came_back(drill):
+    assert sorted(path.name for path in drill.out.iterdir()) == [".ukemi", "envoyer", "recu"]
+    sent = {path.name for path in (drill.out / "envoyer").iterdir()}  # drill send may add one
+    assert {"exercice-carol.sh", "exercice-dave.sh"} <= sent
+    assert all(name.startswith("exercice-") and name.endswith(".sh") for name in sent)
     for login in ("carol", "dave"):
-        folder = drill.out / "send" / login
-        assert f"  {login}: {folder} ({login}.bundle, {login}.md, {login}-rendu.sh)" in drill.output
-        assert sorted(path.name for path in folder.iterdir()) == [
-            f"{login}-rendu.sh",
-            f"{login}.bundle",
-            f"{login}.md",
-        ]
-    assert (drill.out / "inbox").is_dir()
+        assert f"──── à envoyer à {login}, avec {drill.out}/envoyer/exercice-{login}.sh" in (
+            drill.output
+        )
+        assert f"    sh exercice-{login}.sh\n" in drill.output
     assert f"ukemi drill judge {drill.out}" in drill.output
-    assert (drill.out / DRILL_SECRETS).stat().st_mode & 0o777 == 0o600
+    assert (drill.hidden / DRILL_SECRETS).stat().st_mode & 0o777 == 0o600
     assert not drill.leaks(drill.output)
     again = invoke("drill", "new", drill.repo, "--for", "erin", "--out", drill.out)
     assert again.exit_code == 2
     assert "already holds a drill" in again.output
+
+
+def test_drill_send_makes_a_file_when_it_is_sent_and_only_once(drill):
+    result = invoke("drill", "send", drill.out, "--for", "erin")
+    assert result.exit_code == 0, result.output
+    assert (drill.out / "envoyer" / "exercice-erin.sh").is_file()
+    assert "Voici ton exercice Ukemi, en pièce jointe." in result.output
+    again = invoke("drill", "send", drill.out, "--for", "erin")
+    assert again.exit_code == 2
+    assert "send that file" in again.output
 
 
 def test_a_participant_on_the_forge_is_started_judged_and_timed(drill, tmp_path, caplog):
@@ -95,9 +109,9 @@ def test_a_participant_on_the_forge_is_started_judged_and_timed(drill, tmp_path,
     assert "git clone --single-branch --branch" in result.output
 
     solve = tmp_path / "solve"
-    forge = str(out / "forge" / "exercises.git")
+    forge = str(drill.hidden / "forge" / "exercises.git")
     git(tmp_path, "clone", "--quiet", "--single-branch", "--branch", branch, forge, "solve")
-    assert "ukemi drill submit" in (solve / "EXERCISE.md").read_text()
+    assert "## Le ticket" in (solve / "EXERCISE.md").read_text()
     (solve / "src/shop/notes.py").write_text("NOTE = 1\n")
     git(solve, "add", "src/shop/notes.py")
     wrong = tmp_path / "wrong.patch"
@@ -141,51 +155,89 @@ def hand_in(drill, sent, home, *, fix=True):
     return home / f"{login}-reponse.zip"
 
 
-def test_a_participant_from_a_bundle_hands_in_one_file_judged_as_it_is(drill, tmp_path, caplog):
+def test_the_former_bundle_journey_still_works(drill, tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
-    out = drill.out
-    heads = git(tmp_path, "bundle", "list-heads", str(out / "send/carol/carol.bundle")).split()
-    assert heads[1::2] == [f"refs/heads/{drill.branch('carol')}"]
-    answer = hand_in(drill, out / "send" / "carol", tmp_path / "carol")
+    out, sent = drill.out, tmp_path / "sent" / "gail"
+    sent.mkdir(parents=True)
+    result = invoke("drill", "start", out, "--login", "gail", "--bundle", sent / "gail.bundle")
+    assert result.exit_code == 0, result.output
+    assert "send them gail.bundle, gail.md, gail-rendu.sh, nothing else" in result.output
+    heads = git(tmp_path, "bundle", "list-heads", str(sent / "gail.bundle")).split()
+    assert heads[1::2] == [f"refs/heads/{drill.branch('gail')}"]
+    answer = hand_in(drill, sent, tmp_path / "gail")
 
-    result = invoke("drill", "submit", out, "--answer", answer, "--login", "carol")
+    result = invoke("drill", "submit", out, "--answer", answer, "--login", "gail")
     assert result.exit_code == 2
     assert "give it alone" in result.output
     result = invoke("drill", "submit", out, "--answer", answer, "--unsafe")
     assert result.exit_code == 0, result.output
-    assert "carol, attempt 1 of 2, 0 min" in result.output
-    assert "by their clock: passed" in result.output
-
-    result = invoke("drill", "status", out)
-    assert "carol: bundle made" in result.output
-    assert "declared opened" in result.output
+    assert "Ton rendu 1 sur 2 : réussi." in result.output
     result = invoke("--json", "drill", "status", out)
     timelines = {timeline["login"]: timeline for timeline in json.loads(result.stdout)}
-    assert timelines["carol"]["remote"] is True
-    (judgment,) = timelines["carol"]["judgments"]
+    (judgment,) = timelines["gail"]["judgments"]
     assert (judgment["outcome"], judgment["within_slot"]) == ("passed", True)
     assert not drill.leaks(result.output, caplog.text)
 
 
-def test_drill_judge_judges_each_answer_in_the_inbox_once(drill, tmp_path):
-    out, inbox = drill.out, drill.out / "inbox"
-    missed = hand_in(drill, out / "send" / "dave", tmp_path / "first", fix=False)
-    shutil.copy(missed, inbox / "dave-1.zip")  # handed in within a second: the name decides
-    fixed = hand_in(drill, out / "send" / "dave", tmp_path / "second")
-    shutil.copy(fixed, inbox / "dave-2.zip")
-    (inbox / "junk.zip").write_bytes(b"not a zip")
+def participant(drill, login, home, *args, answers=""):
+    """What a participant does on their machine: the file received, then sh, nothing else."""
+    if not home.exists():
+        home.mkdir()
+        shutil.copy(drill.out / "envoyer" / f"exercice-{login}.sh", home)
+    done = subprocess.run(
+        ["sh", f"exercice-{login}.sh", *args],
+        cwd=home,
+        input=answers,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    return done.stdout
+
+
+def fix(drill, home):
+    module = json.loads((home / "exercice/.ukemi/exercise.json").read_text())["module"]
+    shutil.copy(drill.repo / module, home / "exercice" / module)
+
+
+def test_the_participants_files_go_from_envoyer_to_recu_and_back(drill, tmp_path):
+    out, recu = drill.out, drill.out / "recu"
+    carol, dave = tmp_path / "carol", tmp_path / "dave"
+    assert "C'est parti" in participant(drill, "carol", carol, answers="o\n")
+    fix(drill, carol)
+    participant(drill, "carol", carol, "rendre", answers="n\n")
+    shutil.copy(carol / "carol-reponse.zip", recu / "carol-1.zip")
+    participant(drill, "dave", dave, answers="o\n")
+    (dave / "exercice/src/shop/notes.py").write_text("NOTE = 1\n")  # misses the bug
+    participant(drill, "dave", dave, "rendre", answers="n\n")
+    shutil.copy(dave / "dave-reponse.zip", recu / "dave-1.zip")
+    (recu / "junk.zip").write_bytes(b"not a zip")
 
     result = invoke("drill", "judge", out, "--unsafe")
     assert result.exit_code == 2, result.output  # the junk is refused, the rest judged
     assert "junk.zip: refused, the answer is not a zip file" in result.output
-    lines = [line for line in result.output.splitlines() if line.startswith("dave-")]
-    assert lines[0].startswith("dave-1.zip: dave, attempt 1 of 2")  # handed in first
-    assert ": failed" in lines[0]
-    assert lines[1].startswith("dave-2.zip: dave, attempt 2 of 2")
-    assert ": passed" in lines[1]
-    assert "2 judged now, 0 before, 1 refused" in result.output
+    assert "──── à envoyer à carol (carol-1.zip) ────\nTon rendu 1 sur 2 : réussi." in (
+        result.output
+    )
+    assert "relance « sh exercice-carol.sh rendre » sans rien changer" in result.output
+    assert "──── à envoyer à dave (dave-1.zip) ────\nTon rendu 1 sur 2 : échoué." in result.output
+    assert "Il te reste 1 tentative :" in result.output
 
-    (inbox / "junk.zip").unlink()
+    participant(drill, "carol", carol, "rendre", answers="30\n5\no\nn\n\n")
+    shutil.copy(carol / "carol-reponse.zip", recu / "carol-2.zip")
+    fix(drill, dave)
+    last = participant(drill, "dave", dave, "rendre", answers="40\n3\no\nn\nbien\n")
+    assert "C'est ta tentative 2 sur 2, la dernière." in last
+    shutil.copy(dave / "dave-reponse.zip", recu / "dave-2.zip")
+    (recu / "junk.zip").unlink()
     result = invoke("drill", "judge", out, "--unsafe")
     assert result.exit_code == 0, result.output
-    assert "0 judged now, 2 before, 0 refused" in result.output
+    assert "ton verdict ne change pas" in result.output  # carol's survey, not judged again
+    assert "Ton rendu 2 sur 2 : réussi." in result.output  # dave's last attempt
+    assert "carol has finished: send their second exercise (rule 2)" in result.output
+    assert "2 handled now, 2 before, 0 refused" in result.output
+
+    status = invoke("drill", "status", out).output
+    assert "survey back, finished: 30 min felt, clarity 5/5" in status
+    assert 'assistant: no, "bien"' in status

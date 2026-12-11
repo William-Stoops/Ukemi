@@ -44,6 +44,11 @@ WRONG = "--- a/src/pkg/mod.py\n+++ b/src/pkg/mod.py\n@@ -1,2 +1,2 @@\n def f():\
 @pytest.fixture
 def drill(tmp_path):
     """An exercise published in a local forge, nobody started yet."""
+    return make_drill(tmp_path)
+
+
+def make_drill(tmp_path, config=CONFIG, page=ExercisePage.DRILL):
+    """Publish the exercise with ``config`` and ``page``; the use case, its keys and its clock."""
     clock, crypto = Clock(), AgeCrypto()
     keys = crypto.generate()
     forge = LocalForge(tmp_path / "forge", clock)
@@ -67,8 +72,8 @@ def drill(tmp_path):
         seed="local/x:2026-W51:0",
         flaky=frozenset(),
     )  # fmt: skip
-    publish = PublishExercise(forge, crypto, clock, ScriptedScanner(), ExercisePage.DRILL)
-    publish.execute(bundle, CONFIG, keys.public)
+    publish = PublishExercise(forge, crypto, clock, ScriptedScanner(), page)
+    publish.execute(bundle, config, keys.public)
     vcs, work = GitCli(), tmp_path / "work"
     work.mkdir()
     store = JsonlStore(tmp_path / "forge" / "results.jsonl")
