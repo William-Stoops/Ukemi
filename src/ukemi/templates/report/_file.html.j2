@@ -1,52 +1,46 @@
 {% set r = f.area %}
-<section class="view" id="module-{{ f.slug }}" aria-labelledby="module-{{ f.slug }}-title" data-title="Ukemi report: {{ page.repo }}, {{ f.name }}">
-<nav class="crumbs" aria-label="Breadcrumb"><a href="#overview">Overview</a><span class="slash" aria-hidden="true">/</span><a href="#area-{{ r.area.slug }}">{{ r.area.name }}</a><span class="slash" aria-hidden="true">/</span><span aria-current="page">{{ f.name }}</span></nav>
-<h1 id="module-{{ f.slug }}-title" tabindex="-1">{{ f.title }}</h1>
+<section class="view file" id="module-{{ f.slug }}" data-name="{{ f.name }}">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="#overview">Overview</a><a href="#area-{{ r.area.slug }}">{{ r.area.name }}</a><span aria-current="page">{{ f.name }}</span></nav>
+<h1>{{ f.title }}</h1>
 {% if f.subtitle %}<p class="lead">{{ f.subtitle }}</p>{% endif %}
 <div class="pair">
-<section class="ruled" aria-labelledby="module-{{ f.slug }}-lines">
-<div class="heading-row"><h2 id="module-{{ f.slug }}-lines">Lines changed each month</h2><p class="note"><span class="key key-people"></span>People <span class="key key-agents"></span>AI agents</p></div>
+<section>
+<div class="heading-row"><h2>Lines changed each month</h2><p class="note keys"><i class="kp"></i>People <i class="ka"></i>AI agents</p></div>
 {% set ch = f.chart %}
-<svg class="chart" viewBox="0 0 {{ ch.width }} {{ ch.height }}" aria-hidden="true" focusable="false">
-<line x1="0" x2="{{ ch.width }}" y1="{{ ch.base }}" y2="{{ ch.base }}" stroke="{{ C.BORDER }}" stroke-width="1"/>
+<svg class="chart" viewBox="0 0 {{ ch.width|num }} {{ ch.height|num }}" aria-hidden="true"><use href="#chart-axis"/>
 {% for b in ch.bars %}
-{% if b.people_height %}<rect x="{{ b.x }}" y="{{ b.people_y }}" width="{{ ch.bar_width }}" height="{{ b.people_height }}" fill="{{ C.BLUE }}"/>{% endif %}
-{% if b.agents_height %}<rect x="{{ b.x }}" y="{{ b.agents_y }}" width="{{ ch.bar_width }}" height="{{ b.agents_height }}" fill="{{ C.AGENT }}"/>{% endif %}
-<text x="{{ b.x + ch.bar_width / 2 }}" y="{{ b.total_y }}" fill="{{ C.SUB }}" font-size="13" text-anchor="middle">{{ b.total }}</text>
-<text x="{{ b.x + ch.bar_width / 2 }}" y="{{ ch.base + 18 }}" fill="{{ C.SUB }}" font-size="13" text-anchor="middle">{{ b.month }}</text>
+{% if b.people_height %}<rect x="{{ b.x|num }}" y="{{ b.people_y|num }}" width="{{ ch.bar_width|num }}" height="{{ b.people_height|num }}" class="p"/>{% endif %}
+{% if b.agents_height %}<rect x="{{ b.x|num }}" y="{{ b.agents_y|num }}" width="{{ ch.bar_width|num }}" height="{{ b.agents_height|num }}" class="a"/>{% endif %}
+{% if b.people_height or b.agents_height %}<text x="{{ (b.x + ch.bar_width / 2)|num }}" y="{{ b.total_y|num }}">{{ b.total }}</text>{% endif %}
 {% endfor %}
 </svg>
 <table class="hidden">
 <caption>Lines changed each month</caption>
-<thead><tr><th scope="col">Month</th><th scope="col">People</th><th scope="col">AI agents</th></tr></thead>
-<tbody>
-{% for b in f.bars %}<tr><td>{{ b.month }}</td><td>{{ b.people }}</td><td>{{ b.agents }}</td></tr>{% endfor %}
-</tbody>
+<tr><th>Month<th>People<th>AI agents
+{% for b in f.bars %}<tr><td>{{ b.month }}<td>{{ b.people }}<td>{{ b.agents }}{% endfor %}
 </table>
 {% if f.lines_note %}<p class="sub">{{ f.lines_note }}</p>{% endif %}
 </section>
-<section class="ruled" aria-labelledby="module-{{ f.slug }}-why">
-<h2 id="module-{{ f.slug }}-why">Why Ukemi says so</h2>
+<section>
+<h2>Why Ukemi says so</h2>
 {% for title, text in f.why %}
-<div class="block"><p class="strong">{{ title }}</p><p class="sub">{{ text }}</p></div>
+<h3>{{ title }}</h3><p>{{ text }}</p>
 {% endfor %}
 </section>
 </div>
-<section class="ruled" aria-labelledby="module-{{ f.slug }}-deps">
-<h2 id="module-{{ f.slug }}-deps">What depends on it</h2>
-<p class="sub">These files import {{ f.name }}.</p>
+<section>
+<h2>What depends on it</h2>
+<p>These files import {{ f.name }}.</p>
 <div class="deps">
 {% for side in (f.importers, none, f.imports) %}
 {% if side is none %}
-<span class="arrow" aria-hidden="true"><svg width="28" height="12"><path d="M0 6H22M17 1 23 6 17 11" fill="none" stroke="{{ C.LINE }}" stroke-width="2"/></svg></span>
 <div class="centre{% if f.centre.must_not_fail %} critical{% endif %} edge-{{ STATE_KEYS[f.centre.state] }}">
 <p class="name">{{ c.ball(f.centre.state, f.centre.measured) }}{{ f.centre.name }}</p>
 <p>{{ f.centre.text }}</p>
 </div>
-<span class="arrow" aria-hidden="true"><svg width="28" height="12"><path d="M0 6H22M17 1 23 6 17 11" fill="none" stroke="{{ C.LINE }}" stroke-width="2"/></svg></span>
 {% else %}
 <div class="side">
-<p class="strong">{{ side.heading }}</p>
+<h3>{{ side.heading }}</h3>
 {% if side.files %}
 <ul>
 {% for path, slug in side.files %}<li><a href="#module-{{ slug }}">{{ path }}</a></li>{% endfor %}

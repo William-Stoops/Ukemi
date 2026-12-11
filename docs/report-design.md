@@ -56,14 +56,17 @@ where to act, and why Ukemi says so. Three principles follow:
 
 - **JavaScript** is optional. It adds:
   - each view's tab title;
-  - the focus on the open view's `<h1>`, which has `tabindex="-1"`;
+  - the focus on the open view's `<h1>`, to which it gives `tabindex="-1"`: only the script
+    focuses it;
   - the `Copy` buttons;
   - the map's tooltips.
 - **Title.** `<title>` is `Ukemi report: {repo}`; the script appends `, {Area}` or `, {file}` for
   an area or a file view.
 - **Print** shows the open view.
 - **Weight.** It is measured on a synthetic repository of 2 000 modules, with a target under
-  5 MB.
+  5 MB: 4.996 MB on 11 December 2026, 2.5 KB per file view at most. Shapes used many times
+  (balls, figures, hatching, the months of the file charts) are SVG symbols and patterns defined
+  once; the line breaks between the tags of the views are left out.
 
 ## 2. The command
 
@@ -513,7 +516,8 @@ Each sits under a 2 px INK rule.
 **`Lines changed each month`:**
 - **Bars:** 6 stacked bars, `People` in BLUE at the bottom and `AI agents` in AGENT above,
   2 px apart.
-- **Labels:** the total above each bar in 13 px SUB, and the month under the axis.
+- **Labels:** the total above each bar in 13 px SUB, and the month under the axis; a month
+  without a change has no bar, so no total.
 - **Legend:** right of the heading.
 - **Under the chart:** `Since {date}, people wrote {x} of the {y} changed lines.`, with the same
   `{date}` and the same changes as the subtitle; nothing when `y = 0`. A hidden table gives the
@@ -631,7 +635,8 @@ All in SVG, with their sizes in attributes, never in a style.
 - **AI bar:** 8 px, BLUE for people and AGENT for agents, 2 px apart, with the percentage on the
   right over 36 px.
 - **Dashboard belt:** 6 px, solid, or hatched in grey.
-- **Chevron of table links:** a 12 px SVG, with a stroke of 2.4 INK.
+- **Chevron of table links:** 12 px, with a stroke of 2.4 INK, drawn by the stylesheet so that
+  a row does not repeat it.
 
 ### 8.4 Responsive layout and accessibility
 
@@ -639,8 +644,9 @@ All in SVG, with their sizes in attributes, never in a style.
 - From 1024 px, pairs of sections sit side by side.
 - From 720 to 1023 px, they are stacked.
 - Under 720 px:
-  - every table row becomes a block, with `display: block` on `tr` and `td`, and the column's
-    name from `td::before { content: attr(data-label) }`;
+  - every table row becomes a block, with `display: block` on `tr`, each cell a line with the
+    column's name before it, given by the stylesheet for each table (`td:nth-of-type(n)::before`)
+    rather than by an attribute on every cell;
   - the dashboard shows two columns per row;
   - the map scrolls sideways.
 

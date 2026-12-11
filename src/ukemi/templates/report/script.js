@@ -1,8 +1,9 @@
 "use strict";
 (() => {
+  const base = document.title;
   const open = () => {
     const view = document.querySelector(".view:target") || document.getElementById("overview");
-    document.title = view.dataset.title;
+    document.title = view.dataset.name ? `${base}, ${view.dataset.name}` : base;
     const tab = view.id === "map" ? "map" : "overview";
     for (const link of document.querySelectorAll("[data-tab]")) {
       if (link.dataset.tab === tab) {
@@ -18,6 +19,7 @@
     const heading = open().querySelector("h1");
     window.scrollTo(0, 0);
     if (heading !== null) {
+      heading.tabIndex = -1; // focusable by the script only, never by Tab
       heading.focus({ preventScroll: true });
     }
   });

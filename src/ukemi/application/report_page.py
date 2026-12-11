@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 from dataclasses import dataclass
 from importlib.resources import files
 from typing import TYPE_CHECKING, Final
@@ -36,11 +37,13 @@ from ukemi.application.report_svg import (
     STATE_FILL,
     STATE_KEYS,
     STATE_ORDER,
+    ChartAxis,
     CurveView,
     MonthChart,
     TimelineView,
     ai_bar,
     balls,
+    chart_axis,
     curve_view,
     figure,
     month_chart,
@@ -61,6 +64,7 @@ _ASSETS: Final = files("ukemi") / "templates" / "report"
 _FONT: Final = "fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2"
 _FONT_PLACEHOLDER: Final = "@FONT@"
 _LICENCE_END: Final = "-->"
+_BETWEEN_TAGS: Final = re.compile(r">\n+<")
 VERDICT_FILL: Final = {
     Verdict.HOLDS: PALETTE["BLUE"],
     Verdict.ONE: PALETTE["AMBER"],
@@ -177,6 +181,7 @@ class Page:
 
     repo: str
     header: str
+    axis: ChartAxis  # the months under every file's chart, drawn once
     overview: OverviewPage
     map: MapPage
     areas: tuple[AreaPage, ...]
@@ -193,6 +198,7 @@ def page_view(report: Report, version: str) -> Page:
     return Page(
         report.name,
         tables.header(report.name, report.team_size, report.now),
+        chart_axis(report.now),
         _overview(report, layer, version),
         MapPage(
             map_view.title(layer),
@@ -291,7 +297,7 @@ def render_page(report: Report, version: str) -> str:
         "font-src data:; img-src data:; base-uri 'none'; form-action 'none'"
     )
     template = _ENV.get_template("page.html.j2")
-    return template.render(
+    page = template.render(
         page=page_view(report, version),
         balls=balls(),
         figures=(figure(13), figure(24), figure(34)),
@@ -300,8 +306,28 @@ def render_page(report: Report, version: str) -> str:
         csp=policy,
         licence=licence,
     )
+    return _without_breaks_between_tags(page)
+
+
+def _without_breaks_between_tags(page: str) -> str:
+    """The page with no line break between two tags of its views, which nothing displays.
+
+    Only `<main>` changes: the style and script keep the bytes their hashes pin, and the
+    font licence its lines. Inside `<main>`, text is escaped, so `<main>` cannot appear in it.
+    """
+    head, rest = page.split("<main>", 1)
+    views, tail = rest.split("</main>", 1)
+    return f"{head}<main>{_BETWEEN_TAGS.sub('><', views)}</main>{tail}"
+
+
+def _number(value: float) -> str:
+    """A coordinate without trailing zeros: 35, 26.5, 12.25."""
+    return f"{value:.2f}".rstrip("0").rstrip(".")
 
 
 def _sha256(text: str) -> str:
     digest = hashlib.sha256(text.encode("utf-8")).digest()
     return "sha256-" + base64.b64encode(digest).decode("ascii")
+
+
+_ENV.filters["num"] = _number

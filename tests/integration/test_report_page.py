@@ -175,3 +175,21 @@ def test_without_a_configuration_or_a_layout_the_report_keeps_the_whole_reposito
 
 def _digest(text):
     return base64.b64encode(hashlib.sha256(text.encode()).digest()).decode()
+
+
+def test_a_page_of_2000_modules_weighs_under_5_mb():
+    # report-design.md, section 1: the target, on a synthetic repository of 2 000 modules.
+    now = datetime(2026, 12, 11, 12, tzinfo=UTC)
+    tree = {
+        f"big/pkg{p}/mod{m}.py": f"from big.pkg{(p + 1) % 20} import mod{(m + 1) % 100}\n\n\n"
+        "def f(x):\n    return x + 1\n"
+        for p in range(20)
+        for m in range(100)
+    }
+    created = tuple(FileChange(path, ChangeKind.ADDED, 5, 0) for path in tree)
+    commit = AuthoredCommit("s1", now, "Ada", "ada@x.io", (), created)
+    history = FakeHistory((commit,), {"HEAD": tree, "s1": tree})
+    request = ReportRequest(Path("/repo"), "big", ReportSettings(), None, (), now)
+    page = render_page(BuildReport(history).execute(request), "1.0")
+    assert page.count('class="view file"') == 2000
+    assert len(page.encode("utf-8")) < 5_000_000

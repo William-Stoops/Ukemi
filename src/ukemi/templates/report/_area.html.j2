@@ -1,7 +1,7 @@
 {% set r = a.report %}
-<section class="view" id="area-{{ r.area.slug }}" aria-labelledby="area-{{ r.area.slug }}-title" data-title="Ukemi report: {{ page.repo }}, {{ r.area.name }}">
-<nav class="crumbs" aria-label="Breadcrumb"><a href="#overview">Overview</a><span class="slash" aria-hidden="true">/</span><span aria-current="page">{{ r.area.name }}</span></nav>
-<h1 id="area-{{ r.area.slug }}-title" tabindex="-1">{{ a.title }}</h1>
+<section class="view" id="area-{{ r.area.slug }}" data-name="{{ r.area.name }}">
+<nav class="crumbs" aria-label="Breadcrumb"><a href="#overview">Overview</a><span aria-current="page">{{ r.area.name }}</span></nav>
+<h1>{{ a.title }}</h1>
 {% if a.subtitle %}<p class="lead">{{ a.subtitle }}</p>{% endif %}
 <div class="pair ruled">
 <section class="band" aria-label="People who took a drill">
@@ -9,10 +9,10 @@
 {% if a.band.filled or a.band.empty %}<div class="figures">{{ c.people(a.band.filled, a.band.empty, a.band.more, a.band_fill, a.slot_stroke, 34, 6) }}</div>{% endif %}
 {% if a.band.caption %}<p class="sub">{{ a.band.caption }}</p>{% endif %}
 </section>
-<section class="drills" aria-labelledby="area-{{ r.area.slug }}-drills">
-<h2 id="area-{{ r.area.slug }}-drills">Drills on {{ r.area.in_sentence }}</h2>
+<section class="drills">
+<h2>Drills on {{ r.area.in_sentence }}</h2>
 {% set t = a.timeline %}
-<svg class="timeline" viewBox="0 0 {{ t.width }} {{ t.height }}" aria-hidden="true" focusable="false">
+<svg class="timeline" viewBox="0 0 {{ t.width }} {{ t.height }}" aria-hidden="true">
 <line x1="{{ t.left }}" x2="{{ t.right }}" y1="{{ t.axis }}" y2="{{ t.axis }}" stroke="{{ C.BORDER }}" stroke-width="1"/>
 {% for x, label in t.ticks %}
 <line x1="{{ x }}" x2="{{ x }}" y1="{{ t.axis }}" y2="{{ t.axis + 5 }}" stroke="{{ C.BORDER }}" stroke-width="1"/>
@@ -35,50 +35,38 @@
 </section>
 </div>
 <div class="pair">
-<section aria-labelledby="area-{{ r.area.slug }}-next">
-<h2 id="area-{{ r.area.slug }}-next">Next steps</h2>
+<section>
+<h2>Next steps</h2>
 <dl class="steps">
 {% for label, text in a.steps %}
 <div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>
 {% endfor %}
 </dl>
 </section>
-<section aria-labelledby="area-{{ r.area.slug }}-why">
-<h2 id="area-{{ r.area.slug }}-why">{{ a.why_heading }}</h2>
+<section>
+<h2>{{ a.why_heading }}</h2>
 {% for title, text in a.why %}
-<div class="block"><p class="strong">{{ title }}</p><p class="sub">{{ text }}</p></div>
+<h3>{{ title }}</h3><p>{{ text }}</p>
 {% endfor %}
 </section>
 </div>
-<section class="ruled" aria-labelledby="area-{{ r.area.slug }}-files">
-<h2 id="area-{{ r.area.slug }}-files">Files in {{ r.area.in_sentence }}</h2>
+<section class="ruled">
+<h2>Files in {{ r.area.in_sentence }}</h2>
 <p class="sub">{{ a.files_subtitle }}</p>
-{% macro files_table(rows, caption) %}
-<table class="area-files">
-<caption class="hidden">{{ caption }}</caption>
-<thead><tr><th scope="col">File</th><th scope="col">State</th><th scope="col" class="number">Authors on the team</th><th scope="col">Written by AI agents</th><th scope="col">Last change by a person</th><th scope="col" class="number">Imported by</th><th scope="col" class="number">Lines</th></tr></thead>
-<tbody>
+<table class="t-area-files">
+<caption class="hidden">Files in {{ r.area.in_sentence }}</caption>
+<thead><tr><th scope="col">File</th><th scope="col">State</th><th scope="col">Authors on the team</th><th scope="col">Written by AI agents</th><th scope="col">Last change by a person</th><th scope="col">Imported by</th><th scope="col">Lines</th></tr></thead>
+{% for rows in (a.files[:12], a.files[12:]) if rows %}
+<tbody{% if not loop.first %} class="more"{% endif %}>
 {% for f in rows %}
-<tr>
-<th scope="row" data-label="File"><a href="#module-{{ f.slug }}">{{ f.path }}{{ c.chevron() }}</a></th>
-<td data-label="State">{{ c.state(f.state, f.measured, f.label) }}</td>
-<td data-label="Authors on the team" class="number">{{ f.authors }}</td>
-<td data-label="Written by AI agents">{{ c.ai(f.ai_share, f.ai) }}</td>
-<td data-label="Last change by a person" class="sub">{{ f.last_change }}</td>
-<td data-label="Imported by" class="number">{{ f.imported_by }}</td>
-<td data-label="Lines" class="number sub">{{ f.lines }}</td>
-</tr>
+<tr><th scope="row"><a class="go" href="#module-{{ f.slug }}">{{ f.path }}</a></th><td>{{ c.state(f.state, f.measured, f.label) }}</td><td>{{ f.authors }}</td><td>{{ c.ai(f.ai_share, f.ai) }}</td><td>{{ f.last_change }}</td><td>{{ f.imported_by }}</td><td>{{ f.lines }}</td></tr>
 {% endfor %}
 </tbody>
+{% endfor %}
 </table>
-{% endmacro %}
-{{ files_table(a.files[:12], "Files in " ~ r.area.in_sentence) }}
 {{ c.legend() }}
 {% if a.files|length > 12 %}
-<details>
-<summary>All {{ a.files|length }} files</summary>
-{{ files_table(a.files, "All files in " ~ r.area.in_sentence) }}
-</details>
+<details class="all"><summary>All {{ a.files|length }} files</summary></details>
 {% endif %}
 </section>
 </section>

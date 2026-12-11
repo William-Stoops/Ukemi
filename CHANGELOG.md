@@ -28,6 +28,9 @@ All notable changes to this project are documented here. The format follows
   URL's fragment, with the same Content Security Policy and no network request. The command now
   prints `wrote {out}: {a} areas, {c} must not fail, {h} of them hold`, then names the declared
   areas that match no module and the globs an earlier area keeps.
+- The page of a repository of 2 000 modules weighs under 5 MB, held by a test: shapes used many
+  times are defined once, phone labels come from the stylesheet, and the views carry no line
+  break between their tags.
 
 - What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
   a year, its last change by a person and whether that person is on the team, who imports it
