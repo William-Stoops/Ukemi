@@ -165,8 +165,8 @@ from top to bottom:
 3. the verdict's label (12.5), 15 px 700;
 4. a note in 13 px SUB:
    - measured: `{proven} of {tried} passed`;
-   - estimated: `{tf} key authors on the team`, `1 key author on the team` or
-     `No key author on the team`;
+   - estimated: `{tf} key authors on the team`, `1 key author on the team`,
+     `No key author on the team`, or `More than 3 key authors on the team`;
 5. a 6 px belt, in the verdict's colour when measured, grey and hatched when estimated.
 
 For screen readers, each column carries a hidden text: `{Area}: {verdict label}. {note}.`
@@ -256,9 +256,10 @@ They sit under a 2 px INK rule. Each summary is 18 px 700, and all start closed.
   3. `A person is proven on an area when their most recent drill there, in the last 90 days and
      without an AI assistant, passed. Pass counts appear once 3 people have taken a drill on the
      area. An area holds when 2 people or more are proven, so that one of them can be away.`
-  4. `Without a drill result, the board shows the area's key authors on the team: how many of
-     them it could lose before most of its files have no author left. This is the truck factor
-     of Avelino et al. (2016), limited to the current team.`
+  4. `Without a drill result, the board shows the area's key authors on the team: the fewest
+     people whose departure would leave most of its files without an author. This is the truck
+     factor as Avelino et al. (2016) define it, computed exactly up to 3 people rather than with
+     their greedy estimate.`
   5. `Ukemi suggests that an area must not fail when two of four signals point to it: many files
      depend on it, it changes and breaks often, it touches the outside, it handles requests. You
      confirm it in critical_paths.`
@@ -283,7 +284,8 @@ Mockup 03.
 | Measured `one` | `One person has proven they can work on {area}.` |
 | Measured `holds` | `{proven} people have proven they can work on {area}.` |
 | Estimated, `tf = 0` | `No drill result on {area} yet, and no key author of it is on the team.` |
-| Estimated, `tf ≥ 1` | `No drill result on {area} yet. Git counts {tf} key authors on the team.` (`one key author`) |
+| Estimated, `tf` from 1 to 3 | `No drill result on {area} yet. Git counts {tf} key authors on the team.` (`one key author`) |
+| Estimated, `tf` more than 3 | `No drill result on {area} yet. Git counts more than 3 key authors on the team.` |
 
 **Subtitle:** the sentences that apply, in this order:
 
@@ -373,6 +375,103 @@ and its text in SUB:
 
 Rows are sorted by the state's risk (knowledge-model.md, 7), highest first, then by lines. The
 legend follows.
+
+## 6. Architecture view
+
+Mockup 02.
+
+### 6.1 Title and subtitle
+
+**Title:**
+
+| Case | Title |
+|---|---|
+| A confirmed area, one of them measured `nobody` | `{n} areas must not fail. {A} is one of them, and nobody has proven they can work on it.` (the largest in lines) |
+| At least one confirmed area | `{n} areas must not fail.` (`1 area must not fail.`), then ` Ukemi suggests {s} more.` when there are any |
+| Only suggested areas | `Ukemi suggests that {s} areas must not fail. Confirm them below.` |
+| None | `Ukemi found no area that must not fail.` |
+
+**Subtitle:** `Ukemi reads your imports, your history and the libraries each area calls. A thick
+border marks an area that must not fail.`
+
+### 6.2 The map
+
+It sits under a 2 px INK rule.
+- **Heading:** `How your areas depend on each other`.
+- **Note on the right,** in 13 px SUB: `Left out: {shared}, used by most areas.` and/or `{k}
+  areas that no must-not-fail area touches are left out.`; nothing when nothing is left out.
+
+**The drawing.**
+- **One `<svg>`,** with the `viewBox` computed as in 12.10.
+- **Three bands:** `Entry points` (PANEL background), `Inside your code` (white) and `Outside`
+  (PANEL background). Each band's title is 13 px 700 SUB.
+- **Area box:**
+  - white background;
+  - border of 1 px BORDER, or of 3 px INK, solid when confirmed and dashed when suggested;
+  - a 6 px bottom edge in the colour of the area's state.
+  - Inside: a Harvey ball of 16, the name in 15 px 700 (a link to the view), `display_path` in
+    13 px SUB, and one line in 13 px INK: `{State label}, {proven} proven` when the area is
+    measured, `{State label}, estimated` otherwise.
+- **Entry area neither confirmed nor suggested:** the same box with a 1 px border, and
+  `{kinds}` as a third line.
+- **Category box:** PANEL background, a 1 px dashed LINE border, the label in 15 px 700 INK, and
+  the libraries in 13 px SUB.
+- **Edges:**
+  - 2 px LINE, or 3 px INK on a path from an entry point;
+  - a solid arrowhead, from SVG markers with unique identifiers;
+  - the boxes' class is `node`: the template check forbids `card`.
+- **Accessibility:**
+  - each area box is a link with `aria-label="{Area}: {state}, {verdict}"`, plus `, must not
+    fail` when it must not;
+  - under the map, a hidden list of the links (`Order routing imports Risk checks.`).
+- **Under 720 px:** the map scrolls sideways in its frame, with the line `Scroll sideways to see
+  the whole map.`; the table that follows carries the same information.
+- **Legend:**
+  - `Must not fail, confirmed`;
+  - `Must not fail, suggested by Ukemi`;
+  - `Path from an entry point`;
+  - `Bottom edge: how well the team knows it`.
+
+### 6.3 What Ukemi found
+
+Subtitle: `Areas whose failure reaches outside your code or stops a request. Confirm what Ukemi
+suggests: drills then pick it more often.` A table of the confirmed areas, then the suggested
+ones:
+
+| Column | Content |
+|---|---|
+| `Area` | The name as a link. |
+| `Why it must not fail` | The texts of the signals raised (5.3), in one or two sentences; `You listed it in critical_paths.` without a signal. |
+| `Files that depend on it` | `dependents`, right-aligned. |
+| `Fixes and reverts, 90 days` | `fixes_90`, right-aligned. |
+| `Proven people` | As in the overview. |
+| `Status` | `In critical_paths` in SUB; for a suggested area, a `<details>` whose summary is `Confirm or dismiss`. |
+
+**The fold of a suggested area** shows its `{glob}` lines in a code block with a `Copy` button.
+The button needs JavaScript; without it, the lines stay selectable. With one line:
+
+```
+To confirm, add this line under critical_paths in .ukemi.yml:
+  - "src/desk/risk/**"
+To dismiss, add it under not_critical instead.
+```
+
+With several, for a declared area: `To confirm, add these lines under critical_paths in
+.ukemi.yml:`, one line per glob, then `To dismiss, add them under not_critical instead.`
+
+### 6.4 How Ukemi decides an area must not fail
+
+Four blocks (`flex: 1 1 240px`, a 1 px RULE line above each), then one sentence:
+
+| Title | Text | Source (13 px SUB) |
+|---|---|---|
+| `Many files depend on it` | `The more code imports an area, the further a crash spreads.` | `Network measures on the dependency graph found critical binaries in Windows Server 2003 better than complexity metrics (Zimmermann and Nagappan, 2008).` |
+| `It changes and breaks often` | `Fixes and reverts in the last 90 days, read from commit messages.` | `Relative churn predicted defect density in Windows Server 2003 (Nagappan and Ball, 2005).` |
+| `It touches the outside` | `It calls a database, a payment service, a queue or another service.` | `Read from the libraries it imports.` |
+| `It handles requests` | `An entry point is in it, or a file with an entry point imports it.` | `Read from routes, workers, command-line entry points and imports.` |
+
+Final sentence: `Ukemi suggests an area when two of these signals point to it, and never one you
+listed under not_critical.`
 
 ## 7. File view
 
@@ -507,7 +606,8 @@ All in SVG, with their sizes in attributes, never in a style.
       AMBER_STROKE when 1 is;
     - estimated: filled with BORDER.
   - Measured: `proven` filled figures, then empty slots up to 2.
-  - Estimated: `tf` grey figures, then grey slots up to 2.
+  - Estimated: `tf` grey figures, then grey slots up to 2. More than 3: 3 grey figures and
+    `+1`.
   - Beyond 5: `+{k}` in 13 px SUB.
 - **Bar by state:** 10 px high, segments in the order well known, fragile, barely known, nobody
   knows, 2 px apart.
@@ -597,3 +697,60 @@ temporary folder a synthetic repository `desk`, close to the mockups:
 
 The name of a real person never appears.
 
+## 11. Implementation
+
+- **Domain:**
+  - `domain/areas.py`: assignment, the figures of an area, key authors;
+  - `domain/continuity.py`: proven people, verdicts, severity;
+  - `domain/signals.py`: fixes, entry points (syntax trees), categories, signals, suggestion;
+  - `domain/archmap.py`: the graph, the areas drawn, the layout, the edges.
+- **Catalogue:** `src/ukemi/side_effects.json` and its loader, on the model of the AI
+  catalogue.
+- **Report:** `application/report.py` gains the areas and what the views need. It is cut into
+  `report_areas.py` if it goes over 300 lines.
+- **View models:** one per view (`report_view_overview.py`, `report_view_map.py`,
+  `report_view_area.py`, `report_view_module.py`), and `report_text.py` for the shared helpers
+  (counts, dates, thousands, the sentence form of areas).
+- **SVG:** `report_svg.py` (components, monthly chart, timeline) and `report_map_svg.py` (the
+  map).
+- **Templates:** `page.html.j2` for the skeleton, one template per view, and
+  `_components.html.j2` for the macros (Harvey ball, figures, bar by state, state label).
+- **Removed:** the treemap, "Look here first", "Drills by module" and the context line with `·`.
+  `domain/treemap.py` and its tests go in the pull request that removes the treemap, if nothing
+  imports them any more.
+
+## 12. Pull requests
+
+The same requirement, FR-10, one at a time: the next one opens once the previous one is merged.
+
+1. The documents, without code: (a) knowledge-model.md and Q-36, Q-37; (b) to (d) this page,
+   in three parts, and ADR-016.
+2. Configuration: `areas`, `not_critical`, the schemas, `ReportSettings`, the specification's
+   table of keys (6.4).
+3. The `History` port and the catalogue: `subject` in `AuthoredCommit`, the adapter, the fake;
+   `side_effects.json` and its loader.
+4. Areas: `domain/areas.py`, assignment and figures (12.1, 12.2).
+5. Continuity: key authors, proven people, verdicts, past values (12.3 to 12.5, 12.12).
+6. Signals: fixes, entry points, categories, the suggestion (12.6 to 12.9).
+7. The map: `domain/archmap.py` (12.10), without rendering.
+8. Assembly and view models: `BuildReport` version 2 and every text of the views, tested
+   without HTML.
+9. Rendering, base and overview: the skeleton of views, the header, CSS, components, the checks
+   of section 9, the overview; the treemap removed.
+10. The area and file views.
+11. The architecture view.
+12. Demonstration and acceptance: `scripts/demo_report.py`, the screenshots of the three
+    repositories, the README.
+
+A pull request over 400 lines is cut, and its description says where.
+
+## 13. Out of scope
+
+- **E-mails** (mockups 06 and 07): they need Ukemi as a running service, with a scheduler and
+  mail sending.
+- **Buttons that record a choice.**
+- **The names of people** who can step in during an incident.
+- **Anything Ukemi would do on its own:** inviting, scheduling a drill, filing a PDF.
+- **A `ukemi drill new` aimed at an area:** proposed in Q-37, not implemented.
+- **Other languages than Python, and dependencies between services:** decided on 11 December,
+  nothing before a client needs it.

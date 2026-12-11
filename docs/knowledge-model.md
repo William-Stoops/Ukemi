@@ -338,16 +338,29 @@ For each area:
 
 ### 12.3 Key authors, from git
 
-The truck factor of Avelino et al. (ICPC 2016), applied to the area and limited to the current
-team:
+The truck factor as Avelino et al. (ICPC 2016) define it, applied to the area and limited to
+the current team. It is computed exactly up to 3 people, rather than with their greedy estimate
+(Q-36, point 5).
 
 1. For each module `f` of the area, `A(f)` is the set of its authors (3.1) who are on the team.
-2. While the modules with an empty `A(f)` are no more than half of the area's modules: remove
-   from every `A(f)` the team member who is an author of the most modules (on a tie, of the
-   most lines, then the first key in order), and add 1 to the count.
+2. `tf` is the size of the smallest set of 0, 1, 2 or 3 team members whose departure leaves more
+   than half of the area's modules with no team author.
+3. Only people who are an author of a module with at most 3 team authors are tried: the
+   departure of 3 people cannot empty a module that has 4.
+4. When no set of 3 is enough, `tf` is **more than 3**.
 
-The count is `tf`, the number of key authors of the area on the team. When more than half of
-the modules already have no team author, `tf = 0`. Properties:
+`tf = 0` when more than half of the modules already have no team author.
+
+**Why not the greedy estimate.** The greedy estimate removes the author of the most modules
+first, and it can count too many people, which errs towards `Holds`. Take an area of 10 files:
+- 4 files have no team author;
+- P alone wrote 2;
+- Q and R together wrote the other 4.
+
+The greedy estimate removes Q, then R, and gives 2. Yet P's departure alone leaves 6 files of
+10 without an author: `tf = 1`.
+
+Properties, with "more than 3" above 3:
 - `tf` is between 0 and the number of team members who are authors in the area;
 - adding a team author never lowers `tf`.
 
@@ -523,6 +536,7 @@ Properties, checked with Hypothesis:
 
 | Parameter | Value | Status |
 |---|---|---|
+| Key authors | exact up to 3, then "more than 3" | Product owner's decision (Q-36, point 5) |
 | Window of proven people | 90 days | Ukemi's choice |
 | Window of the AI share | 365 days | Ukemi's choice, as the team's window |
 | Window of fixes | 90 days | As the churn window |

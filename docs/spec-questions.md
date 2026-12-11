@@ -785,6 +785,32 @@ The report is a file that `ukemi report` computes locally, so:
    - **When.** It must be in place before any drill at a client. It is not part of the report's
      work, and is not coded there.
 
+**Decided (found while building 12.3).**
+
+5. **The greedy truck factor can say an area holds when one person would do.**
+   - **The problem.** 12.3 removed key authors greedily, as Avelino et al. do, and asked for
+     the property "adding a team author never lowers `tf`". The greedy count broke it: on
+     20 000 random areas, there were 234 counterexamples.
+   - **The cause.** The greedy count can count too many people, which errs towards `Holds`.
+   - **Example.** Take 10 files:
+     - 4 have no team author;
+     - P alone wrote 2;
+     - Q and R together wrote the other 4.
+
+     The greedy count removes Q, then R, and gives 2. Yet P's departure alone leaves 6 files
+     of 10 without an author.
+   - **Decision (product owner, 11 December 2026):**
+     - `tf` is the size of the smallest set of 0, 1, 2 or 3 team members whose departure leaves
+       more than half of the area's files without an author.
+     - Only the authors of a file with at most 3 team authors are tried.
+     - When no set of 3 is enough, `tf` is "more than 3".
+     - The monotony property stays.
+   - **On the page:**
+     - "more than 3" shows as 3 grey figures and `+1`, with the note `More than 3 key authors
+       on the team`;
+     - the area view's title ends `Git counts more than 3 key authors on the team.`;
+     - "How this report is made" names the exact count.
+
 ## Q-37: A drill on chosen paths
 
 **Ambiguity.** The report's actions name areas: "run a drill on order routing". `ukemi drill
