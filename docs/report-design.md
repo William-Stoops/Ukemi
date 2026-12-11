@@ -269,6 +269,180 @@ They sit under a 2 px INK rule. Each summary is 18 px 700, and all start closed.
 `Counts only: no names, no e-mails, no logins. Drill results appear once 3 people have taken a
 drill on an area.`
 
+## 5. Area view
+
+Mockup 03.
+
+### 5.1 Title and subtitle
+
+**Title,** the first rule that applies:
+
+| Case | Title |
+|---|---|
+| Measured `nobody` | `Nobody has proven they can work on {area}.` |
+| Measured `one` | `One person has proven they can work on {area}.` |
+| Measured `holds` | `{proven} people have proven they can work on {area}.` |
+| Estimated, `tf = 0` | `No drill result on {area} yet, and no key author of it is on the team.` |
+| Estimated, `tf ≥ 1` | `No drill result on {area} yet. Git counts {tf} key authors on the team.` (`one key author`) |
+
+**Subtitle:** the sentences that apply, in this order:
+
+1. Former authors:
+   - `None of its main authors is on the team any more; the last one changed it on {date}.` when
+     `tf = 0` and `former_authors > 0`;
+   - `{f} of its {m} main authors are no longer on the team.` when `tf > 0` and
+     `former_authors > 0`.
+2. `AI agents wrote {p}% of the lines added in the last 12 months.` when `p ≥ 1`.
+3. `{f} fixes or reverts landed in the last 90 days.` when `f > 0` (`1 fix or revert landed…`).
+4. Status:
+   - `It is marked as must-not-fail in .ukemi.yml.` when confirmed;
+   - `Ukemi suggests it must not fail.` when suggested.
+
+### 5.2 The drill band
+
+Two blocks side by side, under a 2 px INK rule.
+
+**Left:**
+- **`tried ≥ 3`:**
+  - the heading `{proven} of {tried} passed`;
+  - then `tried` figures of 34 px: the proven ones filled in the verdict's colour, the others as
+    empty slots; 12 at most, then `+{k}`;
+  - and the caption `The people who took a drill on {area} in the last 90 days.`
+- **`tried` is 1 or 2:** the heading `Fewer than 3 drilled`, and the caption `Results stay hidden
+  until 3 people have taken a drill here.`
+- **`tried` is 0:** the heading `No drill yet`.
+
+**Right:** the heading `Drills on {area}`.
+- **Axis:** the last 6 months, with monthly ticks in 13 px SUB.
+- **Dots:** at its date, a numbered dot for each exercise with attempts counted on the area in
+  that period, 6 at most, the most recent. Every dot is neutral, a white circle with a 2 px INK
+  border: a drill shows no result.
+- **List:** under the axis, the matching numbered list: `{d}`, the exercise's title
+  (`ExerciseFile.title`), then `{n} people` (`1 person`).
+
+This list replaces the mockup's floating labels, which overlap as soon as two drills are close.
+With no drill: `No drill in the last 6 months.`
+
+### 5.3 Next steps, and Why it must not fail
+
+Two columns.
+
+**`Next steps`:** rows of two columns, a 72 px label in 800 and the text in 15 px.
+
+| Label | Case | Text |
+|---|---|---|
+| `You` | Measured `nobody`, or `tf = 0` | `Plan a walkthrough of {display_path} with the team. Drills measure what people know; they cannot replace authors who left.` |
+| `You` | `one` | `Give the next change in {area} to someone else.` |
+| `You` | `holds` | `Nothing to do: {proven} people have proven they can work on it.` |
+| `You` | Suggested | `Confirm or dismiss it on the architecture map.` |
+| `Drill` | Confirmed | `Its files weigh three times more when ukemi drill new picks the code.` |
+| `Drill` | Otherwise | `Add {glob} to critical_paths if it must not fail: drills will pick it more often.` |
+
+**`Why it must not fail`:** one block per signal raised, the signal's title (12.9) in 15 px 700
+and its text in SUB:
+
+| Signal | Text |
+|---|---|
+| S1 | `{dependents} files outside {area} import it.` |
+| S2 | `{fixes_90} fixes or reverts and {churn_90} changes in the last 90 days.` |
+| S3 | `It calls {labels} ({libraries}).`, e.g. `It calls Payment services and Database (stripe, psycopg).` |
+| S4 | `An entry point is in it ({kinds}).` or `A file with an entry point imports it.`, `{kinds}` among `HTTP routes`, `workers` and `command line` |
+
+- **No signal, confirmed:** the block is titled `Marked in .ukemi.yml`, with the text `You listed
+  it in critical_paths.`
+- **Neither confirmed nor suggested:** the block is called `Where it sits`, and says
+  `{dependents} files outside {area} import it.`
+
+### 5.4 Files
+
+**Heading:** `Files in {area}`, with the subtitle `The least known first.`
+- Beyond 12 files, the subtitle is `The 12 least known of {n}.`, and a fold `All {n} files`
+  follows.
+
+**Table:**
+
+| Column | Content |
+|---|---|
+| `File` | A link to its view; the path relative to the area. |
+| `State` | The Harvey ball and the label. |
+| `Authors on the team` | The file's bus factor, right-aligned. |
+| `Written by AI agents` | The 8 px bar and `{p}%`, over 365 days. |
+| `Last change by a person` | `{d}`, `{d}, not on the team`, or `No change by a person`. |
+| `Imported by` | Right-aligned. |
+| `Lines` | Right-aligned, in SUB. |
+
+Rows are sorted by the state's risk (knowledge-model.md, 7), highest first, then by lines. The
+legend follows.
+
+## 7. File view
+
+Mockup 04. `{file}` is the file's name, or its path relative to the area when two files of the
+area share a name.
+
+### 7.1 Title and subtitle
+
+**Title:**
+
+| State and source | Title |
+|---|---|
+| Nobody knows, estimated | `Nobody on the team knows {file}.` |
+| Nobody knows, measured | `Drills show nobody on the team knows {file}.` |
+| Barely known, estimated | `People on the team changed {file}, but none of them wrote enough of it.` |
+| Fragile, estimated, one team author | `Only one person on the team knows {file}.` |
+| Fragile, estimated, authors forgetting | `The authors of {file} on the team are forgetting it.` |
+| Well known, estimated | `{k} authors on the team remember {file}.` |
+| Any other state, measured | `Drills show {file} is {state}.`, the state in lower case (`well known`, `fragile`, `barely known`) |
+
+**Subtitle:** `Since {date}, {a} of its {c} changes were written by AI agents.`
+- `{date}` is the last change by a team author, otherwise the last human change.
+- Without any human change: `No person has changed it: AI agents made all {c} changes.`
+- Nothing when `c = 0`.
+
+### 7.2 Two columns
+
+Each sits under a 2 px INK rule.
+
+**`Lines changed each month`:**
+- **Bars:** 6 stacked bars, `People` in BLUE at the bottom and `AI agents` in AGENT above,
+  2 px apart.
+- **Labels:** the total above each bar in 13 px SUB, and the month under the axis.
+- **Legend:** right of the heading.
+- **Under the chart:** `Since {date}, people wrote {x} of the {y} changed lines.`, with the same
+  `{date}` as the subtitle. A hidden table gives the values.
+
+**`Why Ukemi says so`:** three blocks.
+- **`Authors`:**
+  - `{m} people wrote most of it; {t} of them are on the team.`, or `Nobody wrote most of it: it
+    has no author.`;
+  - then ` The last change by one of them on the team was on {date}.` when `t > 0`.
+- **`Changes, last 12 months`:** `{c} changes: {g} by AI agents, {h} by people on the team, {o}
+  by people no longer on it.` Parts that are zero are left out.
+- **`Drills`:** `{e} exercises on this file, {n} participants.` (`1 exercise`, `1 participant`),
+  or `No drill on this file yet.` The measured state, its Harvey ball, says the rest: the file
+  view shows no count of passes.
+
+### 7.3 What depends on it
+
+**Heading:** `What depends on it`, with the subtitle `These files import {file}.`
+
+**One row, from left to right:**
+- the column `Imported by {n} files`: 5 paths at most, then `and {k} more`;
+- an arrow;
+- the central box:
+  - its border is 3 px INK when the area must not fail, 1 px BORDER otherwise;
+  - a 6 px bottom edge in the colour of the state;
+  - inside, the Harvey ball and the name in 18 px 800, then `{State}.`, followed by ` In a
+    must-not-fail area.` when it applies;
+- an arrow;
+- the column `It imports {n} files`.
+
+**When empty:** `No file imports it.` and `It imports no file of this repository.`
+
+**Last line:** `Next.` in 800, then:
+- `Files in must-not-fail areas weigh three times more when ukemi drill new picks the code.`
+  when the area is confirmed;
+- otherwise `Add {glob} to critical_paths if {area} must not fail.`
+
 ## 8. Visual system
 
 ### 8.1 Colours
@@ -362,4 +536,64 @@ All in SVG, with their sizes in attributes, never in a style.
 - **Tables:** a hidden `<caption>` and `scope` attributes.
 - **Figures and balls:** `aria-hidden`, with their equivalent in text.
 - **Motion:** no animation.
+
+## 9. What the page never contains
+
+Checked by a test on the generated HTML:
+
+- **Colour:** any colour outside the list of 8.1; gradients (`linear-gradient`,
+  `repeating-linear-gradient`, `radial-gradient`, `conic-gradient`, `<linearGradient>`,
+  `<radialGradient>`); drop shadows (`box-shadow`, `text-shadow`, `drop-shadow`,
+  `<feDropShadow>`).
+- **Markup:** a `style=` attribute or an inline event handler; a `card` class or a grid of
+  identical cards (`grid-template-columns: repeat(`).
+- **Type and motion:** the fonts Inter or Roboto; `text-transform: uppercase`; entrance
+  animations (`@keyframes`, `animation`, a `transition` on `opacity` or `transform`).
+- **Displayed text:** an em dash, `→` in a link, `·`, emoji.
+- **Resources:** any external resource. No `http://` or `https://` URL other than in the font
+  licence comment, no `<link>`, and no `<img src>` that is not a data URI.
+- **Identities:** any name, e-mail or login of the repository, of the team file or of the
+  drills (knowledge-model.md, section 9).
+- **Counts of passes:** any count of passes or failures outside the elements of an area (its
+  dashboard column, its rows in the tables, its drill band, "Needs you"), or for fewer than 3
+  participants, in the view models or in the HTML.
+
+## 10. Verification
+
+- **Unit tests** for each pure function.
+  - Hypothesis properties: assignment (each module in one area), key authors (bounds and
+    monotony), the map (knowledge-model.md, 12.10), and privacy (a count of passes or failures
+    only in the elements of an area, and never under 3 participants).
+  - A table of cases for the rule of fixes (12.6) and for each kind of entry point (12.7), on
+    small source files written in the tests.
+  - A table of tests for each rule of a title (sections 4 to 7).
+- **The page:**
+  - the checks of section 9;
+  - the privacy test: no name, e-mail or login of the repository, the team file or the drills
+    in the HTML;
+  - an expected file (golden) for the full page of the demonstration repository.
+- **Real repositories:** `ukemi report` on boltons, on the Ukemi repository and on the
+  demonstration repository, with screenshots of each view at 1440 and 390 px of width.
+  - They are attached to every pull request that changes the interface, beside the matching
+    mockup.
+  - The hierarchy, spacing, colours and components are compared; the data necessarily differ.
+
+**The demonstration repository.** A development script, `scripts/demo_report.py`, builds in a
+temporary folder a synthetic repository `desk`, close to the mockups:
+- **Packages:**
+  - `api`, with routes decorated by `@router.post`: the analysis is static, so it needs no
+    real dependency;
+  - `auth`, `routing` (7 files), `risk` and `marketdata`;
+  - `payments`, which imports `stripe`, and `ledger`, which imports `psycopg`;
+  - `backoffice`, `shared`, `reporting` and `notifications`.
+- **History:** 12 months, with fictitious identities (`alice@example.com`…) and dates fixed by
+  `GIT_AUTHOR_DATE` and `GIT_COMMITTER_DATE`. It includes agent commits (with the trailer
+  `Co-authored-by: Claude <noreply@anthropic.com>`) and `fix:` and `Revert` commits.
+- **Team file:** it lacks the two main authors of `routing`.
+- **Critical paths:** `critical_paths` covers `routing`, `payments`, `ledger`, `auth` and
+  `marketdata`.
+- **Drills:** a `ReportRequest` built with made-up `Attempt`s (routing 0 of 4, ledger 1 of 3,
+  auth 2 of 6, payments 5 of 6, backoffice 3 of 5), then the page written.
+
+The name of a real person never appears.
 
