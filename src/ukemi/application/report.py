@@ -216,8 +216,25 @@ class BuildReport:
                 now=request.now,
                 params=params,
                 pyproject=pyproject,
+                past=self._past(request, commits, team, params),
             )
         )
+
+    def _past(
+        self,
+        request: ReportRequest,
+        commits: Sequence[AuthoredCommit],
+        team: _Team,
+        params: ModelParams,
+    ) -> dict[str, Assessment] | None:
+        """The assessments of the tree at T3, three monthly samples ago (12.12)."""
+        when = monthly_samples(request.now)[-4]
+        before = [commit for commit in commits if commit.authored_at <= when]
+        if not before:
+            return None
+        sources = self._modules(request.repo, before[-1].sha, request.settings)
+        assessed = self._assess(request, before, team, sources, when, params)
+        return {a.path: a for a in assessed}
 
     def _team(
         self, request: ReportRequest, commits: Sequence[AuthoredCommit], params: ModelParams

@@ -7,10 +7,10 @@ gives, so that a test can hold the page to it.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
+from ukemi.application.report_text import HALF, count, long_date, percent, thousands
 from ukemi.domain.knowledge import DAY, State
 from ukemi.domain.priority import Source
 
@@ -39,8 +39,6 @@ LEGEND: Final = (
     f"Barely known: {CHANGED_NOT_WRITTEN}, or fewer than 50% pass.",
     "Nobody knows: no one on the team wrote or changed it, or no participant passes.",
 )
-THIN_SPACE: Final = "\N{THIN SPACE}"
-HALF: Final = 0.5
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,35 +71,9 @@ class ModuleRow:
     exercises: int
 
 
-def count(number: int, singular: str, plural: str | None = None) -> str:
-    """``1 module``, ``2 modules``; ``plural`` for irregular nouns (``1 person``, ``2 people``)."""
-    return f"{number} {singular if number == 1 else plural or singular + 's'}"
-
-
 def importers(number: int) -> str:
     """``1 module imports it``, ``2 modules import it``."""
     return f"{count(number, 'module')} {'imports' if number == 1 else 'import'} it"
-
-
-def thousands(number: int) -> str:
-    """``12480`` as ``12 480``, with a thin space."""
-    return f"{number:,}".replace(",", THIN_SPACE)
-
-
-def percent(share: float) -> int:
-    """A share as a whole percentage, rounded half up."""
-    return math.floor(share * 100 + HALF)
-
-
-MONTH_NAMES: Final = (
-    "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
-)  # fmt: skip
-
-
-def long_date(when: datetime) -> str:
-    """``11 December 2026``, in English whatever the computer's locale."""
-    return f"{when.day} {MONTH_NAMES[when.month - 1]} {when.year}"
 
 
 def tab_title(report: Report) -> str:

@@ -7,8 +7,11 @@ from pathlib import Path
 
 from tests.fakes import FakeHistory
 from ukemi.application.report import BuildReport, ReportRequest, ReportSettings
+from ukemi.application.report_areas import drill_stats
+from ukemi.domain.areas import Area
 from ukemi.domain.authorship import AuthoredCommit, ChangeKind, FileChange
 from ukemi.domain.continuity import Verdict
+from ukemi.domain.measurement import Attempt
 from ukemi.domain.signals import EntryKind
 from ukemi.domain.suggestion import Signal, Status
 
@@ -91,3 +94,22 @@ def test_without_a_drill_every_verdict_is_an_estimate_the_riskiest_first():
     assert [r.figures.lines for r in areas] == sorted(
         (r.figures.lines for r in areas), reverse=True
     )
+
+
+def test_drill_figures_count_people_minutes_and_recent_drills():
+    routing = Area("r/", "Routing", "r/", "routing", ("r/m.py",), ("r/**",))
+    attempts = [
+        Attempt("r/m.py", "ann", "e1", False, _day(40), 30),
+        Attempt("r/m.py", "ann", "e1", True, _day(39), 25),  # her last attempt on e1
+        Attempt("r/m.py", "bo", "e1", False, _day(38), None),
+        Attempt("r/m.py", "cy", "e2", True, _day(10), 20),
+        Attempt("r/m.py", "dan", "e2", False, _day(9), 15),
+        Attempt("r/m.py", "eve", "e0", True, _day(120), 50),  # outside 90 days
+    ]
+    stats = drill_stats(attempts, {"r/m.py": routing}, NOW)
+    assert (stats.people_90, stats.minutes_90) == (4, 25 + 20 + 15)
+    assert [(d.day, d.area.name, d.people) for d in stats.recent] == [(_day(10), "Routing", 2)]
+
+
+def _day(n):
+    return NOW - timedelta(days=n)

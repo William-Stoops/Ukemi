@@ -70,7 +70,7 @@ from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishE
 from ukemi.application.record import RecordResult
 from ukemi.application.report import BuildReport, ReportRequest, ReportSettings, drill_attempts
 from ukemi.application.report_page import render_page
-from ukemi.application.report_view import percent
+from ukemi.application.report_text import percent
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
 from ukemi.application.validate import ValidateCandidate

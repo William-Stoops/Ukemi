@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The overview's title and subtitle, by the first rule that applies (report-design.md, 4.1),
+  tested without HTML; the drills over 90 days and 30 days, and the share of the critical
+  code measured well known, today and three months ago. The texts every view shares (counts,
+  dates, numbers, lists) move to `report_text.py`.
+
 - The report's area layer: `BuildReport` now assigns the modules to areas and, for each,
   gives its figures, fixes, continuity, entry points, outside services, signals and status,
   the riskiest first, with the architecture map's graph. Entry points include the targets of

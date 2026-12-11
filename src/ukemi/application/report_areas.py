@@ -9,11 +9,20 @@ from __future__ import annotations
 
 import tomllib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from datetime import datetime
+from typing import TYPE_CHECKING, Final
 
 from ukemi.domain.archmap import MapInput, map_graph
 from ukemi.domain.areas import AreaFigures, AreaInputs, area_figures, assign_areas
-from ukemi.domain.continuity import continuity, key_authors, proven_people, severity
+from ukemi.domain.continuity import (
+    PROVEN_WINDOW_DAYS,
+    continuity,
+    key_authors,
+    measured_well_known_share,
+    proven_people,
+    severity,
+)
+from ukemi.domain.knowledge import DAY
 from ukemi.domain.profiling import imported_names, module_name
 from ukemi.domain.signals import EntryKind, entry_points, fixes, script_modules
 from ukemi.domain.suggestion import (
@@ -28,9 +37,11 @@ from ukemi.domain.suggestion import (
 )
 from ukemi.side_effects import side_effects
 
+RECENT_DAYS: Final = 30
+MAX_RECENT: Final = 5
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-    from datetime import datetime
 
     from ukemi.domain.archmap import MapGraph
     from ukemi.domain.areas import Area, DeclaredArea, Shadowed
@@ -56,6 +67,24 @@ class AreaReport:
 
 
 @dataclass(frozen=True, slots=True)
+class DrillTaken:
+    """One exercise with an attempt in the last 30 days, dated by its first attempt."""
+
+    day: datetime
+    area: Area
+    people: int
+
+
+@dataclass(frozen=True, slots=True)
+class DrillStats:
+    """What the overview says about drills: people and time over 90 days, recent drills."""
+
+    people_90: int
+    minutes_90: int | None
+    recent: tuple[DrillTaken, ...]  # the most recent first, 5 at most
+
+
+@dataclass(frozen=True, slots=True)
 class AreaLayer:
     """The areas, the riskiest first, the map's graph, and what the command reports."""
 
@@ -64,6 +93,15 @@ class AreaLayer:
     shared: tuple[str, ...]  # the names of the shared libraries, for the map's note
     unmatched: tuple[str, ...]
     shadowed: tuple[Shadowed, ...]
+    drills: DrillStats
+    measured_share: float | None  # of the dashboard's lines, measured well known (8.2)
+    measured_share_t3: float | None  # the same three months ago
+
+    @property
+    def dashboard(self) -> tuple[AreaReport, ...]:
+        """The confirmed areas; without any, the suggested ones; in severity order."""
+        confirmed = tuple(r for r in self.areas if r.status is Status.CONFIRMED)
+        return confirmed or tuple(r for r in self.areas if r.status is Status.SUGGESTED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +123,7 @@ class LayerInputs:
     now: datetime
     params: ModelParams
     pyproject: str | None
+    past: Mapping[str, Assessment] | None = None  # the assessments at T3 (12.12)
 
 
 def build_area_layer(given: LayerInputs) -> AreaLayer:
@@ -133,7 +172,45 @@ def build_area_layer(given: LayerInputs) -> AreaLayer:
         )
     )
     names = tuple(sorted(area.name for area in areas if area.key in shared))
-    return AreaLayer(tuple(reports), graph, names, assigned.unmatched, assigned.shadowed)
+    confirmed = [r.area.modules for r in reports if r.status is Status.CONFIRMED]
+    board = confirmed or [r.area.modules for r in reports if r.status is Status.SUGGESTED]
+    past = given.past or {}
+    return AreaLayer(
+        tuple(reports),
+        graph,
+        names,
+        assigned.unmatched,
+        assigned.shadowed,
+        drill_stats(given.attempts, assigned.by_module(), given.now),
+        measured_well_known_share(board, given.assessments) if board else None,
+        measured_well_known_share([[m for m in a if m in past] for a in board], past)
+        if board and past
+        else None,
+    )
+
+
+def drill_stats(
+    attempts: Sequence[Attempt], areas: Mapping[str, Area], now: datetime
+) -> DrillStats:
+    """People and minutes over 90 days, and the drills of the last 30 (8.2)."""
+    window = [a for a in attempts if now - PROVEN_WINDOW_DAYS * DAY < a.judged_at <= now]
+    last: dict[tuple[str, str], Attempt] = {}
+    for attempt in sorted(window, key=lambda a: a.judged_at):
+        last[attempt.person, attempt.exercise] = attempt
+    minutes = [a.minutes for a in last.values() if a.minutes is not None]
+    recent = []
+    for exercise in {a.exercise for a in attempts if now - RECENT_DAYS * DAY < a.judged_at <= now}:
+        tries = [a for a in attempts if a.exercise == exercise and a.judged_at <= now]
+        first = min(tries, key=lambda a: a.judged_at)
+        if first.module in areas:
+            people = len({a.person for a in tries})
+            recent.append(DrillTaken(first.judged_at, areas[first.module], people))
+    recent.sort(key=lambda d: (d.day, d.area.key), reverse=True)
+    return DrillStats(
+        len({a.person for a in window}),
+        sum(minutes) if minutes else None,
+        tuple(recent[:MAX_RECENT]),
+    )
 
 
 def _report(
