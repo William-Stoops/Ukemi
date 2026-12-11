@@ -18,6 +18,7 @@ import os
 import secrets
 import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -27,7 +28,7 @@ from ukemi.domain.errors import SandboxError
 from ukemi.ports.sandbox import SandboxEnvironment
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from ukemi.domain.models import TestRunResult
 
@@ -35,6 +36,8 @@ SANDBOX_USER: Final = "10001:10001"
 BUILD_TIMEOUT_S: Final = 900.0
 DOCKER_TIMEOUT_S: Final = 60.0
 KILL_GRACE_S: Final = 10.0
+REMOVAL_POLL_S: Final = 0.2
+REMOVAL_POLLS: Final = int(DOCKER_TIMEOUT_S / REMOVAL_POLL_S)
 CONTAINER_PATH: Final = "/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 _DOCKER_FAILURES: Final = frozenset({125, 126, 127})
 _HARDENING: Final = (
@@ -104,6 +107,7 @@ class DockerSandbox:
         build_network: str = "bridge",
         build_env: Mapping[str, str] | None = None,
         ca_bundle: Path | None = None,
+        sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         """Configure the sandbox.
 
@@ -113,12 +117,14 @@ class DockerSandbox:
             build_network: Docker network of the build phase (``host`` behind a local proxy).
             build_env: Extra variables for the build phase only (proxy settings, index URL).
             ca_bundle: Certificate bundle mounted read-only for pip during the build phase.
+            sleep: Waiting function while a killed container is removed, for tests.
         """
         self._image = image
         self._work_root = work_root
         self._build_network = build_network
         self._build_env = dict(build_env or {})
         self._ca_bundle = ca_bundle
+        self._sleep = sleep
 
     def _docker(self, args: Sequence[str], *, timeout_s: float, name: str) -> CommandResult:
         try:
@@ -134,8 +140,28 @@ class DockerSandbox:
         return result
 
     def _kill(self, name: str) -> None:
+        """Kill the container of a run that timed out, and return once it is gone.
+
+        ``docker run --rm`` waits for the removal, but its client has just been killed: the
+        daemon removes the container on its own, and ``docker rm --force`` may answer at once
+        that this removal is in progress. Returning then left the container listed for a
+        moment on a slow host, where the next run or a check could see it.
+
+        Raises:
+            SandboxError: The container is still there after ``DOCKER_TIMEOUT_S``.
+        """
         run_command(["docker", "kill", name], timeout_s=DOCKER_TIMEOUT_S)
         run_command(["docker", "rm", "--force", name], timeout_s=DOCKER_TIMEOUT_S)
+        for _ in range(REMOVAL_POLLS):
+            found = run_command(
+                ["docker", "container", "inspect", name], timeout_s=DOCKER_TIMEOUT_S
+            )
+            if found.returncode != 0:  # "No such container"
+                return
+            self._sleep(REMOVAL_POLL_S)
+        raise SandboxError(
+            f"container {name} is still there {DOCKER_TIMEOUT_S:.0f} s after its kill"
+        )
 
     def _build_args(self, build_tree: Path, venv: Path) -> list[str]:
         env = {**_BUILD_ENV, **self._build_env}

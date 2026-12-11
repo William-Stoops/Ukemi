@@ -220,6 +220,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- A sandbox run killed on its timeout could return while its container was still listed: the
+  docker client, killed after its grace period (pytest runs as PID 1 and ignores SIGTERM), no
+  longer waits for the removal `--rm` asks for, and `docker rm --force` can answer while the
+  daemon's own removal is under way. The sandbox now returns once the container is gone, and
+  reports an infrastructure error if it is still there a minute later. This is what made
+  `test_cleanup_leaves_no_container` fail when it ran right after the timeout test.
 - `sh exercise-<login>.sh submit` printed git's warning that `.venv` is ignored, with three
   `hint:` lines, in any project whose `.gitignore` ignores it: a participant would read it as
   an error. The script no longer names `.venv` to `git add`; it ignores it in the clone's own
