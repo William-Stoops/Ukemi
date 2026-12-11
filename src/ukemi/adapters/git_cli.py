@@ -78,7 +78,12 @@ def git(
     return result
 
 
-def _ref(value: str) -> str:
+def safe_ref(value: str) -> str:
+    """Return ``value`` if it can only be a revision, never an option or an expression.
+
+    Raises:
+        VcsError: It is empty, starts with ``-`` or holds unexpected characters.
+    """
     if not value or value.startswith("-") or not _SHA_LIKE.match(value):
         raise VcsError(f"refusing suspicious git revision {value!r}")
     return value
@@ -96,7 +101,7 @@ class GitCli:
 
     def head(self, repo: Path, ref: str = "HEAD") -> HeadInfo:
         """Resolve ``ref`` to a commit sha and its committer date."""
-        out = git(["log", "-1", "--format=%H%x1f%cI", _ref(ref), "--"], cwd=repo).stdout
+        out = git(["log", "-1", "--format=%H%x1f%cI", safe_ref(ref), "--"], cwd=repo).stdout
         sha, _, date = out.decode().strip().partition(_FIELD)
         return HeadInfo(sha=sha, committed_at=datetime.fromisoformat(date))
 
@@ -118,7 +123,7 @@ class GitCli:
         with tempfile.TemporaryDirectory(prefix="ukemi-index-") as scratch:
             env = {"GIT_INDEX_FILE": str(Path(scratch) / "index")}
             base = ["--git-dir", str(git_dir), "--work-tree", str(dest)]
-            git([*base, "read-tree", _ref(commit)], env=env)
+            git([*base, "read-tree", safe_ref(commit)], env=env)
             git([*base, "checkout-index", "--all", "--force"], env=env)
         for path in sorted(dest.rglob("*"), reverse=True):
             if path.is_symlink():
@@ -131,7 +136,7 @@ class GitCli:
         out = git(
             [
                 "log",
-                _ref(commit),
+                safe_ref(commit),
                 "--no-merges",
                 f"--since={since.isoformat()}",
                 fmt,
@@ -151,7 +156,7 @@ class GitCli:
     def blame(self, repo: Path, commit: str, path: str) -> tuple[str, ...]:
         """Sha of the commit that last changed each line of ``path`` at ``commit``."""
         out = git(
-            ["blame", "--porcelain", _ref(commit), "--", _path(path)], cwd=repo
+            ["blame", "--porcelain", safe_ref(commit), "--", _path(path)], cwd=repo
         ).stdout.decode("utf-8", errors="replace")
         shas: list[str] = []
         for line in out.splitlines():
@@ -165,7 +170,7 @@ class GitCli:
         if not shas:
             return {}
         trailer = "%(trailers:key=Co-authored-by,valueonly,separator=%x1d)"
-        stdin = "".join(f"{_ref(sha)}\n" for sha in sorted(shas)).encode()
+        stdin = "".join(f"{safe_ref(sha)}\n" for sha in sorted(shas)).encode()
         out = git(
             ["log", "--no-walk=unsorted", "--stdin", f"--format=%x1e%H%x1f{trailer}"],
             cwd=repo,
@@ -184,7 +189,16 @@ class GitCli:
         modified with their new mode, so the file policy can refuse them.
         """
         out = git(
-            ["diff", "--raw", "--no-renames", "-z", "--no-ext-diff", _ref(base), _ref(head), "--"],
+            [
+                "diff",
+                "--raw",
+                "--no-renames",
+                "-z",
+                "--no-ext-diff",
+                safe_ref(base),
+                safe_ref(head),
+                "--",
+            ],
             cwd=repo,
         ).stdout.decode("utf-8", errors="surrogateescape")
         fields = out.split("\x00")
@@ -200,7 +214,7 @@ class GitCli:
 
     def read_file(self, repo: Path, commit: str, path: str) -> bytes | None:
         """Content of a file at a commit, read from the object database, or None if absent."""
-        spec = f"{_ref(commit)}:{_path(path)}"
+        spec = f"{safe_ref(commit)}:{_path(path)}"
         if git(["cat-file", "-e", spec], cwd=repo, check=False).returncode != 0:
             return None
         return git(["cat-file", "blob", spec], cwd=repo).stdout

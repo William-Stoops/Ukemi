@@ -53,16 +53,16 @@ change is human or agent, decided in this order:
    agent lines are fewer than half of the lines it adds; a change that only removes lines is
    human. Lines attested by a human key (`h_`) and untracked lines count as human.
 2. **Agent trailer.** Otherwise, the whole commit is agent-written when one of its
-   `Co-authored-by:` trailers names a known agent identity (below).
-3. **Agent author.** Otherwise, the whole commit is agent-written when its author is a known
-   agent identity, or any account whose name ends in `[bot]`.
+   `Co-authored-by:` trailers names a known agent (below).
+3. **Agent author.** Otherwise, the whole commit is agent-written when its author names a known
+   agent, or is any account whose name ends in `[bot]`.
 4. Otherwise the change is human.
 
-**Known agent identities** (case-insensitive, on the e-mail or on the name before the
-e-mail), configurable as `report.agent_identities`: the e-mails `noreply@anthropic.com`,
-`noreply@aider.chat` and `cursoragent@cursor.com`, and the names `Claude`, `Copilot`,
-`Cursor Agent`, `Devin AI`, `Codex`, `Gemini` and `Jules`. The list is checked against each
-vendor's current commit format before release (Q-35).
+**Known agents** are the `known_agents` of `.ukemi.yml`, which the analysis already uses
+(by default Claude, Copilot, Cursor, Codex and Devin): a trailer or an author names one when
+the name appears, case-insensitively, in the trailer's value or in the author's name and
+e-mail (`Claude <noreply@anthropic.com>` names Claude). The list is to check against each
+vendor's current commit format (Q-35).
 
 **Agent Trace.** The Agent Trace format (records in `.agent-trace/`) is not read yet: its
 specification could not be read from the primary source while this page was written. It is

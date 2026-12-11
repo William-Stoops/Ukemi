@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The history `ukemi report` reads (knowledge-model.md, section 2): a `History` port and its git
+  adapter read every non-merge commit once, with authors after `.mailmap`, renames, line counts
+  and the Git AI notes of `refs/notes/ai` (read apart, so that no note can corrupt the log).
+  Each change is a person's or an agent's: a Git AI note decides line by line, otherwise an
+  agent in a `Co-authored-by` trailer, a known agent as author or a `[bot]` account. The team
+  file of `--team` is parsed, and its errors never repeat an e-mail or a name.
+
 - The review rubric gains R7, no hint (P6 v2): a ticket that names the file, module or internal
   code to change, or describes the approach, scores 1 and is rejected (Q-34).
 - The design of `ukemi report`, a local HTML page of which modules the current team still
