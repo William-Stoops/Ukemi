@@ -1,20 +1,22 @@
 # The knowledge model of `ukemi report`
 
-`ukemi report REPO [--drills DIR ...] [--team FILE] --out report.html` shows how well the
-current team knows each **area** of the code: a part of the repository that `.ukemi.yml` names,
-such as order routing or the ledger, or by default a first-level folder (section 1.2). This page
-defines the model and every formula; [report-design.md](report-design.md) defines what the page
-says. The changes they need in the specification are in `docs/spec-questions.md`, Q-35 and Q-36.
+`ukemi report REPO [--drills DIR ...] [--team FILE] --out report.html` shows, per module, how
+well the current team knows the code. This page defines the model and every formula before any
+code is written; [report-design.md](report-design.md) defines what the page says. The changes
+they need in the specification are in `docs/spec-questions.md`, Q-35.
+
+Sections 1 to 9 define the model per module; section 12 adds a layer per **area**, a group of
+modules, which the report's views are built on (ADR-016).
+The area layer changes nothing in the module model: it is computed from it and from the same
+history.
 
 The model has three layers, and **measurement prevails over estimation**:
 
-1. **Estimation from git, per module.** Who among the current team authored each module (a
-   Python file), and how much of it they are likely to remember. Lines written by AI agents
-   never count as anyone's knowledge.
-2. **Measurement from drills, per area.** Drill results on the area's modules, which fade with
-   time like memory does. They replace the estimate on the modules the drills covered.
-3. **Aggregation per area.** An area's state is the state of its lines; its bus factor, the
-   share of it written by agents and the evidence for it come from its modules.
+1. **Estimation from git.** Who among the current team authored each module, and how much of
+   it they are likely to remember. Lines written by AI agents never count as anyone's knowledge.
+2. **Measurement.** Drill results on the module, which fade with time like memory does.
+3. **Importance.** Whether the module is critical, how many modules depend on it, how often it
+   changes. Importance never changes a module's state; it decides where to look first.
 
 Nothing in the report identifies a person: per-person values exist only in memory while the
 report is computed, and the page shows counts (section 9).
@@ -30,7 +32,6 @@ report is computed, and the page shows counts (section 9).
 | Identity | The author's e-mail after `.mailmap`, lower-cased. Two e-mails of one person are merged only by `.mailmap` or by the team file. |
 | Team | The people listed in `--team` (section 1.1). Without it: every human author with at least one human change in the 365 days before `T`. |
 | Drills | The drill directories given with `--drills`, each made by `ukemi drill new` (section 4). |
-| Area | A named set of modules, critical or not (section 1.2). Every module belongs to exactly one area. |
 
 ### 1.1 The team file
 
@@ -45,46 +46,6 @@ bob@example.com
 ```
 
 The file is read, never copied: no part of it reaches the report.
-
-### 1.2 Areas
-
-An area is declared in `.ukemi.yml`:
-
-```yaml
-areas:
-  - name: Order routing
-    paths: ["routing/**"]
-    critical: true
-  - name: Ledger
-    paths: ["ledger/**", "accounting/journal.py"]
-    critical: true
-  - name: Reporting
-    paths: ["reporting/**"]
-```
-
-| Key | Definition |
-|---|---|
-| `name` | 1 to 40 characters, unique in the file regardless of case. Shown as written. |
-| `paths` | One glob or more, relative to the repository root, matched as `critical_paths` and `exclude` are. |
-| `critical` | `true` or `false`; `false` when left out. |
-
-- **Membership.** A module belongs to the first area of the file, in order, with a glob that
-  matches its path.
-- **Default areas.** The modules that no declared area covers, which are all of them without
-  `areas`, are grouped per entry of `sources` by the first folder of their path below it. While
-  every such module sits under one single folder, that folder is entered and the grouping
-  starts again below it. A module that sits directly at the grouping level is an area by
-  itself. An area is named after its folder (`ledger`) or its file (`iterutils.py`); when two
-  areas would share a name, each takes its path from the repository root instead.
-  - Ukemi, with the source `.`: every module is under `src/`, then under `src/ukemi/`, so the
-    areas are `adapters`, `application`, `contracts`, `domain` and `ports`, and each module
-    directly in `src/ukemi/`, such as `cli.py`, is an area of one module.
-  - boltons: every module is under `boltons/`, which holds files only, so each of its 29
-    modules is an area.
-- **Critical.** An area is critical when it says `critical: true`, or when at least one of its
-  modules matches a glob of `critical_paths`, which is still read. When no area is critical,
-  every area counts as critical, and the page says so.
-- **Lines of an area.** The sum of its modules' lines.
 
 ## 2. Human changes and agent changes
 
@@ -191,20 +152,6 @@ only drills can measure that nobody knows a module that someone on the team wrot
 A module written by a current team member and unchanged for two years is therefore fragile, not
 nobody knows.
 
-### 3.4 Who holds an area, by estimate
-
-The **bus factor** of an area `A` is the truck factor of Avelino et al. (ICPC 2016), computed on
-lines instead of files and restricted to the current team. A line of `A` is **covered** while
-its module has at least one author on the team (3.1). The team's authors are ranked by the lines
-of `A` they author, the lines of the modules of `A` they are an author of, most first, ties in a
-fixed order. They are then removed one at a time, in that order, until less than half of the
-lines of `A` remain covered; the bus factor is the number of people removed. When less than half
-of `A` is covered from the start, the bus factor is 0: the area rests on no one. For an area of
-one module, it is the number of that module's authors on the team (3.3).
-
-One of those people **remembers** `A` when they remember (`R ≥ 0.5`, 3.2) the modules that hold
-at least half of the lines of `A` they author. The page counts those who do not.
-
 ## 4. The measurement from drills
 
 ### 4.1 What counts
@@ -214,153 +161,89 @@ of the exercise and the participant's login read from the drill's own files. Lef
 attempts `not_judged`, injected bugs, and every attempt on an exercise whose end survey says an
 assistant was used (the survey promises that a yes only leaves the exercise out of the
 measurement). The login identifies a person across drills, so nobody counts twice; it never
-leaves the computation. An attempt belongs to the area that holds its module today.
+leaves the computation.
 
-A **drill taken** is one participant's work on one exercise; it is dated by its first counted
-attempt. A module is **drilled** when at least one counted attempt was on it.
+For a module `f` and a participant `j`: the most recent exercise on `f` that `j` did, and in it
+the best attempt. `s_j` is 1 if that attempt passed, else 0; `t_j` is the time it was judged.
 
-### 4.2 Measured pass rate of an area
+### 4.2 Measured pass rate
 
-For an area `A` and a participant `j`: the most recent exercise on a module of `A` that `j` did,
-and in it the best attempt. `s_j` is 1 if that attempt passed, else 0; `t_j` is the time it was
-judged. A pass is evidence that fades like memory:
+A pass is evidence that fades like memory:
 
 ```
-M(A, T) = (1 / n_A) · Σ_j  s_j · 2 ^ ( −(T − t_j) / H )
+M(f, T) = (1 / n_f) · Σ_j  s_j · 2 ^ ( −(T − t_j) / H )
 ```
 
-`n_A` is the number of distinct participants on `A`, and `H` the same 45 days. `M` is computed,
-and the area is **measured**, only when `n_A` is at least `privacy.min_group_size` (3). The
-passes and participants are shown only then; the date of the last drill is always shown.
+`n_f` is the number of distinct participants on `f`, and `H` the same 45 days. `M` is computed
+and shown only when `n_f` is at least `privacy.min_group_size` (3); the number of exercises on
+`f` is always shown.
 
-| Measured state (`n_A ≥ 3`) | Condition |
+| Measured state (`n_f ≥ 3`) | Condition |
 |---|---|
 | well known | `M ≥ 0.75` |
 | fragile | `0.5 ≤ M < 0.75` |
 | barely known | `0 < M < 0.5` |
 | nobody knows | `M = 0` |
 
-Drill results exist per area, never per module: areas share no attempt, so no published result
-can be subtracted from another to isolate one person's.
+The median time of a module is the median of the minutes of the passed attempts, as declared by
+the participants' machines (the known limit of the drill protocol).
 
-## 5. The state of the code
+## 5. The state of a module
 
-### 5.1 The state of a module
+A module with at least 3 participants takes its **measured** state, whatever git says. Every
+other module takes its **estimated** state, drawn hatched. The four states are ordinal, from
+well known to nobody knows; "estimated" is not a fifth state but the source of one.
 
-A drilled module of a measured area takes the area's **measured** state. Every other module
-keeps its **estimated** state (3.3), drawn hatched. The four states are ordinal, from well known
-to nobody knows; "estimated" is not a fifth state but the source of one.
+## 6. Importance
 
-### 5.2 Code by state
-
-The lines of an area split into at most eight parts, one per state and source, in this order:
-well known measured, well known estimated, fragile measured, fragile estimated, barely known
-measured, barely known estimated, nobody knows measured, nobody knows estimated.
-
-### 5.3 The state of an area
-
-An area takes the state of its **median line**: its `L` lines ranked in the order of 5.2, the
-line at position `⌈L / 2⌉` gives both the state and the source. At least half of the area is in
-that state or a better one, and at least half in that state or a worse one; this is the median
-of an ordinal scale, weighted by lines. The area's state is measured when that line is.
-
-An area is **proven** when its state is well known and measured.
-
-## 6. What else an area shows
-
-### 6.1 Share written by AI agents
-
-```
-agent_share(A) = agent lines added to the modules of A / all lines added to them
-```
-
-over the whole history read (section 1), each module's history following its renames as in
-section 2. The agent lines of a change are, with a Git AI note, the lines the note attests to an
-AI key, at most the lines the change adds; without a note, all the lines it adds when the change
-is an agent's (trailer or author), none otherwise. These are lines written, not lines present
-today: a line rewritten counts each time it is written.
-
-The share is **unknown** for every area when the history holds no evidence of agents at all: no
-valid Git AI note, no trailer naming a known agent, no author naming a known agent or ending in
-`[bot]`. Without such evidence, 0% would only say that the team does not record its agents.
-
-### 6.2 Facts per module
-
-The map's tooltips show, per module, its authors on the team (3.3) and two facts that change no
-state and no order:
-
-| Fact | Definition |
+| Term | Definition |
 |---|---|
+| `critical(f)` | 1 if `f` matches a glob of `critical_paths` in `.ukemi.yml`, else 0. |
 | `fan_in(f)` | The number of other modules that import `f` (static imports, as `ukemi analyze` reads them). |
 | `churn(f)` | The number of changes to `f`, human or agent, in the 90 days before `T`. |
 
-## 7. The riskiest areas first
-
-Each state has a risk weight: nobody knows 3, barely known 2, fragile 1, well known 0. Areas are
-ordered by risk weight, highest first, then by lines, most first, then by name. The tables of
-the page and the choice of the areas to work on follow this order.
-
-## 8. Indicators
-
-### 8.1 Drills taken and people
-
-The drills taken in the 90 days before `T` (4.1), and the number of distinct participants among
-them.
-
-### 8.2 Proven share of the critical code
-
 ```
-proven(T) = lines of the drilled modules of critical areas measured well known
-            / lines of all critical areas
+I(f) = 2 · critical(f) + fan_in(f) / max(1, max fan_in) + churn(f) / max(1, max churn)
 ```
 
-It is the share of the critical code drawn as "well known, measured" in the page's bars.
+`I` lies between 0 and 4; the maxima are taken over all modules of the report.
 
-### 8.3 Median time to solve a drill
+## 7. Where to look first
 
-The median of the minutes of the passing drills taken in the 90 days before `T`, each counted
-once with the minutes of its first passing attempt, as declared by the participant's machine
-(the known limit of the drill protocol). It exists only with at least 3 values.
+Each state has a risk weight: nobody knows 3, barely known 2, fragile 1, well known 0. The
+priority of a module is
 
-### 8.4 Month by month
+```
+P(f) = risk(f) · (1 + I(f))
+```
 
-From the calendar month (UTC) of the first drill taken to the month of `T`, the last twelve at
-most; without any drill taken, there is nothing to show. For each month: the drills taken in it,
-and `proven` at its last instant, at `T` for the month of `T`. Every month is computed on
-today's areas and today's lines, with the attempts judged up to that instant.
+The five modules of highest priority are listed, with `P > 0` only; ties go to the module with
+more lines, then to the path in alphabetical order. Version 2 of the page lists areas instead,
+by the severity of 12.5; the risk weights still order the modules of an area's view.
 
-The **first month** is the month of the first drill taken. The proven share's change since then
-is `proven(T) − proven(end of the first month)`, in points; the median time of the first month
-is computed as in 8.3, on the passing drills taken in it.
+## 8. The share of well-known code over time
 
-### 8.5 Since last month
+Twelve points: `T` and the same day of each of the eleven previous months. At each point
+`T_k`, the model above is recomputed with the history and the drills up to `T_k` and the team as
+it is at `T`, and
 
-The model is computed again at `T'`, the same day of the previous month (the last day of that
-month when it is shorter), with the history and the attempts up to `T'`, the team as it is at
-`T`, the modules and lines of the last commit before `T'`, and today's area definitions. Among
-the areas whose state differs between `T'` and `T` (an area without modules at `T'` is not
-compared), one is named: critical first, then the largest change of risk weight, then an
-improvement before a decline, then more lines, then the name. The drills taken on it between
-`T'` and `T` are counted.
+```
+share(T_k) = lines of well-known modules at T_k / lines of all modules at T_k
+```
 
-### 8.6 The first report
-
-A report is the **first report** when no drill was taken up to `T`. It gives no verdict: every
-state is estimated, and the page shows no proven share, no progress and no change since last
-month (report-design.md, section 3).
+where lines are counted in the tree of the last commit before `T_k`.
 
 ## 9. Privacy
 
 - Per-person values (`DOA`, `R`, a participant's outcome) live in memory during the computation
   and are never written anywhere.
-- The page shows counts only: per area, its bus factor and how many of those people forget it,
-  its participants, passes and drills taken; per module, its authors on the team. It never
-  shows a name, an e-mail, a login or a pseudonym.
-- A drill result needs at least 3 participants on the area (spec 1.4, SEC-14); a median time
-  needs at least 3 values. Results exist per area only (4.2).
-- An action the page suggests names an area and a number of people, never a person.
-- Known limit: a value that changes from one month to the next can follow a single drill. The
-  values are counts of people and shares of lines, never a person's result.
+- The page shows counts only: per module, people who know it, exercises, participants and
+  passes; per area (section 12), key authors, main and former authors, people tried and proven;
+  per drill, people and passes. It never shows a name, an e-mail, a login, a pseudonym, nor who
+  a former team member is.
+- A count of passes or failures appears only when at least `privacy.min_group_size` (3) people
+  took a drill on the module, the area or the drill it describes (spec 1.4, SEC-14); below
+  that, only the number of people is shown.
 - A test generates the report on a repository and checks that no author name or e-mail of the
   repository, and no drill login, appears in the HTML.
 
@@ -372,19 +255,262 @@ month (report-design.md, section 3).
 | Half-life `H` | 45 days | Krüger et al., ICSE 2018: memory strength of 65 days, a half-life of 45; measured by self-reported familiarity of 60 developers, and valid when edits are ignored. |
 | Repetition `1 + ln n` | | Ukemi's choice, consistent with the paper's finding that repeated edits keep familiarity up. |
 | Remembers | `R ≥ 0.5` | Ukemi's threshold: within one half-life. It only separates well known from fragile (3.3). |
-| Truck factor on lines, half of the area | 3.4 | Avelino et al. count files and stop at half of them; Ukemi weighs files by their lines. |
 | Measured thresholds | 0.75 / 0.5 | Ukemi's thresholds. |
-| State of an area | the median line (5.3) | Ukemi's choice: the median of an ordinal scale. |
-| Minimum group | 3 | `privacy.min_group_size` (spec 6.4), for drill results and median times. |
-| Windows | 90 days for drills, times and churn; 365 days for the default team; 12 months of progress | Ukemi's choices. |
+| Minimum group | 3 | `privacy.min_group_size` (spec 6.4). |
+| Churn window, default team window | 90 days, 365 days | Ukemi's choices. |
 
 ## 11. What the estimate does not claim
 
 The specification's own diagnosis (section 1.1) is that authorship-based metrics break when
 agents write the code. The estimate is kept because a first report on a repository without
 drills must say something, and it is marked as such: agent changes are removed, the estimate is
-hatched, and once 3 people have taken drills on an area, their results replace it on the
-modules those drills covered. The first report says so in its title: "Git suggests".
+hatched, and the first drill on a module replaces it.
+
+## 12. The area layer
+
+A CTO reads the code by its parts, not by its files. An **area** groups modules; every value
+below is built from the module model or from the history it reads. The page and its exact texts
+are in [report-design.md](report-design.md).
+
+### 12.1 Areas
+
+A module belongs to one area, assigned in this order:
+
+1. When `.ukemi.yml` has the key `areas`, to the first area with a glob of `paths` that covers
+   it.
+2. Otherwise, by the default rule:
+   - take the module's import root (`import_roots` in `application/analyze.py`) and split its
+     path below that root into parts;
+   - when every module of the report shares the same first part (one top-level package, as in
+     `src/desk/…` or `boltons/…`), the depth `d` is 1, otherwise 0;
+   - a module with more than `d + 1` parts belongs to the folder made of its first `d + 1`
+     parts; any other module is an area by itself.
+
+Examples:
+- `src/desk/routing/matcher.py` belongs to `src/desk/routing/`;
+- `src/desk/cli.py` is the area `src/desk/cli.py`;
+- in boltons, each `boltons/x.py` is an area of its own;
+- in Ukemi, `src/ukemi/domain/` is an area.
+
+For each area:
+
+| Value | Definition |
+|---|---|
+| `key` | The folder's path with a trailing `/`, or the file's path. For a declared area, the folder its modules share, or its module's path when it has one (Q-36). |
+| `name` | The name given under `areas`. Otherwise, for a folder, its last part with `_` and `-` replaced by spaces and its first letter in upper case (`order_routing` gives `Order routing`); for a file, its name (`cli.py`). |
+| `display_path` | The key without the import root and without the single top-level package (`routing/`, `cli.py`). |
+| `slug` | The name in lower case, each run of characters outside `[a-z0-9]` replaced by `-`, without `-` at either end; on a clash, `-2`, `-3`… in the order of the keys. |
+| `{area}` | The name within a sentence. When it is one capital letter followed only by lower-case letters, digits and spaces, its first letter goes to lower case (`order routing`); otherwise it is the name as written (`API gateway`, `cli.py`). |
+| `{Area}` | The name as written, at the start of a sentence. |
+
+### 12.2 The figures of an area
+
+| Value | Definition |
+|---|---|
+| `lines` | The sum of its modules' lines. |
+| `code_by_state` | The share of its lines in each pair of state and source: well known, fragile, barely known and nobody knows, each measured or estimated. |
+| `state` | The state that covers the most lines; on a tie, the worse one. |
+| `state_measured` | True when the modules with a measured state hold at least half of the area's lines. |
+| `ai_share` | Over the 365 days before `T`: the lines added by agent changes, divided by all lines added, on its modules. For a change with a Git AI note, the lines attested to an AI key (at most `added`) go to the agent and the rest to people; an agent change by trailer or author goes entirely to the agent. `None` when no line was added. |
+| `last_drill` | The date of the last judged and counted attempt (4.1) on one of its modules, whatever its date. |
+| `dependents` | The number of modules outside the area that import at least one of its modules. |
+| `fixes_90` | The number of commits in the 90 days before `T`, by people or agents, that touch one of its modules and whose subject is a fix (12.6). |
+| `churn_90` | The number of changes to its modules in those 90 days, the sum of their `churn` (6). |
+| `main_authors` | The number of people, on the team or not, who are an author (3.1) of at least one of its modules. |
+| `former_authors` | Among them, those not on the team. |
+| `former_last_change` | The date of the last human change to the area by one of those people. |
+
+### 12.3 Key authors, from git
+
+The truck factor of Avelino et al. (ICPC 2016), applied to the area and limited to the current
+team:
+
+1. For each module `f` of the area, `A(f)` is the set of its authors (3.1) who are on the team.
+2. While the modules with an empty `A(f)` are no more than half of the area's modules: remove
+   from every `A(f)` the team member who is an author of the most modules (on a tie, of the
+   most lines, then the first key in order), and add 1 to the count.
+
+The count is `tf`, the number of key authors of the area on the team. When more than half of
+the modules already have no team author, `tf = 0`. Properties:
+- `tf` is between 0 and the number of team members who are authors in the area;
+- adding a team author never lowers `tf`.
+
+Retention plays no part in `tf`: forgetting shows in the states, not here.
+
+### 12.4 Proven people
+
+The window `W` is the 90 days before `T`. Only the attempts the measurement already counts (4.1:
+change requests, judged, with no assistant declared) are kept, on a module of the area, judged
+within `W`.
+
+For each participant `j`: their most recent exercise on the area within `W`, and in it their
+best attempt (the first that passed, otherwise the last).
+
+- `tried`: the number of participants.
+- `proven`: the number of those whose best attempt passed.
+
+`proven` is shown only when `tried ≥ min_group`. The window is sharp, without decay: someone
+passed recently or did not, which is what a CTO reads. Decay stays in the module states (4.2).
+
+### 12.5 The continuity verdict
+
+| Source | Condition | Verdict | Label |
+|---|---|---|---|
+| measured (`tried ≥ 3`) | `proven ≥ 2` | holds | `Holds` |
+| measured | `proven = 1` | one | `One person` |
+| measured | `proven = 0` | nobody | `Nobody` |
+| estimated (`tried < 3`) | `tf ≥ 2` | holds | `Holds, probably` |
+| estimated | `tf = 1` | one | `One person, probably` |
+| estimated | `tf = 0` | nobody | `Nobody, probably` |
+
+Severity, for every "riskiest first" order:
+1. nobody measured;
+2. one measured;
+3. nobody estimated;
+4. one estimated;
+5. holds estimated;
+6. holds measured.
+
+Within a level, more lines first, then the key.
+
+### 12.6 Fixes and reverts
+
+A commit is a fix when its subject (the first line of its message), in lower case, matches
+`^(fix|hotfix|bugfix|revert)\b` or contains `hotfix`. That covers `fix: …`, `fix(api): …`,
+`Fix rounding`, `Revert "…"` and `hotfix: …`. The `History` port gives each commit's subject.
+
+### 12.7 Entry points
+
+Read from each module's syntax tree, by a pure function in `domain/`. A module holds an entry
+point of a kind:
+
+| Kind | Read from |
+|---|---|
+| `http` | A function decorated by a call whose last attribute is `get`, `post`, `put`, `patch`, `delete`, `route`, `api_route` or `websocket` (`@app.get(…)`, `@router.post(…)`, `@bp.route(…)`), or by `api_view`; or a file named `urls.py` that defines `urlpatterns`. |
+| `worker` | A function decorated by `task`, `shared_task`, or a call whose last attribute is `task` (`@app.task`, `@celery.task(…)`). |
+| `cli` | An `if __name__ == "__main__":` block; a function decorated by `command` or `group` (`@click.command()`, `@app.command()`); or a target of `[project.scripts]` in the `pyproject.toml` at the repository's root, which the application reads with `tomllib` and passes to the domain. |
+
+An **entry area** is an area one of whose modules holds an entry point.
+
+### 12.8 What touches the outside
+
+A catalogue shipped with the package, `src/ukemi/side_effects.json`, loaded and tested as
+`ai_catalog.json` is. It lists categories, each with a label and import names:
+
+| Category | Label | Imports |
+|---|---|---|
+| `payments` | Payment services | `stripe`, `adyen`, `braintree`, `paypalrestsdk`, `mollie`, `gocardless_pro`, `checkout_sdk` |
+| `database` | Database | `psycopg`, `psycopg2`, `asyncpg`, `sqlalchemy`, `pymongo`, `motor`, `redis`, `pymysql`, `MySQLdb`, `sqlite3`, `django.db`, `peewee`, `tortoise`, `elasticsearch`, `cassandra` |
+| `queue` | Message queue | `kafka`, `confluent_kafka`, `aiokafka`, `pika`, `aio_pika`, `kombu`, `nats` |
+| `http` | HTTP services | `requests`, `httpx`, `aiohttp`, `urllib3`, `urllib.request`, `http.client`, `grpc` |
+| `cloud` | Cloud services | `boto3`, `botocore`, `google.cloud`, `azure` |
+| `messages` | E-mail and messages | `smtplib`, `sendgrid`, `twilio`, `slack_sdk` |
+| `fix` | Trading venues (FIX) | `quickfix`, `simplefix` |
+
+A module touches a category when a name it imports (`profiling.imported_names`, without the
+repository's own modules) equals an entry, or starts with it followed by a dot. An area touches
+its modules' categories, and keeps the libraries seen (`stripe`, `psycopg`) for the texts.
+
+### 12.9 The four signals, and the suggestion
+
+| Signal | Title shown | Raised when |
+|---|---|---|
+| S1 | `Many files depend on it` | `dependents ≥ max(5, p75)`, where `p75` is the 75th percentile (nearest rank) of the `dependents` of all areas. |
+| S2 | `It changes and breaks often` | `fixes_90 ≥ 2`. |
+| S3 | `It touches the outside` | The area touches at least one category (12.8). |
+| S4 | `It handles requests` | The area is an entry area, or one of its modules is imported directly by a module that holds an entry point. Never for a shared library (12.10). |
+
+The **status** of an area:
+- **confirmed**: at least one of its modules matches a glob of `critical_paths`;
+- **dismissed**: every one of its modules matches a glob of `not_critical`;
+- **suggested**: neither, with at least 2 signals.
+
+Suggested areas are ranked by number of signals, then `dependents`, then lines, all
+descending. Only the first 5 are suggested.
+
+The line that confirms or dismisses an area, `{glob}`, is `"{key}**"` for a folder
+(`"src/desk/risk/**"`) and the path for a file.
+
+### 12.10 The graph of the architecture map
+
+- **Edges between areas:** `a → b` when a module of `a` imports a module of `b` (the existing
+  import graph, `a ≠ b`). The direction is the call's: from the importer to the imported.
+- **Edges to categories:** `a → category` when `a` touches it.
+- **Shared library:** an area imported by at least 75% of the other areas, when there are at
+  least 4 areas. It is not drawn; the map's note names it.
+- **Drawn areas:**
+  - the confirmed areas, the suggested ones, the entry areas that lead to one of them, and the
+    areas directly linked to a confirmed or suggested one, shared libraries left out;
+  - 14 at most, keeping the confirmed and suggested ones first, then by `dependents`
+    descending;
+  - the others are counted in the note.
+- **Drawn categories:** those a drawn area touches, 4 at most. Beyond that, the last ones in the
+  catalogue's order are grouped as `Other services`.
+- **Path from an entry point:** for each confirmed area, the shortest path, in the graph of drawn
+  areas, from an entry area to it, plus its edges to categories. These edges are drawn dark;
+  without an entry area, none is.
+
+The layout is a pure, deterministic function in `domain/archmap.py`:
+
+- **Columns.**
+  - Column 0 holds the drawn entry areas; without any, the drawn areas no other drawn area
+    imports.
+  - Cycles (strongly connected components) are then condensed. Each area goes to column
+    1 + its longest distance from column 0, with 3 inner columns at most: a deeper area stays
+    in the last one.
+  - The areas of one component share a column.
+  - Categories go to a final column.
+- **Rows.** Within each column, the order is the barycentre of the neighbours in the previous
+  column (one pass from left to right); ties go by name.
+- **Geometry**, in units of the `viewBox`:
+  - each box is 180 × 78, with 50 between columns, 52 between rows and 40 at the top for the
+    band titles;
+  - an entry area linked to several neighbours may stretch in height over its neighbours'
+    span.
+- **Edges** are orthogonal.
+  - An edge leaves the middle of the source's right side, runs horizontally to the middle of
+    the gap between columns, then vertically, then horizontally to the target's left side.
+  - Within a column, it runs vertically, from the bottom side to the top side.
+  - An edge that goes back to the left runs below the boxes, along the bottom of the map.
+  - It ends with an arrowhead.
+
+Properties, checked with Hypothesis:
+- no box overlaps another, and all fit in the `viewBox`;
+- every edge leaves a box's side and ends on a box's side;
+- every drawn edge stands for a real import;
+- the same input gives the same output.
+
+### 12.11 What the file view needs
+
+- **Lines changed per month,** over the 6 calendar months (UTC) that end with the month of `T`:
+  for each month, the lines added and removed by human changes, and those of agent changes,
+  shared as in 12.2 for Git AI notes.
+- **`importers` and `imports`:** the repository's modules that import the file, and those it
+  imports.
+- **The last human change** to the file, and whether its author is on the team.
+
+### 12.12 The past, for trends
+
+- **At `T3`,** the sample of three months ago (`monthly_samples(T)[-4]`), the month-by-month
+  machinery computes again, with today's areas and statuses:
+  - the continuity verdicts, with a 90-day window ending at `T3`;
+  - the share of the critical code measured well known.
+- **At `T` minus 30 days,** only `proven` of the dashboard's areas is computed again, for "Last
+  30 days".
+
+### 12.13 Parameters
+
+| Parameter | Value | Status |
+|---|---|---|
+| Window of proven people | 90 days | Ukemi's choice |
+| Window of the AI share | 365 days | Ukemi's choice, as the team's window |
+| Window of fixes | 90 days | As the churn window |
+| Threshold of S1 | `max(5, p75)` | Ukemi's choice, after Zimmermann and Nagappan (ICSE 2008) |
+| Threshold of S2 | 2 fixes | Ukemi's choice, after Nagappan and Ball (ICSE 2005) |
+| Signals to suggest | 2 of 4 | Ukemi's choice |
+| Suggestions at most | 5 | Ukemi's choice |
+| Shared library | imported by 75% of the areas, from 4 areas | Ukemi's choice |
+| Map | 14 areas and 4 categories at most | Readability |
 
 ## Sources
 
@@ -398,3 +524,7 @@ modules those drills covered. The first report says so in its title: "Git sugges
   ICSE 2018, doi:10.1145/3180155.3180215.
 - Git AI Standard v3.0.0, `specs/git_ai_standard_v3.0.0.md` in the git-ai-project/git-ai
   repository (read for this page).
+- N. Nagappan, T. Ball, "Use of Relative Code Churn Measures to Predict System Defect Density",
+  ICSE 2005.
+- T. Zimmermann, N. Nagappan, "Predicting Defects using Network Analysis on Dependency Graphs",
+  ICSE 2008.

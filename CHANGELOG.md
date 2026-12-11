@@ -251,12 +251,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The design of `ukemi report` moves from modules to areas, for a CTO: areas declared in
-  `.ukemi.yml` or one per first-level folder, drill results per area, the state of an area
-  from its median line, its bus factor on lines, the share written by AI agents, three
-  numbers, what to do this month, the progress since the first drill, and a first report
-  that gives no verdict (docs/report-design.md, docs/knowledge-model.md, Q-36). No code
-  changes yet.
+- The model of `ukemi report` version 2, for a CTO: an area layer above the unchanged model
+  per module (knowledge-model.md, section 12), with key authors, proven people over 90 days,
+  a continuity verdict, fixes and reverts, entry points, side effects, the four signals of
+  what must not fail, and the architecture map's graph and layout. ADR-016 keeps the report
+  one file, now of views. Q-36 records the product owner's brief and its deviations from the
+  mockups; Q-37 proposes `ukemi drill new --paths`. No code changes yet.
 
 - Tickets state the need, not where or how (P4 v2). They read as a colleague or a product
   manager would write them and give the public interface the hidden tests call (names,
