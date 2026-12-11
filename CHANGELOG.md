@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The `History` port gives each commit's subject, read by a separate `git log -z` so that
+  no character of free text can shift another field; the report will tell fixes and
+  reverts by it. `side_effects.json`, shipped with Ukemi, lists the libraries that reach a
+  payment service, a database, a queue, another service, e-mail or a trading venue, each
+  name in one category only.
+
 - `areas` and `not_critical` in `.ukemi.yml`, for the report by area: named parts of the
   code, each a name and globs, with unique names; and the areas Ukemi suggested as
   must-not-fail that the team dismissed. The specification's table of keys (6.4) lists both.

@@ -66,6 +66,7 @@ class AuthoredCommit:
 
     ``agent_lines`` maps a path to the lines a Git AI note attributes to an agent in this
     commit; it is None when the commit has no valid note, so that trailers decide instead.
+    ``subject`` is the first line of the message, read only to tell a fix (12.6).
     """
 
     sha: str
@@ -75,6 +76,7 @@ class AuthoredCommit:
     co_authors: tuple[str, ...]
     files: tuple[FileChange, ...]
     agent_lines: Mapping[str, int] | None = None
+    subject: str = ""
 
 
 def change_author(

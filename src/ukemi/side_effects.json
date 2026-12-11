@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "categories": [
+    {"id": "payments", "label": "Payment services", "imports": ["stripe", "adyen", "braintree", "paypalrestsdk", "mollie", "gocardless_pro", "checkout_sdk"]},
+    {"id": "database", "label": "Database", "imports": ["psycopg", "psycopg2", "asyncpg", "sqlalchemy", "pymongo", "motor", "redis", "pymysql", "MySQLdb", "sqlite3", "django.db", "peewee", "tortoise", "elasticsearch", "cassandra"]},
+    {"id": "queue", "label": "Message queue", "imports": ["kafka", "confluent_kafka", "aiokafka", "pika", "aio_pika", "kombu", "nats"]},
+    {"id": "http", "label": "HTTP services", "imports": ["requests", "httpx", "aiohttp", "urllib3", "urllib.request", "http.client", "grpc"]},
+    {"id": "cloud", "label": "Cloud services", "imports": ["boto3", "botocore", "google.cloud", "azure"]},
+    {"id": "messages", "label": "E-mail and messages", "imports": ["smtplib", "sendgrid", "twilio", "slack_sdk"]},
+    {"id": "fix", "label": "Trading venues (FIX)", "imports": ["quickfix", "simplefix"]}
+  ]
+}

@@ -72,6 +72,22 @@ def test_commits_come_oldest_first_without_merges_and_with_mailmap(repo):
     assert moved == [FileChange("src/core.py", ChangeKind.RENAMED, 1, 0, "src/a.py")]
 
 
+def test_each_commit_carries_its_subject_whatever_it_holds(repo):
+    (repo / "src/b.py").write_text("B = 3\n")
+    # A subject is free text: the separators of the main log must not shift any field.
+    commit(
+        repo,
+        'fix(api): round \x1f"half" \x1eup\n\nWhy.',
+        author=ALICE,
+        date="2026-05-01T10:00:00+00:00",
+    )
+    commits = GitHistory().commits(repo)
+    assert [c.subject for c in commits] == [
+        "create", "agent", "side", "rename", "noted", 'fix(api): round \x1f"half" \x1eup',
+    ]  # fmt: skip
+    assert commits[-1].files == (FileChange("src/b.py", ChangeKind.MODIFIED, 1, 1),)
+
+
 def test_a_git_ai_note_gives_the_agent_lines_and_a_forged_one_is_ignored(repo):
     commits = GitHistory().commits(repo)
     noted, renamed = commits[-1], commits[-2]
