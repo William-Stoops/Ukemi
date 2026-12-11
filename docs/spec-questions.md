@@ -42,7 +42,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-33 | An exercise id for each generation | Implemented, to confirm |
 | Q-34 | A ticket that says what, not where or how | Implemented, to confirm |
 | Q-35 | A local HTML report of who knows the code | Decided, specification updated |
-| Q-36 | The CTO report by area, version 2 | Decided by the product owner; three points to decide |
+| Q-36 | The CTO report by area, version 2 | Decided; the participant text (point 4) is due before any client drill |
 | Q-37 | A drill on chosen paths | Proposed, not implemented |
 
 ## Q-01: Python version of the tool
@@ -704,8 +704,7 @@ The report is a file that `ukemi report` computes locally, so:
   the specification (consent, withdrawal, works council). It is out of scope; the area view's
   right column shows `Why it must not fail` instead.
 - **Drill timeline:** the mockup colours a drill taken by 2 people, which reveals their result.
-  - A drill is coloured only from 3 participants; below that, a neutral dot and `result
-    hidden`.
+  - Every dot is neutral, with the number of participants only (decision 1 below).
   - No drill is shown as planned.
   - "Drills, each replaying a real hotfix" becomes `Drills on {area}`: real fixes are not
     replayed yet.
@@ -732,27 +731,59 @@ The report is a file that `ukemi report` computes locally, so:
   `, probably`. The overview mockup wrote "Not measured" where the first-report mockup showed the
   estimate.
 
-**To decide.** The brief leaves three points that this record does not settle on its own:
+**Decided (11 December 2026).** The brief left four points, which the product owner settled.
 
-1. **Counts that can be subtracted.** Every count of passes meets the threshold of 3 (spec 1.4,
-   SEC-14, ADR-009). But the page publishes overlapping counts on the same attempts: per area
-   (`proven of tried`, 90 days), per drill (`{n} people, {p} passed`), per file (`p of n
-   passed`), and from one month to the next (`up from {old}`). The difference between two of
-   them can concern one or two people.
-   - Example: an area with `1 of 4` passed and a drill on it with `1 of 3` passed tell that the
-     fourth person failed.
-   - The specification speaks of aggregates of at least 3, not of their differences.
-   - **Proposal:** a count of passes is hidden, in favour of the number of people, when a count
-     over a subset or a superset of its attempts, already on the page, differs from it by 1 or 2
-     people. That is complementary suppression, as statistics offices apply it.
-   - The other way is to accept the risk, and to say so under `How this report is made`.
-2. **The key of a declared area.** The brief defines the key, and hence `display_path` and
-   `{glob}`, for a folder or a file of the default rule only.
-   - **Proposal:** the folder its modules share, with a trailing `/`, or its module's path when
-     it has one. When its modules share no folder, the key is its first glob, and `{glob}` its
-     globs.
-3. **A declared area that matches no module.** **Proposal:** it is left out of the page, and
-   the command names it in its output, so that a glob that never matches does not go unseen.
+1. **Counts that can be subtracted.**
+   - **The problem.** Every count of passes met the threshold of 3, but the brief published
+     overlapping counts on the same attempts: per area over 90 days, per drill, per file, and
+     from one month to the next. Two of them could differ by one person. For example, `1 of 4`
+     on an area and `1 of 3` on one of its drills tell that the fourth person failed.
+   - **The decision.** Neither complementary suppression nor the risk accepted as it is: the
+     overlaps are removed at the source, since the brief created them.
+   - **Where pass counts appear.** Counts of passes (`{p} of {n} passed`, `proven`) exist at one
+     level only, the area, over 90 days.
+   - **Drill timeline.** It shows the number of participants only, with neutral dots: no colour,
+     no `{p} passed`.
+   - **File view.**
+     - No `{p} of {n}` at all: the measured state, its Harvey ball, is enough.
+     - The measured titles become `Drills show nobody on the team knows {file}.` and
+       `Drills show {file} is {state}.`, the state in lower case.
+     - The `Drills` block becomes `{e} exercises on this file, {n} participants.`
+   - **"Last 30 days."** It lists the drills with their number of participants only.
+     "{Area} now has {proven} proven people, up from {old}" is removed.
+   - **The privacy test.** It checks that a count of passes appears only in the elements of an
+     area.
+   - **Known limits that no rule of the page closes:**
+     - A unanimous result speaks for each person: `0 of 4` tells whoever knows the four that all
+       of them failed.
+     - Two reports, generated before and after one person's drill, differ by that person's
+       result.
+     - The organiser of a drill already sees each verdict in `ukemi drill status`.
+   - **What will close them.** The hosted version will close the first two with monthly
+     snapshots generated by Ukemi alone, and raw results that never leave Ukemi. ADR-009 records
+     these limits in its consequences.
+2. **The key of a declared area.**
+   - `display_path` is the folder its modules share, or its module's path when it has only one.
+   - The lines to copy, to confirm or dismiss it, are all the globs of its `paths`. With
+     `["src/desk/risk/**", "src/desk/limits.py"]`, the shared folder would give `src/desk/**`
+     and confirm the whole package.
+   - Since the first area that matches wins, a glob that also covers modules of an area declared
+     before it loses them, and the command names it in its output.
+3. **A declared area that matches no module** is left out of the page, and the command names it
+   in its output.
+4. **What participants are told.**
+   - **The problem.** The participant's script and the exercise page say "Nothing is graded: we
+     are testing the exercise, not you." That will be false as soon as drills feed the report.
+   - **Proposed text:** in `templates/drill_exercise.sh.j2`, `templates/exercise_pilot.md.j2` and
+     `docs/drill-journey.md`, replace that sentence with:
+
+     > Your result is not a grade. It counts only in your team's totals: the number of people
+     > who passed a drill on an area, shown once 3 people or more have taken one there, never
+     > with a name. The person running the drill sees each result, and if everyone on an area
+     > passes, or everyone fails, the totals show it.
+
+   - **When.** It must be in place before any drill at a client. It is not part of the report's
+     work, and is not coded there.
 
 ## Q-37: A drill on chosen paths
 
