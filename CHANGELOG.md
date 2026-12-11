@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Rule 6 of the pre-registered drill test: at the end of each window of H3, the organiser asks
+  every participant who has sent nothing back to run `rendre` and choose to give up, so that
+  the time they started comes back.
+
 - `ukemi drill new REPO --for alice,bob`: generates one exercise (change request by default)
   through the same cycle as `ukemi try --drill`, refuses to make bundles when its reference
   change does not pass, then writes one folder per participant in `OUT/send/` (bundle,
