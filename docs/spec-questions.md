@@ -38,6 +38,8 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-29 | Repairing a hidden test file that does not parse | Implemented, to confirm |
 | Q-30 | Parameters refused by OpenAI's reasoning models | Implemented, to confirm |
 | Q-31 | Output ceilings of reasoning models | Implemented, to confirm |
+| Q-32 | The client names a provider, not a model | Implemented, to confirm |
+| Q-33 | An exercise id for each generation | Implemented, to confirm |
 
 ## Q-01: Python version of the tool
 
@@ -519,3 +521,30 @@ leaves out come from the catalog, or for a server from its `/v1/models`"; mark
 `ai` to the run report. Add a short section on the catalog: versioned, one entry per provider,
 default model from the bench, prices dated with their source.
 
+## Q-33: An exercise id for each generation
+
+**Ambiguity.** Section 7 defines the exercise id as `<ISO year>-W<ISO week>-<first 4 hex
+characters of sha256(seed + module path)>`, and the seed as `<owner/repo>:<ISO year>-W<ISO
+week>:<run index>`. Two generations of one repository, week and run index that draw the same
+module therefore get the same id, although their tickets and hidden tests differ: on 11
+December 2026, two exercises generated on boltons were both `2026-W50-2274`. A drill generates
+its second exercise in advance (rule 2 of the pre-registration), so an answer to the first,
+saved with the second, was accepted and judged against the second's hidden tests.
+
+**What the code does.**
+
+- The hash takes a nonce of 128 random bits drawn for each generation:
+  `sha256(seed + module path + nonce)`. The format is unchanged. Two generations of one draw
+  get two ids, unless the 4 hex characters collide, which happens once in 65,536 for a pair.
+- Publishing the same generated exercise again is still a no-op (step 9). Generating again
+  from the same draw makes another exercise, with another id.
+- Since 4 hex characters cannot be unique by construction, a drill also ties each answer to
+  the file it came from. The drill journal records the commit each participant's file
+  carries; the script names it in `answer.json` (version 3, field `base`); `ukemi drill judge`
+  refuses an answer whose commit this drill did not send to that participant. Answers written
+  by older scripts (versions 1 and 2) name no commit and are checked by exercise id only.
+
+**Proposed change (section 7).** "**Exercise id:** `<ISO year>-W<ISO week>-<first 4 hex
+characters of sha256(seed + module path + nonce)>`, where the nonce is 128 random bits drawn
+for each generation, for example `2026-W51-a1b2`. Two generations of one draw are two
+exercises with two ids; publishing the same exercise again stays a no-op."

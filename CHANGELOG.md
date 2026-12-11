@@ -214,6 +214,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Two exercises generated from one repository, week and run index got the same id when they
+  drew the same module, so an answer to one could be judged against the other, for instance
+  in a drill whose second exercise was generated in advance. The id's hash now takes a random
+  nonce drawn for each generation (Q-33). A drill also records the commit each participant's
+  file carries, the script names it in `answer.json` (version 3), and `ukemi drill judge`
+  refuses an answer from a file that drill did not send, even if two ids collide by chance.
 - An AI provider refusing the credentials (HTTP 401 or 403) failed each candidate in turn,
   so a missing key cost every candidate of the run, and the error quoted the provider,
   which may echo part of the key. It now stops the run at once as a configuration error

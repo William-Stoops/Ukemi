@@ -113,7 +113,16 @@ def test_seed_and_exercise_id():
     assert selection.seed_string("a/b", 2027, 1, 2) == "a/b:2027-W01:2"
     assert selection.seed_int(seed) == selection.seed_int(seed)
     assert selection.seed_int(seed) != selection.seed_int("acme/billing:2026-W51:1")
-    exercise_id = selection.exercise_id(seed, "src/payments/refunds.py", 2026, 51)
+    exercise_id = selection.exercise_id(seed, "src/payments/refunds.py", 2026, 51, "0" * 32)
     assert exercise_id.startswith("2026-W51-")
     assert len(exercise_id) == len("2026-W51-a1b2")
     assert selection.derived_seed(seed, "x") != selection.derived_seed(seed, "y")
+
+
+def test_two_generations_of_one_draw_have_two_ids():
+    # Same repository, week, draw and module: before Q-33 both had the same id.
+    seed, module = selection.seed_string("acme/boltons", 2026, 50, 0), "boltons/iterutils.py"
+    first, second = (selection.exercise_id(seed, module, 2026, 50, n) for n in ("a" * 32, "b" * 32))
+    assert first != second
+    assert first.startswith("2026-W50-")
+    assert selection.exercise_id(seed, module, 2026, 50, "a" * 32) == first

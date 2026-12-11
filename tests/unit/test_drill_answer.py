@@ -123,3 +123,21 @@ def test_a_long_comment_is_cut_on_reading():
 def test_a_survey_comes_with_the_last_attempt_only(meta, patch, message):
     with pytest.raises(ConfigError, match=message):
         read_answer(answer_zip({"answer.json": meta, "fix.patch": patch}))
+
+
+BASE = "4c1d9e2" + "0" * 33
+
+
+@pytest.mark.parametrize(
+    ("meta", "message"),
+    [
+        (META | {"version": 3}, "version 3, and only it"),
+        (META | {"version": 2, "base": BASE}, "version 3, and only it"),
+        (META | {"version": 3, "base": "main"}, "invalid"),
+    ],
+)
+def test_version_3_and_only_it_names_the_commit_sent(meta, message):
+    with pytest.raises(ConfigError, match=message):
+        read_answer(answer_zip({"answer.json": json.dumps(meta), "fix.patch": PATCH}))
+    good = json.dumps(META | {"version": 3, "base": BASE})
+    assert read_answer(answer_zip({"answer.json": good, "fix.patch": PATCH})).base == BASE

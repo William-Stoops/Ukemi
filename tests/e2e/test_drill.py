@@ -241,3 +241,27 @@ def test_the_participants_files_go_from_envoyer_to_recu_and_back(drill, tmp_path
     status = invoke("drill", "status", out).output
     assert "survey back, finished: 30 min felt, clarity 5/5" in status
     assert 'assistant: no, "bien"' in status
+
+
+def test_two_drills_of_one_draw_have_two_ids_and_keep_their_answers(drill, tmp_path):
+    # Rule 2 generates the second exercise in advance: same repository, week and draw.
+    second = tmp_path / "second"
+    new = ("drill", "new", drill.repo, "--for", "carol", "--type", "injected_bug", "--out", second)
+    result = invoke(*new, "--week", "2026-W51", "--unsafe")
+    assert result.exit_code == 0, result.output
+    other = Drill(drill.repo, second, result.output)
+    assert other.saved["exercise_id"] != drill.saved["exercise_id"]
+
+    home = tmp_path / "carol"
+    participant(drill, "carol", home, answers="o\n")
+    fix(drill, home)
+    participant(drill, "carol", home, "rendre", answers="n\n")
+    shutil.copy(home / "carol-reponse.zip", second / "recu" / "carol-1.zip")
+    result = invoke("drill", "judge", second, "--unsafe")
+    assert result.exit_code == 2, result.output
+    first, then = drill.saved["exercise_id"], other.saved["exercise_id"]
+    assert f"carol-1.zip: refused, this answer is for exercise {first}, not {then}" in (
+        result.output
+    )
+    results = (other.hidden / "forge" / "results.jsonl").read_text().splitlines()
+    assert len(results) == 1  # the self-test of its reference change, nothing else

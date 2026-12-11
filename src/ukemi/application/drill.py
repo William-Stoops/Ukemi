@@ -54,6 +54,7 @@ if TYPE_CHECKING:
 # ours, or behind the moment the bundle was made, before a declared time reads as a typo.
 CLOCK_TOLERANCE: Final = timedelta(minutes=10)
 _SHA256: Final = r"^[0-9a-f]{64}$"
+_COMMIT: Final = r"^[0-9a-f]{40}([0-9a-f]{24})?$"
 
 
 class _Entry(BaseModel):
@@ -68,6 +69,9 @@ class _BundleIssued(_Entry):
 
     kind: Literal["bundle"] = "bundle"
     issued_at: AwareDatetime
+    # The commit the file carries, which the answers it writes name (answer.json version 3).
+    # Journals written before this field have no value.
+    head: str | None = Field(default=None, pattern=_COMMIT)
 
 
 class _Declared(_Entry):
@@ -240,6 +244,7 @@ class RunDrill:
             raise ConfigError(f"the bundle must end in .bundle, got {dest.name}")
         exercise = self.exercise(exercise_id)
         started = self.start(exercise_id, login)
+        head = self._head(started.branch)
         self._forge.export_bundle(started.branch, dest)
         names = {
             "exercise_id": exercise_id,
@@ -256,7 +261,8 @@ class RunDrill:
         instructions.write_text(render("drill_bundle.md.j2", **names), encoding="utf-8")
         script = dest.with_name(script_name(login))
         script.write_text(render("drill_answer.sh.j2", **names), encoding="utf-8")
-        issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=self._clock.now())
+        now = self._clock.now()
+        issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=now, head=head)
         self._journal.append(issued.model_dump_json())
         return Bundle(started, dest, instructions, script)
 
@@ -270,6 +276,7 @@ class RunDrill:
         """
         exercise = self.exercise(exercise_id)
         started = self.start(exercise_id, login)
+        head = self._head(started.branch)
         scratch = Path(tempfile.mkdtemp(prefix="exercise-", dir=self._work_root))
         try:
             self._forge.export_bundle(started.branch, scratch / "exercise.bundle")
@@ -296,9 +303,39 @@ class RunDrill:
         folder.mkdir(parents=True, exist_ok=True)
         path = folder / exercise_name(login)
         path.write_bytes(embed_payload(header, payload))
-        issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=self._clock.now())
+        now = self._clock.now()
+        issued = _BundleIssued(exercise_id=exercise_id, login=login, issued_at=now, head=head)
         self._journal.append(issued.model_dump_json())
         return path
+
+    def _head(self, branch: str) -> str:
+        head = self._forge.branch(branch)
+        if head is None:  # start() has just made it
+            raise ForgeError(f"branch {branch!r} does not exist")
+        return head.sha
+
+    def _check_origin(self, exercise_id: str, answer: Answer) -> None:
+        """Refuse an answer to another exercise, or written from a file this drill did not send.
+
+        Two drills can hold exercises with the same id: a fresh one is unique only by chance
+        (Q-33), an older one by nothing. The commit an answer names is unique to the file sent.
+        """
+        if answer.exercise_id != exercise_id:
+            raise ConfigError(
+                f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
+            )
+        if answer.base is None:  # written by a script that does not name its commit
+            return
+        sent = {
+            entry.head
+            for entry in self._entries(exercise_id)
+            if isinstance(entry, _BundleIssued) and entry.login == answer.login
+        }
+        if answer.base not in sent:
+            raise ConfigError(
+                f"this answer comes from a file this drill did not send {answer.login}: "
+                "is it another drill's?"
+            )
 
     def hand_in(
         self, exercise_id: str, answer: Answer, identity: str, salt: bytes, answer_sha256: str
@@ -312,10 +349,7 @@ class RunDrill:
             ConfigError: As ``submit_answer``.
             SecurityViolationError: The seal does not decrypt with ``identity``.
         """
-        if answer.exercise_id != exercise_id:
-            raise ConfigError(
-                f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
-            )
+        self._check_origin(exercise_id, answer)
         participant = pseudonym(salt, answer.login)
         patch_sha256 = hashlib.sha256(answer.patch.encode()).hexdigest()
         before = self._judged_code(exercise_id, answer.login, participant, patch_sha256)
@@ -439,10 +473,7 @@ class RunDrill:
             ConfigError: The answer is for another exercise, or as ``submit``.
             SecurityViolationError: The seal does not decrypt with ``identity``.
         """
-        if answer.exercise_id != exercise_id:
-            raise ConfigError(
-                f"this answer is for exercise {answer.exercise_id}, not {exercise_id}"
-            )
+        self._check_origin(exercise_id, answer)
         declared = ParticipantClock(answer.opened_at, answer.submitted_at)
         return self.submit(
             exercise_id, answer.login, answer.patch, identity, salt, declared, answer_sha256

@@ -581,7 +581,7 @@ def _try(run: _TryRun, work: Path) -> TryResult:
         bugs = GenerateInjectedBug(runner, validator, randomness, work)
 
         def generate(analysis: Analysis, report: RunReportBuilder) -> ExerciseBundle:
-            return bugs.execute(analysis, loaded, year, iso_week, report)
+            return bugs.execute(analysis, loaded, year, iso_week, report, secrets.token_hex(16))
 
     page = run.page or (ExercisePage.DRILL if run.drill else ExercisePage.GITHUB)
     use_cases = LocalCycleUseCases(

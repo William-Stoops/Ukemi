@@ -83,6 +83,8 @@ class ChangeRequestRun:
     iso_year: int
     iso_week: int
     past_titles: tuple[str, ...]
+    # Drawn at random for each run: it marks the untrusted context in the prompts, and makes
+    # the exercise id unique (Q-33).
     nonce: str
     blind_solve: bool = True
     # Only an exercise of this difficulty is kept. P1's wording cannot change without the
@@ -239,8 +241,9 @@ class _Loop:
             debrief = self.ask(
                 "P5", Debrief, module=self.module, idea=idea.model_dump(), reference_diff=diff
             )
+        run = self.run_
         exercise_id = selection.exercise_id(
-            self.run_.analysis.seed, self.module, self.run_.iso_year, self.run_.iso_week
+            run.analysis.seed, self.module, run.iso_year, run.iso_week, run.nonce
         )
         used = ("P1", "P2", "P3", "P4", "P5", "P6") + (("P7",) if self.run_.blind_solve else ())
         return ValidatedChange(
