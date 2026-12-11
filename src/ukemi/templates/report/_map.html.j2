@@ -68,7 +68,7 @@
 <td>{{ row.why }}</td>
 <td>{{ row.dependents }}</td>
 <td>{{ row.fixes }}</td>
-<td>{% if r.proven is not none %}<strong>{{ r.proven }}</strong> of {{ r.tried }}{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
+<td>{% if r.proven is not none %}<span><strong>{{ r.proven }}</strong> of {{ r.tried }}</span>{% else %}<span class="sub">{{ r.people }}</span>{% endif %}</td>
 <td>{% if row.fold %}
 <details>
 <summary>Confirm or dismiss</summary>

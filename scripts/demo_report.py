@@ -104,13 +104,14 @@ def charge(request):
     tokens.check(request)
     return charges.create(ids.new(), request)
 """
-DRILLS = {  # the area, its module, how many people took the drill, and how many passed
-    "routing": ("reconnect", "Stale prices after a reconnect", 4, 0),
-    "ledger": ("entries", "Entries posted twice on a retry", 3, 1),
-    "auth": ("tokens", "Expired tokens accepted for one minute", 6, 2),
-    "payments": ("refunds", "Partial refunds rounded twice", 6, 5),
-    "backoffice": ("admin", "Admin export misses the last day", 5, 3),
-}
+DRILLS = (  # the area, its module, the exercise, people p0... who took it, passes, days ago
+    ("routing", "reconnect", "Stale prices after a reconnect", 4, 0, 79),
+    ("routing", "fills", "Partial fills rounded twice", 2, 0, 26),
+    ("ledger", "entries", "Entries posted twice on a retry", 3, 1, 58),
+    ("auth", "tokens", "Expired tokens accepted for one minute", 6, 2, 46),
+    ("payments", "refunds", "Partial refunds rounded twice", 6, 5, 34),
+    ("backoffice", "admin", "Admin export misses the last day", 5, 3, 22),
+)
 
 
 class Desk:
@@ -199,16 +200,23 @@ def _ago(days: int) -> datetime:
 
 
 def attempts() -> tuple[Attempt, ...]:
-    """The made-up drills: each person once, within 90 days; logins never reach the page."""
-    found = []
-    for week, (package, (module, title, took, passed)) in enumerate(DRILLS.items()):
-        path = f"src/desk/{package}/{module}.py"
-        for person in range(took):
-            day = _ago(70 - 12 * week - person)
-            found.append(
-                Attempt(path, f"p{person}", f"drill-{package}", person < passed, day, 35, title)
-            )
-    return tuple(found)
+    """The made-up drills, within 90 days; logins never reach the page.
+
+    Routing has two: the people of the second fail again, so it stays 0 of 4.
+    """
+    return tuple(
+        Attempt(
+            f"src/desk/{package}/{module}.py",
+            f"p{person}",
+            f"drill-{package}-{module}",
+            person < passed,
+            _ago(days - person),
+            35,
+            title,
+        )
+        for package, module, title, took, passed, days in DRILLS
+        for person in range(took)
+    )
 
 
 def main() -> None:
