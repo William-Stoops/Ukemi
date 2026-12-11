@@ -21,7 +21,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Final, Literal
+from typing import TYPE_CHECKING, Annotated, ClassVar, Final, Literal
 
 import typer
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -140,6 +140,9 @@ class _State:
     verbose = False
     json_output = False
     redaction: _logging.RedactionFilter | None = None
+    # The AI client of each `ai` section, built at its first use in this process: its key has
+    # left the environment then, so a second read would find none (`drill new` draws again).
+    llms: ClassVar[dict[str, tuple[Llm, str]]] = {}
 
 
 def _version(value: bool) -> None:  # noqa: FBT001 (Typer callback signature)
@@ -162,6 +165,7 @@ def main_options(
     _State.verbose = verbose
     _State.json_output = json_output
     _State.redaction = _logging.configure(verbose=verbose, ci=os.environ.get("CI") == "true")
+    _State.llms = {}
 
 
 # --------------------------------------------------------------------------- helpers
@@ -374,6 +378,9 @@ def _llm(config: UkemiConfig) -> tuple[Llm, str]:
     """
     ai = config.ai
     key = _api_key(ai.key_variables)
+    if not key and ai.provider != "openai_compatible":  # a self-hosted server may need none
+        variables = " or ".join(ai.key_variables)
+        raise ConfigError(f"no API key for ai: {ai.provider}: set {variables}")
     prices, timeout_s = _prices(config), float(ai.timeout_seconds)
     base_url = str(ai.base_url) if ai.base_url is not None else None
     model = ai.model
@@ -407,6 +414,14 @@ def _llm(config: UkemiConfig) -> tuple[Llm, str]:
         reasoning_effort=ai.reasoning_effort,
     )
     return llm, model
+
+
+def _shared_llm(config: UkemiConfig) -> tuple[Llm, str]:
+    """The AI client of ``config``, built once per process and reused by every draw."""
+    section = config.ai.model_dump_json()
+    if section not in _State.llms:
+        _State.llms[section] = _llm(config)
+    return _State.llms[section]
 
 
 @app.command()
@@ -621,7 +636,7 @@ def _change_requests(
     difficulty: Difficulty | None = None,
 ) -> ExerciseGenerator:
     """Generate change requests with the configured AI, recording the models that answered."""
-    provider, model = _llm(loaded)
+    provider, model = _shared_llm(loaded)
     if ai_io is not None:
         provider = _recording(provider, ai_io)
     llm = BudgetedLlm(provider, loaded.ai.budget_eur, _prices(loaded), model)

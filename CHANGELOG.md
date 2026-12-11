@@ -220,6 +220,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `ukemi drill new --difficulty` sent its second draw to the AI without a key, and OpenAI
+  answered 401: each draw built a new AI client, and the key had left the environment at the
+  first one. The client is now built once per process and reused by every draw. A run that
+  finds no key for OpenAI or Anthropic stops before any request, naming the variables to set,
+  instead of sending one without a key.
 - Two exercises generated from one repository, week and run index got the same id when they
   drew the same module, so an answer to one could be judged against the other, for instance
   in a drill whose second exercise was generated in advance. The id's hash now takes a random

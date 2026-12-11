@@ -112,6 +112,7 @@ def test_the_configured_ai_timeout_reaches_the_adapter(monkeypatch, provider):
         }
     )
     seen: dict[str, object] = {}
+    monkeypatch.setenv("UKEMI_LLM_API_KEY", "sk-test-key")  # Anthropic's API needs one
     adapter = "AnthropicLlm" if provider == "anthropic" else "OpenAICompatibleLlm"
     monkeypatch.setattr(f"ukemi.cli.{adapter}", lambda **kwargs: seen.update(kwargs))
     monkeypatch.setattr("ukemi.cli.OpenAICompatibleModels", lambda **_: ServedModels(ai.model))

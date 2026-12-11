@@ -9,6 +9,7 @@ import pytest
 from tests.fakes import ServedModels
 from tests.unit.test_ai_catalog import BASE
 from ukemi.config import parse_config
+from ukemi.domain.errors import ConfigError
 
 KEYS = {"OPENAI_API_KEY": "sk-openai", "ANTHROPIC_API_KEY": "sk-ant"}
 HOME = {"sk-openai": "api.openai.com", "sk-ant": "api.anthropic.com"}
@@ -58,18 +59,59 @@ def test_a_self_hosted_server_gets_ukemi_s_key_only(monkeypatch, ukemi_key):
     assert clients == [("localhost", ukemi_key or "")] * 2  # its /models, then its model
 
 
+GATEWAYS = [
+    "{provider: openai, base_url: 'https://gateway.example/v1'}",
+    f"{{provider: anthropic, {PRICED}, base_url: 'https://gateway.example'}}",
+]
+COMPATIBLE_AT_OPENAI = (
+    f"{{provider: openai_compatible, base_url: 'https://api.openai.com/v1', {PRICED}}}"
+)
+
+
+@pytest.mark.parametrize("ai", [*GATEWAYS, COMPATIBLE_AT_OPENAI])
+def test_a_provider_s_key_never_leaves_for_another_url(monkeypatch, ai):
+    hosts_keys = sent(monkeypatch, ai, "sk-ukemi")
+    assert {key for _, key in hosts_keys} == {"sk-ukemi"}
+
+
+@pytest.mark.parametrize("ai", GATEWAYS)
+def test_a_provider_on_another_url_without_ukemi_s_key_sends_nothing(monkeypatch, ai):
+    # Its provider's key is set, and stays home: the run stops before any request.
+    with pytest.raises(ConfigError, match=r"no API key for ai: \w+: set UKEMI_LLM_API_KEY$"):
+        sent(monkeypatch, ai)
+
+
+def test_a_compatible_server_may_go_without_a_key(monkeypatch):
+    assert {key for _, key in sent(monkeypatch, COMPATIBLE_AT_OPENAI)} == {""}
+
+
 @pytest.mark.parametrize(
-    "ai",
+    ("ai", "variables"),
     [
-        "{provider: openai, base_url: 'https://gateway.example/v1'}",
-        f"{{provider: anthropic, {PRICED}, base_url: 'https://gateway.example'}}",
-        f"{{provider: openai_compatible, base_url: 'https://api.openai.com/v1', {PRICED}}}",
+        ("openai", "UKEMI_LLM_API_KEY or OPENAI_API_KEY"),
+        (f"{{provider: anthropic, {PRICED}}}", "UKEMI_LLM_API_KEY or ANTHROPIC_API_KEY"),
     ],
 )
-@pytest.mark.parametrize("ukemi_key", [None, "sk-ukemi"])
-def test_a_provider_s_key_never_leaves_for_another_url(monkeypatch, ai, ukemi_key):
-    hosts_keys = sent(monkeypatch, ai, ukemi_key)
-    assert {key for _, key in hosts_keys} == {ukemi_key or ""}
+def test_a_provider_without_a_key_fails_before_any_request(monkeypatch, ai, variables):
+    from ukemi.cli import _llm
+
+    for name in (*KEYS, "UKEMI_LLM_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ConfigError, match=f"set {variables}$"):
+        _llm(parse_config(f"{BASE}\nai: {ai}\n"))
+
+
+def test_the_ai_client_is_built_once_per_process(monkeypatch):
+    # `drill new` draws again: a second read would find the key gone from the environment.
+    from ukemi.cli import _shared_llm, _State
+
+    monkeypatch.setattr(_State, "llms", {})
+    built = []
+    monkeypatch.setattr("ukemi.cli.OpenAICompatibleLlm", lambda **kwargs: built.append(kwargs))
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    config = parse_config(f"{BASE}\nai: openai\n")
+    assert _shared_llm(config) is _shared_llm(config)
+    assert [kwargs["api_key"] for kwargs in built] == ["sk-openai"]
 
 
 def test_ukemi_s_key_comes_first_for_a_named_provider(monkeypatch):
