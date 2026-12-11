@@ -1,4 +1,4 @@
-"""The project's commands as the exercise script runs them, in exercice/.venv."""
+"""The project's commands as the exercise script runs them, in exercise/.venv."""
 
 import pytest
 

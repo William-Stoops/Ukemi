@@ -108,8 +108,8 @@ INBOX: Final = "inbox"  # where the organiser puts the answers participants send
 OUTBOX: Final = "send"  # one folder per participant: what to send them
 # The layout of `ukemi drill new`: what to send, what came back, everything else hidden.
 HIDDEN: Final = ".ukemi"
-TO_SEND: Final = "envoyer"
-RECEIVED: Final = "recu"
+TO_SEND: Final = "send"
+RECEIVED: Final = "received"
 SELF_TEST_LOGIN: Final = "operator"
 MAX_ANSWER_FILE_BYTES: Final = 16 * 1024 * 1024
 _PROXY_VARIABLES: Final = (
@@ -838,7 +838,7 @@ def drill_submit(
         typer.Option(
             exists=True,
             dir_okay=False,
-            help="From a bundle: the <login>-reponse.zip its script wrote, judged as it is.",
+            help="From a bundle: the <login>-answer.zip its script wrote, judged as it is.",
         ),
     ] = None,
     login: Annotated[str | None, typer.Option(help="Participant login, with --patch.")] = None,
@@ -1050,7 +1050,7 @@ def drill_send(
 
 
 def _send(out: Path, work: Path, logins: tuple[str, ...]) -> None:
-    """Write ``envoyer/exercice-<login>.sh`` for each login, with the message to send with it."""
+    """Write ``send/exercise-<login>.sh`` for each login, with the message to send with it."""
     drill, saved = _open_drill(out, work, unsafe=False)
     folder = out / TO_SEND
     for login in logins:
@@ -1059,7 +1059,7 @@ def _send(out: Path, work: Path, logins: tuple[str, ...]) -> None:
             raise ConfigError(f"{folder / exercise_name(login)} exists: send that file")
     for login in logins:
         path = drill.exercise_script(saved.exercise_id, login, folder)
-        typer.echo(f"\n──── à envoyer à {login}, avec {path} ────")
+        typer.echo(f"\n──── to send to {login}, with {path} ────")
         typer.echo(invitation(login))
         typer.echo("────")
     typer.echo(
@@ -1092,7 +1092,7 @@ def drill_judge(
 ) -> None:
     """Judge every answer received and not judged yet, in the order they were handed in.
 
-    The answers are in OUT/recu (OUT/inbox for a drill made before `drill new` hid its
+    The answers are in OUT/received (OUT/inbox for a drill made before `drill new` hid its
     files). For each one, a message to copy to the participant. An answer already judged is
     never judged again; one that is refused is said and left for next time. Exits with 2 when
     any was refused.
@@ -1129,7 +1129,7 @@ def drill_judge(
                 refused += 1
                 continue
             handled += 1
-            typer.echo(f"\n──── à envoyer à {answer.login} ({path.name}) ────")
+            typer.echo(f"\n──── to send to {answer.login} ({path.name}) ────")
             typer.echo(verdict(handed, exercise.max_attempts))
             typer.echo("────")
             if answer.last:

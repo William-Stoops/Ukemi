@@ -267,7 +267,7 @@ class RunDrill:
         return Bundle(started, dest, instructions, script)
 
     def exercise_script(self, exercise_id: str, login: str, folder: Path) -> Path:
-        """Start ``login`` and write ``exercice-<login>.sh``, the one file sent to them.
+        """Start ``login`` and write ``exercise-<login>.sh``, the one file sent to them.
 
         The script carries the participant's branch as a git bundle after its last line, so
         that the ticket cannot be read before the start; it clones it, which starts the clock,
