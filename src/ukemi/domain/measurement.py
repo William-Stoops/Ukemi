@@ -49,7 +49,7 @@ class Measurement:
 
 
 @dataclass(frozen=True, slots=True)
-class _Outcome:
+class Outcome:
     """A participant's best attempt in their most recent exercise on a module."""
 
     passed: bool
@@ -72,7 +72,7 @@ def _measure(attempts: Sequence[Attempt], now: datetime, params: ModelParams) ->
     by_person: dict[str, list[Attempt]] = {}
     for attempt in attempts:
         by_person.setdefault(attempt.person, []).append(attempt)
-    outcomes = [_outcome(items) for items in by_person.values()]
+    outcomes = [outcome(items) for items in by_person.values()]
     exercises = len({attempt.exercise for attempt in attempts})
     passes = [outcome for outcome in outcomes if outcome.passed]
     if len(outcomes) < params.min_group:
@@ -88,7 +88,7 @@ def _measure(attempts: Sequence[Attempt], now: datetime, params: ModelParams) ->
     )
 
 
-def _outcome(attempts: Sequence[Attempt]) -> _Outcome:
+def outcome(attempts: Sequence[Attempt]) -> Outcome:
     """The best attempt of the most recent exercise: its first pass, else its last attempt."""
     latest = max(attempts, key=lambda attempt: attempt.judged_at).exercise
     tries = sorted(
@@ -96,7 +96,7 @@ def _outcome(attempts: Sequence[Attempt]) -> _Outcome:
         key=lambda attempt: attempt.judged_at,
     )
     best = next((attempt for attempt in tries if attempt.passed), tries[-1])
-    return _Outcome(best.passed, best.judged_at, best.minutes if best.passed else None)
+    return Outcome(best.passed, best.judged_at, best.minutes if best.passed else None)
 
 
 def _state(rate: float, passed: int, params: ModelParams) -> State:

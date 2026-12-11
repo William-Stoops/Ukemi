@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Whether an area would hold if one person were missing (knowledge-model.md, 12.3 to
+  12.5): its key authors on the team, counted exactly up to 3 and "more than 3" beyond;
+  the people tried and proven on it over a sharp 90-day window; the six verdicts and their
+  order, measured from 3 people tried; and the share of critical code measured well known.
+
 - The figures of an area (knowledge-model.md, 12.2): its lines and their split by state and
   source, its state (of most lines, the worse on a tie) and whether it is measured, the share
   of lines agents added in a year, its last drill, the modules outside it that import it,
