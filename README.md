@@ -122,6 +122,17 @@ Every key of the specification can still be added (`critical_paths`, `exclude`,
 `exercises`...). `exercise_repository` and `seal`, which only the GitHub flow reads, have local
 defaults.
 
+For `ukemi report`, `areas` names the parts of the code a CTO reads by, and `not_critical` lists
+the areas Ukemi suggested as must-not-fail that you dismissed. Without `areas`, each top-level
+package or module is an area (docs/knowledge-model.md, 12.1):
+
+```yaml
+areas:
+  - {name: Order routing, paths: ["src/desk/routing/**"]}
+  - {name: Risk checks, paths: ["src/desk/risk/**", "src/desk/limits.py"]}
+not_critical: ["src/desk/reporting/**"]
+```
+
 ```bash
 ukemi analyze . --out analysis.json
 ```

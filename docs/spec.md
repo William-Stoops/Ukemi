@@ -661,7 +661,11 @@ tests:
   paths: [tests]
   timeout_minutes: 10
 critical_paths: ["src/payments/**", "src/auth/**"]
+not_critical: ["src/reporting/**"]
 exclude: ["src/legacy/**", "**/migrations/**"]
+areas:
+  - name: Payments
+    paths: ["src/payments/**"]
 exercises:
   types: [change_request, injected_bug]
   target_minutes: 30
@@ -694,8 +698,10 @@ privacy:
 | tests.command | string | `pytest -q` | Base test command; sim appends its own flags |
 | tests.paths | list of paths | `[tests]` | Test directories; never modifiable by participants |
 | tests.timeout_minutes | int | 10 | Hard limit for one full run |
-| critical_paths | list of globs | `[]` | Raise the selection weight |
+| critical_paths | list of globs | `[]` | Raise the selection weight; the local report treats the areas they touch as must-not-fail (Q-36) |
+| not_critical | list of globs | `[]` | Areas the local report suggested as must-not-fail and the team dismissed (Q-36) |
 | exclude | list of globs | `[]` | Never selected, never sent to the AI, never copied |
+| areas | list of `{name, paths}` | `[]` | Named parts of the code the local report shows, each module in the first area whose glob covers it; by default, one area per top-level package or module (Q-36) |
 | exercises.types | list of enums | `[change_request]` | Allowed types |
 | exercises.target_minutes | int | 30 | Target solving time, shown to participants |
 | exercises.max_attempts | int | 2 | Judged submissions per participant and exercise |
