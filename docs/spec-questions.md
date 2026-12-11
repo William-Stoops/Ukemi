@@ -785,6 +785,30 @@ The report is a file that `ukemi report` computes locally, so:
    - **When.** It must be in place before any drill at a client. It is not part of the report's
      work, and is not coded there.
 
+**To decide (found while building 12.3).**
+
+5. **The greedy truck factor can say an area holds when one person would do.**
+   - **The property fails.** 12.3 removes key authors greedily, as Avelino et al. do, and asks
+     for the property "adding a team author never lowers `tf`". The greedy count breaks it:
+     on 20 000 random areas, 234 counterexamples.
+   - **The smallest one:** `m0` written by b and c, `m1` by nobody on the team, `m2` by e.
+     - The greedy count removes b first (on the tie, more lines), then c, and gives `tf = 2`:
+       `Holds, probably`.
+     - Yet losing e alone leaves `m1` and `m2`, two modules of three, without an author: the
+       true count is 1.
+     - Adding e as an author of `m1` makes the greedy count remove e first and give 1. The
+       count "falls", because the first value was too high.
+   - **The risk.** An overestimate is the dangerous direction: the board would say `Holds`
+     where one departure is enough.
+   - **Proposal:**
+     - Up to 3, compute the exact count: the smallest set of team authors whose departure
+       leaves more than half of the modules without a team author. It is searched by sets of
+       1, 2, then 3 people, which is cheap.
+     - Above 3, keep the greedy count, which is then also above 3.
+     - The verdicts (0, 1, 2 or more) are then always exact, and the property is tested on
+       `min(tf, 4)`.
+   - **The other way:** keep the published greedy count, and drop the property.
+
 ## Q-37: A drill on chosen paths
 
 **Ambiguity.** The report's actions name areas: "run a drill on order routing". `ukemi drill
