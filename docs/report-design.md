@@ -134,6 +134,7 @@ Mockups 01, and 05 for the first report.
 | `N1` is not empty | `{A} rests on one proven person.`; from 2: `{k} {noun} rest on one proven person each.` |
 | All measured, all hold | `Every critical area has 2 or more proven people.` (`Every suggested area…`) |
 | At least one measured, and those hold | `Every critical area measured so far has 2 or more proven people.` |
+| None measured, `n = 1` | `Git suggests that your {noun} rests on one person or on no one.`, or `… has 2 or more key authors on the team.` when `k = 0`, `{noun}` in the singular |
 | None measured; `k` areas estimated `nobody` or `one`; `k > 0` | `Git suggests that {k} of your {n} {noun} rest on one person or on no one.` |
 | None measured, `k = 0` | `Git suggests that each of your {n} {noun} has 2 or more key authors on the team.` |
 

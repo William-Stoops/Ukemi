@@ -36,7 +36,8 @@ API = area("API gateway", lines=50, tried=3, proven=0)
         ((area("Routing", tf=2), area("Ledger", tf=4)),
          "Git suggests that each of your 2 critical areas has 2 or more key authors on the team."),
         ((area("Risk", tf=1, status=Status.SUGGESTED),),
-         "Git suggests that 1 of your 1 suggested areas rest on one person or on no one."),
+         "Git suggests that your suggested area rests on one person or on no one."),
+        ((area("Risk", tf=3),), "Git suggests that your critical area has 2 or more key authors on the team."),
     ],
 )  # fmt: skip
 def test_the_title_is_the_first_rule_that_applies(areas, expected):

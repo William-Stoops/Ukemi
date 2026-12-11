@@ -133,6 +133,13 @@ areas:
 not_critical: ["src/desk/reporting/**"]
 ```
 
+To see every state of the page without a repository of your own, write the report of a
+synthetic trading desk, with fictitious people and made-up drills:
+
+```bash
+uv run python scripts/demo_report.py demo.html
+```
+
 ```bash
 ukemi analyze . --out analysis.json
 ```

@@ -72,6 +72,11 @@ def _holding(layer: AreaLayer, board: tuple[AreaReport, ...]) -> str:
     if measured:
         return f"{every} measured so far has 2 or more proven people."
     weak = sum(1 for r in board if r.continuity.verdict is not Verdict.HOLDS)
+    if len(board) == 1:
+        your = f"Git suggests that your {noun(layer, plural=False)}"
+        if weak:
+            return f"{your} rests on one person or on no one."
+        return f"{your} has 2 or more key authors on the team."
     if weak:
         return (
             f"Git suggests that {weak} of your {len(board)} {noun(layer)} "
