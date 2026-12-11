@@ -115,15 +115,15 @@ def test_the_estimate_comes_from_the_team_s_authors():
     both = estimate(history, {"bob@x.io", "carol@x.io"}, NOW, PARAMS)
     assert (both.state, both.knowers, both.remembering) == (State.FRAGILE, 2, 1)  # carol forgot
     one = estimate(history, {"alice@x.io", "bob@x.io"}, NOW, PARAMS)
-    assert (one.state, one.knowers, one.last_team_change) == (State.FRAGILE, 1, day(10))
+    assert (one.state, one.knowers, one.last_author_change) == (State.FRAGILE, 1, day(10))
     changed = estimate(history, {"alice@x.io"}, NOW, PARAMS)  # on the team, not an author
-    assert (changed.state, changed.knowers) == (State.BARELY_KNOWN, 0)
-    stranger = estimate(history, {"dan@x.io"}, NOW, PARAMS)
-    assert (stranger.state, stranger.knowers, stranger.last_team_change) == (
-        State.NOBODY_KNOWS,
+    assert (changed.state, changed.knowers, changed.last_author_change) == (
+        State.BARELY_KNOWN,
         0,
         None,
     )
+    stranger = estimate(history, {"dan@x.io"}, NOW, PARAMS)
+    assert (stranger.state, stranger.knowers) == (State.NOBODY_KNOWS, 0)
 
 
 def test_an_author_on_the_team_keeps_a_module_fragile_however_long_ago():

@@ -77,7 +77,7 @@ class Estimate:
     state: State
     knowers: int  # the bus factor: the module's authors who are on the team
     remembering: int  # those of them whose retention is at least ``knows``
-    last_team_change: datetime | None
+    last_author_change: datetime | None  # the latest human change by one of those authors
 
 
 @dataclass(slots=True)
@@ -221,8 +221,8 @@ def estimate(
         state = State.BARELY_KNOWN  # changed by the team, but written by none of it
     else:
         state = State.NOBODY_KNOWS
-    team_changes = [c.last for who, c in history.people.items() if who in team]
-    return Estimate(state, len(team_authors), remembering, max(team_changes, default=None))
+    last = max((history.people[who].last for who in team_authors), default=None)
+    return Estimate(state, len(team_authors), remembering, last)
 
 
 def churn(history: ModuleHistory, now: datetime, params: ModelParams) -> int:
