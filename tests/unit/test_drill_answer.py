@@ -31,7 +31,7 @@ def answer_zip(members):
 
 
 def test_names_follow_the_login():
-    assert (script_name("carol"), answer_name("carol")) == ("carol-rendu.sh", "carol-reponse.zip")
+    assert (script_name("carol"), answer_name("carol")) == ("carol-submit.sh", "carol-answer.zip")
 
 
 def test_a_well_formed_answer_is_read_as_it_is():
@@ -83,7 +83,7 @@ def v2(**changes):
 def test_a_last_attempt_carries_the_end_survey():
     from ukemi.application.drill_answer import exercise_name
 
-    assert exercise_name("carol") == "exercice-carol.sh"
+    assert exercise_name("carol") == "exercise-carol.sh"
     answer = read_answer(
         answer_zip({"answer.json": v2(last=True, survey=SURVEY), "fix.patch": PATCH})
     )

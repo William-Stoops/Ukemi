@@ -1,22 +1,22 @@
-# Exercice {{ exercise.id }} : {{ exercise.title | md_text }}
+# Exercise {{ exercise.id }}: {{ exercise.title | md_text }}
 
-**Règle :** {{ slot_minutes }} minutes, sans aucun assistant IA (ni chat, ni agent, ni complétion
-dans l'éditeur). Rien n'est noté : c'est l'exercice qu'on teste, pas toi.
+**Rule:** {{ slot_minutes }} minutes, with no AI assistant at all (no chat, no agent, no
+completion in your editor). Nothing is graded: we are testing the exercise, not you.
 
-## Le ticket
+## The ticket
 
 {{ ticket }}
 
-## Ce qui compte
+## What counts
 
-- Modifie seulement le code sous : {% for source in exercise.environment.sources %}{{ source | md_code }}{% if not loop.last %}, {% endif %}{% endfor %}. Les tests, la configuration et
-  le reste ne partent pas avec ton rendu.
-- Le projet est installé dans `exercice/.venv` ; les tests visibles se lancent depuis
-  `exercice/` avec {{ visible_tests_hint | md_code }}.
-- Des tests cachés décident du verdict : réussi, partiel ou échoué. Tu sauras combien passent,
-  jamais leur contenu.
-- Tu as {{ exercise.max_attempts }} tentatives jugées au plus.
+- Change only the code under: {% for source in exercise.environment.sources %}{{ source | md_code }}{% if not loop.last %}, {% endif %}{% endfor %}. Tests, configuration and
+  everything else are not sent with your answer.
+- The project is installed in `exercise/.venv`; run the visible tests from `exercise/` with
+  {{ visible_tests_hint | md_code }}.
+- Hidden tests decide the verdict: passed, partial or failed. You will learn how many pass,
+  never what they contain.
+- You have at most {{ exercise.max_attempts }} judged attempts.
 
-## Pour rendre
+## To submit
 
-Depuis le dossier qui contient `exercice/` : `sh exercice-<ton-login>.sh rendre`.
+From the folder that holds `exercise/`: `sh exercise-<your-login>.sh submit`.

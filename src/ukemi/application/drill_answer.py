@@ -1,7 +1,7 @@
-"""The answer a participant working from a bundle sends back: ``<login>-reponse.zip``.
+"""The answer a participant working from a bundle sends back: ``<login>-answer.zip``.
 
-Two scripts write it with sh and git only: ``<login>-rendu.sh``, sent with a bundle
-(``templates/drill_answer.sh.j2``, version 1), and ``exercice-<login>.sh``, which carries the
+Two scripts write it with sh and git only: ``<login>-submit.sh``, sent with a bundle
+(``templates/drill_answer.sh.j2``, version 1), and ``exercise-<login>.sh``, which carries the
 bundle itself (``templates/drill_exercise.sh.j2``, version 2). Either way it holds
 ``fix.patch``, the diff of the sources against the branch the participant was given, and
 ``answer.json``: which exercise and participant it is for, when the bundle was cloned (read
@@ -38,17 +38,17 @@ _NAMES_ITS_COMMIT: Final = 3  # the first version of answer.json with ``base``
 
 def script_name(login: str) -> str:
     """The script that writes the answer of ``login``."""
-    return f"{login}-rendu.sh"
+    return f"{login}-submit.sh"
 
 
 def exercise_name(login: str) -> str:
     """The one file a participant receives: the exercise, its bundle and the hand-in."""
-    return f"exercice-{login}.sh"
+    return f"exercise-{login}.sh"
 
 
 def answer_name(login: str) -> str:
     """The file the script writes, and the organiser judges."""
-    return f"{login}-reponse.zip"
+    return f"{login}-answer.zip"
 
 
 class _SurveyJson(BaseModel):
