@@ -97,3 +97,42 @@ These are tooling for the test, not changes to the product scope:
 - An exercise page written for a local drill: today `EXERCISE.md` describes the GitHub flow
   (`/start`, pull requests) of milestone M2.
 - A record of when the exercise was opened and when each submission was judged.
+
+## Calendar and a known limit (added 11 December 2026, before the first exercise)
+
+No participant has started. This section fixes the dates and records one limit of the measure;
+the thresholds, their definitions and the stop rule above do not change.
+
+**Calendar.**
+
+| What | When |
+|---|---|
+| Drills | Between 12 and 19 December 2026; each first exercise is sent no later than 15 December and finished no later than 16 December 2026 |
+| Second exercises | Started within 7 days of finishing the first, after 19 December too |
+| The five buyer conversations | Between 5 and 23 January 2027; the 14-day window of M is unchanged, counted from each conversation |
+
+This replaces "in the same two weeks" of the protocol for the buyers. The reason: over the
+holidays, developers away would not take a second exercise and buyers away would not ask for a
+next step, so H3 and M would fail for a cause unrelated to the hypothesis.
+
+The 7 days of H3 prevail over the drill window: a second exercise started on 21 December, 6
+days after a first finished on 15 December, counts. The results give the date each exercise
+started.
+
+**Two rules added to the protocol.**
+
+1. Each first exercise is finished no later than 16 December 2026, so that every window of H3
+   closes by 23 December, before Christmas.
+2. Each participant's second exercise is generated in advance and sent as soon as their first
+   is judged, so that the time before a second start depends on the participant alone.
+
+**Known limit: the time of a remote participant is declared.** A participant who works from a
+bundle is timed by their own machine: the hand-in script reads when the bundle was cloned from
+git's reflog and the hand-in time from the machine's clock. Ukemi checks that these times are
+plausible (the hand-in not before the opening, the opening not before the bundle was made, the
+hand-in not in the future, ten minutes allowed for clock skew), not that they are true. A new
+clone of the bundle resets the time: a participant who clones it, reads the ticket, and clones
+it again later is timed from the second clone, shorter than the time actually spent. Trust is
+the control here, as for the rule against assistants. `ukemi drill status` shows when each
+bundle was made next to the declared times, so a long gap can be seen, though not explained.
+Results will say how many participants worked from a bundle.
