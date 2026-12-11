@@ -10,7 +10,11 @@ All notable changes to this project are documented here. The format follows
 
 - The review rubric gains R7, no hint (P6 v2): a ticket that names the file, module or internal
   code to change, or describes the approach, scores 1 and is rejected (Q-34).
-
+- The design of `ukemi report`, a local HTML page of which modules the current team still
+  knows, before any code: `docs/knowledge-model.md` (estimate from git with the degree of
+  authorship of Avelino et al. and a forgetting half-life, measurement by drills that prevails,
+  importance, states) and `docs/report-design.md` (the exact text of every element, the visual
+  rules and what the page never contains). Q-35 lists what the specification must decide.
 - `ukemi drill new --difficulty easy|medium|hard` keeps only an exercise of that difficulty.
   Change-request generation tries first the ideas whose estimated size fits (P1's wording is
   unchanged, so no golden-set run is needed), rejects a reference change of another size before

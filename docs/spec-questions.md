@@ -41,6 +41,7 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-32 | The client names a provider, not a model | Implemented, to confirm |
 | Q-33 | An exercise id for each generation | Implemented, to confirm |
 | Q-34 | A ticket that says what, not where or how | Implemented, to confirm |
+| Q-35 | A local HTML report of who knows the code | Designed, to decide |
 
 ## Q-01: Python version of the tool
 
@@ -583,8 +584,9 @@ part of the interface, and nothing more about where it lives.
   tools". `bench/rubric.md` keeps the wording of 9.4 for R5 until this is decided.
 - `bench/rubric.md`, the human version of the rubric, gains R7, so that P6 can still be compared
   with human reviewers (H1).
-- The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions were
-  compared with v1 on three generations on boltons only, which is not the gate.
+- The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions have
+  not been compared with v1 either: no AI key is available where the code was written, and the
+  comparison on three generations on boltons is left to the product owner.
 
 **Proposed change (9.3, 9.4 and 9.5).** In 9.3, P4 returns "a ticket in Markdown that states
 the need, the expected behaviour and the public interface the hidden tests call (names,
@@ -596,3 +598,58 @@ and how to change the code? The public interface the tests call is not a hint.",
 tool, while still requiring an understanding of the module?", in `bench/rubric.md` too. In 9.5, state
 that until the golden set exists, a new prompt version is compared with the previous one on at
 least three generations of a bench repository, read by a human.
+## Q-35: A local HTML report of who knows the code
+
+**Ambiguity.** The specification has one report: `sim report` (8.8) writes `MASTERY.md` in CI
+from drill results, per module, with cells of at least 3 participants, mirrored to a pinned
+issue (FR-10). The January buyer conversations need something else: a single page, generated
+locally on a repository, that says which parts of the code the current team still knows, even
+before any drill. That command, `ukemi report REPO [--drills DIR ...] [--team FILE] --out
+report.html`, raises five questions the specification does not answer.
+
+1. **Scope.** It is in no milestone: M1 is the exercise engine, M2 the GitHub delivery (16.1),
+   and the project's rule is not to start the next milestone before its gate.
+2. **Estimating from authorship.** Section 1.1 states that knowledge metrics based on
+   authorship break when agents write the code. The report still estimates from git, because a
+   first report on a repository without drills must say something.
+3. **Privacy.** Section 1.4 and SEC-14 allow module-level aggregates of at least 3 participants
+   only. The estimate computes a value per person (degree of authorship, retention) and shows,
+   per module, how many team members know it, which can be 0, 1 or 2; in a small team, git
+   history can tell who that one person is. The team file holds names and e-mails.
+4. **Measurement.** Section 8.8 computes a plain pass rate and a four-week trend. The report
+   lets a pass fade with time, counts each participant's most recent exercise on a module, and
+   leaves out exercises whose end survey says an assistant was used, as the drill survey
+   promises.
+5. **Unverified parameters.** The coefficients 1.098, 0.164 and 0.321 and the absolute threshold
+   3.293 of the degree of authorship come from secondary sources; the half-life of 45 days is
+   attributed to Krüger et al. (ICSE 2018) but was not checked against the paper's figures; the
+   list of agent identities is to check against each vendor's commit format; the Agent Trace
+   specification could not be read. The two papers and the Agent Trace repository were not
+   reachable from the development environment.
+
+**What the code does.** Nothing yet: `docs/knowledge-model.md` defines the model and its
+formulas, `docs/report-design.md` the page and the exact text of each element, before any code.
+On the questions above, the design takes these positions:
+
+1. The report is demo tooling outside the milestone gates, by decision of the product owner.
+2. The estimate removes every change written by an agent (Git AI notes, `Co-authored-by`
+   trailers, agent authors), is drawn hatched, and gives way to measurement as soon as a module
+   has 3 participants.
+3. Per-person values exist only in memory and are never written; the page shows counts only,
+   never a name, an e-mail, a login or a pseudonym, which a test checks; the team file is read,
+   never copied. Counts of 0, 1 or 2 people are shown for the estimate, because "one person
+   knows it" is the point of a bus factor.
+4. The measurement is as in item 4, with cells of at least 3 participants as in 8.8.
+5. The unverified values are parameters, listed with their status in knowledge-model.md
+   section 10; Agent Trace is not read until its specification is checked.
+
+**Proposed change (1.4, 4, 8 and 16).**
+
+- In 4, add FR-12: "As a reader, I see in one local page which modules the current team still
+  knows, estimated from git and measured by drills; no names, only counts."
+- In 8, add section 8.9, "Local report (`sim report --html`)", pointing to the two documents.
+- In 1.4, add: "Values computed per person while estimating from git exist only in memory and
+  are never stored or shown; the estimate shows counts of people per module, which may be
+  under 3."
+- In 16.3, list the local report as demo tooling, outside the milestone gates.
+- Decide whether the estimate may show "1 person knows it", or only "fewer than 2".

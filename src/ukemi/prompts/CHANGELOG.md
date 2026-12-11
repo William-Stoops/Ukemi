@@ -26,7 +26,7 @@ cost by more than 20% (spec 9.5).
   public interface the hidden tests call (names, parameters, defaults, return values,
   exceptions; the import path of a name the code does not define yet). It never names the file
   or module to change, an internal function or helper, nor the approach (Q-34). Not validated
-  on the golden set, which does not exist yet: compared on three boltons generations only.
+  on the golden set, which does not exist yet, and not yet compared with v1 on any generation.
 
 ## P5 write_debrief
 

@@ -1,0 +1,263 @@
+# The knowledge model of `ukemi report`
+
+`ukemi report REPO [--drills DIR ...] [--team FILE] --out report.html` shows, per module, how
+well the current team knows the code. This page defines the model and every formula before any
+code is written; [report-design.md](report-design.md) defines what the page says. The changes
+they need in the specification are in `docs/spec-questions.md`, Q-35.
+
+The model has three layers, and **measurement prevails over estimation**:
+
+1. **Estimation from git.** Who among the current team authored each module, and how much of
+   it they are likely to remember. Lines written by AI agents never count as anyone's knowledge.
+2. **Measurement.** Drill results on the module, which fade with time like memory does.
+3. **Importance.** Whether the module is critical, how many modules depend on it, how often it
+   changes. Importance never changes a module's state; it decides where to look first.
+
+Nothing in the report identifies a person: per-person values exist only in memory while the
+report is computed, and the page shows counts (section 9).
+
+## 1. Inputs
+
+| Input | Definition |
+|---|---|
+| Report date `T` | The time the command runs, in UTC. Every age below is `T` minus a date, in days (fractional). |
+| Module | A file tracked by git, ending in `.py`, under the `sources` of `.ukemi.yml`. Without a configuration: every tracked `.py` file except those under a directory named `test`, `tests`, `doc`, `docs` or `examples`, and except `setup.py`, `conftest.py` and `__init__.py` files that hold no statement. |
+| Lines of a module | Its non-blank lines at `HEAD`. |
+| History | `git log HEAD --no-merges --use-mailmap --find-renames --numstat`, with the notes `refs/notes/ai` when they exist. A rename is not a creation: the file keeps its history and its creator. |
+| Identity | The author's e-mail after `.mailmap`, lower-cased. Two e-mails of one person are merged only by `.mailmap` or by the team file. |
+| Team | The people listed in `--team` (section 1.1). Without it: every human author with at least one human change in the 365 days before `T`. |
+| Drills | The drill directories given with `--drills`, each made by `ukemi drill new` (section 4). |
+
+### 1.1 The team file
+
+One person per line; a line lists the e-mails and names that person commits under, separated
+by commas. Blank lines and lines starting with `#` are ignored. A git identity matches a line
+when its lower-cased e-mail or its exact name appears on it.
+
+```
+# current team, 11 December 2026
+alice@example.com, Alice Martin, 12345+alice@users.noreply.github.com
+bob@example.com
+```
+
+The file is read, never copied: no part of it reaches the report.
+
+## 2. Human changes and agent changes
+
+A **change** is one commit touching one module, with at least one line added or removed. Each
+change is human or agent, decided in this order:
+
+1. **Git AI note.** When the commit has a note under `refs/notes/ai` with a schema version
+   `authorship/3.x` (Git AI Standard v3.0.0), the module's lines attested by an AI key (prefix
+   `s_`, or a bare 16-character hexadecimal legacy key) are agent lines. The change is human when
+   agent lines are fewer than half of the lines it adds; a change that only removes lines is
+   human. Lines attested by a human key (`h_`) and untracked lines count as human.
+2. **Agent trailer.** Otherwise, the whole commit is agent-written when one of its
+   `Co-authored-by:` trailers names a known agent identity (below).
+3. **Agent author.** Otherwise, the whole commit is agent-written when its author is a known
+   agent identity, or any account whose name ends in `[bot]`.
+4. Otherwise the change is human.
+
+**Known agent identities** (case-insensitive, on the e-mail or on the name before the
+e-mail), configurable as `report.agent_identities`: the e-mails `noreply@anthropic.com`,
+`noreply@aider.chat` and `cursoragent@cursor.com`, and the names `Claude`, `Copilot`,
+`Cursor Agent`, `Devin AI`, `Codex`, `Gemini` and `Jules`. The list is checked against each
+vendor's current commit format before release (Q-35).
+
+**Agent Trace.** The Agent Trace format (records in `.agent-trace/`) is not read yet: its
+specification could not be read from the primary source while this page was written. It is
+added once the specification is checked (Q-35).
+
+An agent change is nobody's knowledge, not even the knowledge of the person who committed it: it
+counts only as a change by someone else (section 3.1, `AC`).
+
+## 3. The estimate from git
+
+### 3.1 Degree of authorship
+
+For a person `d` and a module `f`, the degree of authorship of Avelino et al. (ICPC 2016), who
+take it from Fritz et al. (TOSEM 2014), computed on human changes only:
+
+```
+DOA(d, f) = 3.293 + 1.098 · FA + 0.164 · DL − 0.321 · ln(1 + AC)
+```
+
+| Term | Definition here |
+|---|---|
+| `FA` | 1 if `d` made the change that created `f`, and that change is human; otherwise 0. |
+| `DL` | The number of human changes by `d` to `f`. |
+| `AC` | The number of changes to `f` by anyone else, plus every agent change to `f`, including those `d` committed. |
+
+`DOA` is computed for every human who made at least one human change to `f`, team or not. Its
+normalised value is `DOA_N(d, f) = DOA(d, f) / max over d' of DOA(d', f)`.
+
+`d` is an **author** of `f` when `DOA_N(d, f) > 0.75` and `DOA(d, f) ≥ 3.293`.
+
+Examples: the creator who never touched it again, with no other change, `DOA = 4.555`; one
+change among one other, `3.234`, not an author; three changes among three others, `3.340`.
+
+### 3.2 Retention
+
+How much of `f` a person still holds decays exponentially with the time since their last
+human change to it, and repeated changes on different days slow the decay:
+
+```
+R(d, f, T) = 2 ^ ( −(T − t_last) / h )        h = H · (1 + ln n)
+```
+
+| Symbol | Definition |
+|---|---|
+| `t_last` | The date of `d`'s last human change to `f`. |
+| `n` | The number of distinct days (UTC) on which `d` made a human change to `f`. |
+| `H` | The half-life of a single change: 45 days. |
+
+| Days with a change `n` | Half-life `h` | `R` after 30 days | after 90 days | after 180 days |
+|---|---|---|---|---|
+| 1 | 45 days | 0.63 | 0.25 | 0.06 |
+| 2 | 76 days | 0.76 | 0.44 | 0.19 |
+| 5 | 117 days | 0.84 | 0.59 | 0.35 |
+| 10 | 149 days | 0.87 | 0.66 | 0.43 |
+
+The form follows Krüger et al. (ICSE 2018): an exponential forgetting curve fits developers who
+edited a file once, and repeated edits on different days go with higher familiarity. The
+half-life of 45 days and the logarithm, which gives each further day of changes a smaller gain,
+are Ukemi's parameters, not values from the paper (section 10): drills are there to calibrate
+them.
+
+### 3.3 Who knows a module, by estimate
+
+A team member `d` **knows** `f` when `d` is an author of `f` and `R(d, f, T) ≥ 0.5`, and is
+**fading** on `f` when `d` is an author and `0.1 ≤ R(d, f, T) < 0.5`.
+
+The **bus factor** of `f` is the number of team members who know it. For a module of one file,
+this is the truck factor of Avelino et al. restricted to the current team and to those who still
+remember: removing every one of them leaves the file without an author.
+
+| Estimated state | Condition |
+|---|---|
+| well known | bus factor ≥ 2 |
+| fragile | bus factor = 1 |
+| barely known | bus factor = 0, and at least one team member fading on `f` |
+| nobody knows | otherwise |
+
+## 4. The measurement from drills
+
+### 4.1 What counts
+
+From each drill directory: the judged attempts of `change_request` exercises, with the module
+of the exercise and the participant's login read from the drill's own files. Left out:
+attempts `not_judged`, injected bugs, and every attempt on an exercise whose end survey says an
+assistant was used (the survey promises that a yes only leaves the exercise out of the
+measurement). The login identifies a person across drills, so nobody counts twice; it never
+leaves the computation.
+
+For a module `f` and a participant `j`: the most recent exercise on `f` that `j` did, and in it
+the best attempt. `s_j` is 1 if that attempt passed, else 0; `t_j` is the time it was judged.
+
+### 4.2 Measured pass rate
+
+A pass is evidence that fades like memory:
+
+```
+M(f, T) = (1 / n_f) · Σ_j  s_j · 2 ^ ( −(T − t_j) / H )
+```
+
+`n_f` is the number of distinct participants on `f`, and `H` the same 45 days. `M` is computed
+and shown only when `n_f` is at least `privacy.min_group_size` (3); the number of exercises on
+`f` is always shown.
+
+| Measured state (`n_f ≥ 3`) | Condition |
+|---|---|
+| well known | `M ≥ 0.75` |
+| fragile | `0.5 ≤ M < 0.75` |
+| barely known | `0 < M < 0.5` |
+| nobody knows | `M = 0` |
+
+The median time of a module is the median of the minutes of the passed attempts, as declared by
+the participants' machines (the known limit of the drill protocol).
+
+## 5. The state of a module
+
+A module with at least 3 participants takes its **measured** state, whatever git says. Every
+other module takes its **estimated** state, drawn hatched. The four states are ordinal, from
+well known to nobody knows; "estimated" is not a fifth state but the source of one.
+
+## 6. Importance
+
+| Term | Definition |
+|---|---|
+| `critical(f)` | 1 if `f` matches a glob of `critical_paths` in `.ukemi.yml`, else 0. |
+| `fan_in(f)` | The number of other modules that import `f` (static imports, as `ukemi analyze` reads them). |
+| `churn(f)` | The number of changes to `f`, human or agent, in the 90 days before `T`. |
+
+```
+I(f) = 2 · critical(f) + fan_in(f) / max(1, max fan_in) + churn(f) / max(1, max churn)
+```
+
+`I` lies between 0 and 4; the maxima are taken over all modules of the report.
+
+## 7. Where to look first
+
+Each state has a risk weight: nobody knows 3, barely known 2, fragile 1, well known 0. The
+priority of a module is
+
+```
+P(f) = risk(f) · (1 + I(f))
+```
+
+The five modules of highest priority are listed, with `P > 0` only; ties go to the module with
+more lines, then to the path in alphabetical order.
+
+## 8. The share of well-known code over time
+
+Twelve points: `T` and the same day of each of the eleven previous months. At each point
+`T_k`, the model above is recomputed with the history and the drills up to `T_k` and the team as
+it is at `T`, and
+
+```
+share(T_k) = lines of well-known modules at T_k / lines of all modules at T_k
+```
+
+where lines are counted in the tree of the last commit before `T_k`.
+
+## 9. Privacy
+
+- Per-person values (`DOA`, `R`, a participant's outcome) live in memory during the computation
+  and are never written anywhere.
+- The page shows, per module, counts only: people who know it, exercises, participants and
+  passes. It never shows a name, an e-mail, a login or a pseudonym.
+- A measured cell needs at least 3 participants (spec 1.4, SEC-14).
+- A test generates the report on a repository and checks that no author name or e-mail of the
+  repository, and no drill login, appears in the HTML.
+
+## 10. Parameters and their status
+
+| Parameter | Value | Status |
+|---|---|---|
+| `DOA` coefficients and author thresholds | as in 3.1 | From Avelino et al. 2016 and their Linux kernel study (2017). The structure, the intercept 3.293, the definitions of `FA`, `DL`, `AC` and the normalised threshold 0.75 are confirmed by several sources; the coefficients 1.098, 0.164, 0.321 and the absolute threshold 3.293 are to check against the paper's own text (Q-35). |
+| Half-life `H` | 45 days | Ukemi's parameter, attributed to Krüger et al. 2018 by the product owner. Not checked against the paper's figures, which could not be read here; the paper's own measure is self-reported familiarity from 60 developers (Q-35). |
+| Repetition `1 + ln n` | | Ukemi's choice, consistent with the paper's finding that repeated edits on different days go with higher familiarity. |
+| Knows / fading | `R ≥ 0.5` / `R ≥ 0.1` | Ukemi's thresholds: within one half-life; under 0.1 after about 150 days for a single change. |
+| Measured thresholds | 0.75 / 0.5 | Ukemi's thresholds. |
+| Minimum group | 3 | `privacy.min_group_size` (spec 6.4). |
+| Churn window, default team window | 90 days, 365 days | Ukemi's choices. |
+
+## 11. What the estimate does not claim
+
+The specification's own diagnosis (section 1.1) is that authorship-based metrics break when
+agents write the code. The estimate is kept because a first report on a repository without
+drills must say something, and it is marked as such: agent changes are removed, the estimate is
+hatched, and the first drill on a module replaces it.
+
+## Sources
+
+- G. Avelino, L. Passos, A. Hora, M. T. Valente, "A Novel Approach for Estimating Truck
+  Factors", ICPC 2016, arXiv:1604.06766.
+- G. Avelino, L. Passos, A. Hora, M. T. Valente, "Assessing Code Authorship: The Case of the
+  Linux Kernel", OSS 2017, arXiv:1703.02925.
+- T. Fritz, G. C. Murphy, E. Murphy-Hill, J. Ou, E. Hill, "Degree-of-Knowledge: Modeling a
+  Developer's Knowledge of Code", ACM TOSEM 23(2), 2014.
+- J. Krüger, J. Wiemann, W. Fenske, G. Saake, T. Leich, "Do You Remember This Source Code?",
+  ICSE 2018, doi:10.1145/3180155.3180215.
+- Git AI Standard v3.0.0, `specs/git_ai_standard_v3.0.0.md` in the git-ai-project/git-ai
+  repository (read for this page).
