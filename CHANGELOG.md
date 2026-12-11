@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Which areas must not fail (knowledge-model.md, 12.8 and 12.9): the categories of outside
+  services an area's imports reach, the links between areas and the shared libraries most
+  of them import, the four signals, and each area's status: confirmed by `critical_paths`,
+  dismissed by `not_critical`, or suggested when two signals point to it, 5 at most.
+
 - Two signals of code that must not fail (knowledge-model.md, 12.6 and 12.7): fixes and
   reverts, read from commit subjects over 90 days, renames followed; and entry points read
   from each module's syntax tree, never run: HTTP routes, workers, and command lines,
