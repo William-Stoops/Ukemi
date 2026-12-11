@@ -14,7 +14,9 @@ All notable changes to this project are documented here. The format follows
   December too), and the five buyer conversations from 5 to 23 January 2027, away from the
   holidays that would fail H3 and M for an unrelated cause. A first exercise is finished when
   its survey comes back; the second, generated in advance, is sent then, and the 7 days of H3
-  run from that sending. Answers are judged the day they arrive. Thresholds unchanged. Also
+  run from that sending; at the end of 16 December it is sent to anyone whose survey has not
+  come back. Answers are judged the day they arrive, and a pass without its survey is excluded
+  from H2, since only the survey attests "without assistant". Thresholds unchanged. Also
   recorded: from a bundle the time is declared by the participant, and a new clone of the
   bundle resets it.
 - A hand-in script for drills from a bundle: `ukemi drill start --bundle` writes

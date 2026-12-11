@@ -126,15 +126,20 @@ The time of judging is not used: it depends on the organiser.
 - Their second exercise is sent as soon as that survey is received, and the 7-day window of H3
   runs from that sending. The time the second exercise's bundle was made is authoritative.
 - At the end of 16 December, a participant who has neither passed nor sent back the survey is
-  counted as having given up, not passed for H2, and their second exercise is sent that day.
+  counted as having given up, not passed for H2. Their second exercise is sent that day (rule 4).
 
-**Three rules added to the protocol.**
+**Five rules added to the protocol.**
 
 1. Each first exercise is finished no later than 16 December 2026, so that every window of H3
    closes by 23 December, before Christmas.
 2. Each participant's second exercise is generated in advance and sent as soon as their first
    is finished, so that the time before a second start depends on the participant alone.
 3. The organiser judges each answer the day it is received.
+4. At the end of 16 December, the second exercise is sent to every participant who has not sent
+   back the survey of their first, whatever its verdict.
+5. A pass, on a first or a second exercise, whose survey has not come back is reported and
+   excluded from H2, as an exercise with a "yes" to the question on assistants is: only the
+   survey attests that the exercise was done without one.
 
 **Known limit: the time of a remote participant is declared.** A participant who works from a
 bundle is timed by their own machine: the hand-in script reads when the bundle was cloned from
