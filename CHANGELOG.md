@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The overview's tables and folds (report-design.md, 3, 4.4 and 4.5): the header, the rows of
+  the tables of areas with passes only for a measured area, the other areas the worst first,
+  every file with its area, the paragraphs of "How this report is made" and the footer.
+
 - The overview's dashboard (report-design.md, 4.2 and 4.3): its heading and note, a column
   per area with its figures, label and note, the sentence of figures, "Needs you" and "Last
   30 days", tested without HTML.
