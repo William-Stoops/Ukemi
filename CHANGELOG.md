@@ -285,6 +285,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- `ukemi report` on a repository without `.ukemi.yml` took `.` as its only source, so in a
+  `src/` layout `src/pkg/a.py` was named `src.pkg.a` and no import resolved: on the Ukemi
+  repository the import graph had 0 links instead of 322. The report now finds the sources
+  as `ukemi init` does, with the same function, prints them
+  (`sources: src (the src layout, no .ukemi.yml)`), and keeps `.` when it finds no layout.
+
 - `ukemi report`: the reason of a barely-known module in "Look here first" now uses the
   legend's words, "people on the team changed it but none of them wrote enough of it"; it
   said "none of them wrote it", which the estimate does not claim.

@@ -118,3 +118,35 @@ def test_drill_logins_never_reach_the_page_and_the_output_is_stable():
     assert not [login for login in logins if login in page]
     assert render_page(built, "1.0") == page
     assert "3 of 3" in page  # the measurement is there, its people are not
+
+
+def test_without_a_configuration_the_src_layout_is_found_as_ukemi_init_finds_it(tmp_path):
+    # Regression: the report took "." as the only source, so `src/pkg/a.py` was named
+    # `src.pkg.a`, and `from pkg.b import B` resolved to nothing: the graph had no link.
+    repo = tmp_path / "lib"
+    (repo / "src/pkg").mkdir(parents=True)
+    git(repo, "init", "-q", "--initial-branch=main")
+    (repo / "src/pkg/__init__.py").write_text("")
+    (repo / "src/pkg/a.py").write_text("from pkg.b import B\n\n\ndef f():\n    return B\n")
+    (repo / "src/pkg/b.py").write_text("B = 1\nC = 2\n")
+    git(repo, "add", "--all")
+    git(repo, "commit", "-q", f"--author={AUTHORS[0]}", "-m", "start")
+    out = tmp_path / "report.html"
+    result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "sources: src (the src layout, no .ukemi.yml)" in result.output
+    assert "1 module imports it" in out.read_text(encoding="utf-8")  # src/pkg/b.py, by a.py
+
+
+def test_without_a_configuration_or_a_layout_the_report_keeps_the_whole_repository(tmp_path):
+    repo = tmp_path / "loose"
+    repo.mkdir()
+    git(repo, "init", "-q", "--initial-branch=main")
+    (repo / "tool.py").write_text("X = 1\n")
+    git(repo, "add", "--all")
+    git(repo, "commit", "-q", f"--author={AUTHORS[0]}", "-m", "start")
+    out = tmp_path / "report.html"
+    result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "sources: . (no layout found, no .ukemi.yml)" in result.output
+    assert "1 module" in result.output
