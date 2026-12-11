@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Final
 
+from ukemi.application.report_modules import ModuleFacts, module_facts
 from ukemi.domain.archmap import MapInput, map_graph
 from ukemi.domain.areas import AreaFigures, AreaInputs, area_figures, assign_areas
 from ukemi.domain.continuity import (
@@ -41,7 +42,7 @@ RECENT_DAYS: Final = 30
 MAX_RECENT: Final = 5
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from ukemi.domain.archmap import MapGraph
     from ukemi.domain.areas import Area, DeclaredArea, Shadowed
@@ -96,6 +97,7 @@ class AreaLayer:
     drills: DrillStats
     measured_share: float | None  # of the dashboard's lines, measured well known (8.2)
     measured_share_t3: float | None  # the same three months ago
+    modules: Mapping[str, ModuleFacts]
 
     @property
     def dashboard(self) -> tuple[AreaReport, ...]:
@@ -124,6 +126,7 @@ class LayerInputs:
     params: ModelParams
     pyproject: str | None
     past: Mapping[str, Assessment] | None = None  # the assessments at T3 (12.12)
+    person: Callable[[str, str], str] | None = None  # how BuildReport tells people apart
 
 
 def build_area_layer(given: LayerInputs) -> AreaLayer:
@@ -186,7 +189,19 @@ def build_area_layer(given: LayerInputs) -> AreaLayer:
         measured_well_known_share([[m for m in a if m in past] for a in board], past)
         if board and past
         else None,
+        module_facts(
+            given.commits,
+            given.graph,
+            given.team,
+            given.person or _by_email,
+            given.known_agents,
+            given.now,
+        ),
     )
+
+
+def _by_email(_name: str, email: str) -> str:
+    return email.lower()
 
 
 def drill_stats(

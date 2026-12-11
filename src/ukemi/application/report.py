@@ -217,6 +217,7 @@ class BuildReport:
                 params=params,
                 pyproject=pyproject,
                 past=self._past(request, commits, team, params),
+                person=team.person,
             )
         )
 

@@ -26,4 +26,4 @@ def area(name, *, lines=100, tried=0, proven=0, tf=2, status=Status.CONFIRMED, f
 def layer(*areas, drills=None, share=None, share_t3=None):
     empty = MapGraph((), (), (), (), frozenset(), 0)
     stats = drills or DrillStats(0, None, ())
-    return AreaLayer(tuple(areas), empty, (), (), (), stats, share, share_t3)
+    return AreaLayer(tuple(areas), empty, (), (), (), stats, share, share_t3, {})

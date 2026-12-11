@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
+  a year, its last change by a person and whether that person is on the team, who imports it
+  and what it imports, its changes by agents, team and former members, and the lines changed
+  each month by people and agents over six months.
+
 - The overview's tables and folds (report-design.md, 3, 4.4 and 4.5): the header, the rows of
   the tables of areas with passes only for a measured area, the other areas the worst first,
   every file with its area, the paragraphs of "How this report is made" and the footer.
