@@ -251,6 +251,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- The model of `ukemi report` version 2, for a CTO: an area layer above the unchanged model
+  per module (knowledge-model.md, section 12), with key authors, proven people over 90 days,
+  a continuity verdict, fixes and reverts, entry points, side effects, the four signals of
+  what must not fail, and the architecture map's graph and layout. Counts of passes exist only
+  per area, over 90 days, so that no two counts can be subtracted; ADR-009 records the limits
+  no page rule closes. Q-36 records the product owner's decisions, including the text
+  participants must read before any client drill; Q-37 proposes `ukemi drill new --paths`. No
+  code changes yet.
+
 - Tickets state the need, not where or how (P4 v2). They read as a colleague or a product
   manager would write them and give the public interface the hidden tests call (names,
   parameters, defaults, return values, exceptions), never the module or internal function to

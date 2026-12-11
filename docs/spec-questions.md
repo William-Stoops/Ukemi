@@ -42,6 +42,8 @@ accepts a proposal, the specification is updated and the entry is marked **Resol
 | Q-33 | An exercise id for each generation | Implemented, to confirm |
 | Q-34 | A ticket that says what, not where or how | Implemented, to confirm |
 | Q-35 | A local HTML report of who knows the code | Decided, specification updated |
+| Q-36 | The CTO report by area, version 2 | Decided; the participant text (point 4) is due before any client drill |
+| Q-37 | A drill on chosen paths | Proposed, not implemented |
 
 ## Q-01: Python version of the tool
 
@@ -665,3 +667,138 @@ On the questions above, the design takes these positions:
   the command names the trailers it does not recognise.
 - The estimate cannot classify a module "nobody knows" while one of its authors is on the team;
   forgetting lowers it by one step at most (knowledge-model.md, 3.3).
+
+## Q-36: The CTO report by area, version 2
+
+**Ambiguity.** The report of Q-35 shows the knowledge of each file on a treemap. A CTO asks
+another question: if one person is missing tomorrow, do the critical areas hold? Where should
+they act, and why does Ukemi say so? The specification describes neither areas, nor an
+architecture view, nor a file view.
+
+**Decision (product owner, 11 December 2026).** The product owner's brief for version 2 is the
+decision, recorded in three places:
+- **The views:** `docs/report-design.md`, version 2, holds the four views (overview,
+  architecture, area, file), their exact texts and the visual system.
+- **The area layer:** `docs/knowledge-model.md`, section 12, holds the areas, key authors, proven
+  people, the continuity verdict, fixes, entry points, side effects, signals and the map.
+- **One file:** ADR-016 records that the report stays one file, with a view per area and per
+  file.
+
+The module model (sections 1 to 9 of knowledge-model.md) does not change. Two keys join
+`.ukemi.yml`, `areas` and `not_critical`; the table of section 6.4 of the specification gains
+them in the configuration's pull request.
+
+**Deviations from the mockups.** The brief's seven mockups show the hosted product of tomorrow.
+The report is a file that `ukemi report` computes locally, so:
+
+- **Demo data:** the orders, venues, bank, "payments-platform", "team of 14" and the dates are
+  all computed.
+- **Header:** `{repo}, team of {k}. {date}.`, instead of "…, demo data. Updated …".
+- **"What Ukemi did, this month, without anyone asking"** becomes `Last 30 days`, fed by the
+  drills and by what they changed: locally, Ukemi starts nothing by itself.
+- **"Needs you":** promises such as "Ukemi has already invited 3 people" go; actions come from
+  rules.
+- **"Confirm" and "Not critical" buttons:** a static file can record nothing. They become a
+  fold that shows the line to add to `.ukemi.yml`, with a `Copy` button.
+- **"Can step in during an incident":** showing names, even with consent, needs a decision of
+  the specification (consent, withdrawal, works council). It is out of scope; the area view's
+  right column shows `Why it must not fail` instead.
+- **Drill timeline:** the mockup colours a drill taken by 2 people, which reveals their result.
+  - Every dot is neutral, with the number of participants only (decision 1 below).
+  - No drill is shown as planned.
+  - "Drills, each replaying a real hotfix" becomes `Drills on {area}`: real fixes are not
+    replayed yet.
+- **Footer:** "Generated in your own CI… Monthly PDFs…" gives way to the local sentence.
+- **"Hotfixes, 90 days":** git cannot tell a hotfix from an ordinary fix. The column becomes
+  `Fixes and reverts, 90 days`.
+- **Map:**
+  - the outside elements (trading venues, price feeds, bank) become categories read from the
+    imported libraries (Database, Payment services…);
+  - "The order path" becomes `Path from an entry point`;
+  - positions are computed.
+- **File view:**
+  - "What breaks with it" becomes `What depends on it`, because an import does not prove a
+    failure;
+  - "The last author left on 31 July" becomes `the last one changed it on {date}`, because a
+    person's leaving date is unknown, only their last change.
+- **First report:** "Run the first drill on order routing" can start nothing, and `ukemi drill
+  new` cannot aim at an area (Q-37). It becomes an item of `Needs you`, with the command to
+  copy.
+- **"26% of the critical code is proven, up 17 points":** reworded and defined (report-design.md,
+  overview).
+- **Map bands:** their background `#f8f9fb` becomes PANEL, to keep the palette short.
+- **An area without a drill result** shows its estimate everywhere, in grey, followed by
+  `, probably`. The overview mockup wrote "Not measured" where the first-report mockup showed the
+  estimate.
+
+**Decided (11 December 2026).** The brief left four points, which the product owner settled.
+
+1. **Counts that can be subtracted.**
+   - **The problem.** Every count of passes met the threshold of 3, but the brief published
+     overlapping counts on the same attempts: per area over 90 days, per drill, per file, and
+     from one month to the next. Two of them could differ by one person. For example, `1 of 4`
+     on an area and `1 of 3` on one of its drills tell that the fourth person failed.
+   - **The decision.** Neither complementary suppression nor the risk accepted as it is: the
+     overlaps are removed at the source, since the brief created them.
+   - **Where pass counts appear.** Counts of passes (`{p} of {n} passed`, `proven`) exist at one
+     level only, the area, over 90 days.
+   - **Drill timeline.** It shows the number of participants only, with neutral dots: no colour,
+     no `{p} passed`.
+   - **File view.**
+     - No `{p} of {n}` at all: the measured state, its Harvey ball, is enough.
+     - The measured titles become `Drills show nobody on the team knows {file}.` and
+       `Drills show {file} is {state}.`, the state in lower case.
+     - The `Drills` block becomes `{e} exercises on this file, {n} participants.`
+   - **"Last 30 days."** It lists the drills with their number of participants only.
+     "{Area} now has {proven} proven people, up from {old}" is removed.
+   - **The privacy test.** It checks that a count of passes appears only in the elements of an
+     area.
+   - **Known limits that no rule of the page closes:**
+     - A unanimous result speaks for each person: `0 of 4` tells whoever knows the four that all
+       of them failed.
+     - Two reports, generated before and after one person's drill, differ by that person's
+       result.
+     - The organiser of a drill already sees each verdict in `ukemi drill status`.
+   - **What will close them.** The hosted version will close the first two with monthly
+     snapshots generated by Ukemi alone, and raw results that never leave Ukemi. ADR-009 records
+     these limits in its consequences.
+2. **The key of a declared area.**
+   - `display_path` is the folder its modules share, or its module's path when it has only one.
+   - The lines to copy, to confirm or dismiss it, are all the globs of its `paths`. With
+     `["src/desk/risk/**", "src/desk/limits.py"]`, the shared folder would give `src/desk/**`
+     and confirm the whole package.
+   - Since the first area that matches wins, a glob that also covers modules of an area declared
+     before it loses them, and the command names it in its output.
+3. **A declared area that matches no module** is left out of the page, and the command names it
+   in its output.
+4. **What participants are told.**
+   - **The problem.** The participant's script and the exercise page say "Nothing is graded: we
+     are testing the exercise, not you." That will be false as soon as drills feed the report.
+   - **Proposed text:** in `templates/drill_exercise.sh.j2`, `templates/exercise_pilot.md.j2` and
+     `docs/drill-journey.md`, replace that sentence with:
+
+     > Your result is not a grade. It counts only in your team's totals: the number of people
+     > who passed a drill on an area, shown once 3 people or more have taken one there, never
+     > with a name. The person running the drill sees each result, and if everyone on an area
+     > passes, or everyone fails, the totals show it.
+
+   - **When.** It must be in place before any drill at a client. It is not part of the report's
+     work, and is not coded there.
+
+## Q-37: A drill on chosen paths
+
+**Ambiguity.** The report's actions name areas: "run a drill on order routing". `ukemi drill
+new` chooses the module itself, by the selection weights (critical paths weigh three times
+more), and cannot be aimed.
+
+**What the code does.** Nothing: the report shows `ukemi drill new --for <logins>`, with no
+aim, and says that critical paths weigh more.
+
+**Proposed change (FR-03 and 7.x).** Add `--paths GLOB` to `ukemi drill new`, repeatable.
+- **Selection:** the candidate modules are only those that match one of the globs, after the
+  usual filters (sources, `exclude`, tests, cooldown); the weights are unchanged among them.
+- **No match:** when no candidate matches, the command fails before any AI call, naming the
+  option.
+- **Report:** it can then give `ukemi drill new --paths "src/desk/routing/**"` for an area.
+
+Not implemented until decided.
