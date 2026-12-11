@@ -392,6 +392,12 @@ All notable changes to this project are documented here. The format follows
 - The report's architecture map gives each edge its own lane between columns and its own
   ports, and carries long edges along channels between rows: no edge crosses a box, and two
   edges toward different targets never share a segment, held by a property test.
+- The report's wording, after review: the overview's title never calls a suggested area
+  "yours" (`{k} of the {n}`, `all {n}`, `each of the {n}`); the header reads `{repo}, team of
+  {k}, {date}.`; an area neither confirmed nor suggested shows `Where it sits` even with two
+  signals; a file no one imports has no `These files import` line; the breadcrumb of a file
+  that is its own area is `Overview / {file}`; and without a confirmed area the command prints
+  `{s} suggested as must not fail`.
 - `ukemi report` on a repository without `.ukemi.yml` took `.` as its only source, so in a
   `src/` layout `src/pkg/a.py` was named `src.pkg.a` and no import resolved: on the Ukemi
   repository the import graph had 0 links instead of 322. The report now finds the sources

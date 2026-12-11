@@ -71,21 +71,26 @@ def _holding(layer: AreaLayer, board: tuple[AreaReport, ...]) -> str:
         return f"{every} has 2 or more proven people."
     if measured:
         return f"{every} measured so far has 2 or more proven people."
+    return _git_suggests(layer, board)
+
+
+def _git_suggests(layer: AreaLayer, board: tuple[AreaReport, ...]) -> str:
+    """Nothing is measured: what git says of the areas on the board, none of them called yours."""
     weak = sum(1 for r in board if r.continuity.verdict is not Verdict.HOLDS)
-    if len(board) == 1:
-        your = f"Git suggests that your {noun(layer, plural=False)}"
-        if weak:
-            return f"{your} rests on one person or on no one."
-        return f"{your} has 2 or more key authors on the team."
-    if weak:
-        return (
-            f"Git suggests that {weak} of your {len(board)} {noun(layer)} "
-            "rest on one person or on no one."
+    n, areas = len(board), noun(layer)
+    rest = "rest on one person or on no one."
+    if n == 1:
+        verb = (
+            "rests on one person or on no one."
+            if weak
+            else "has 2 or more key authors on the team."
         )
-    return (
-        f"Git suggests that each of your {len(board)} {noun(layer)} "
-        "has 2 or more key authors on the team."
-    )
+        return f"Git suggests that the {noun(layer, plural=False)} {verb}"
+    if weak == n:
+        return f"Git suggests that all {n} {areas} {rest}"
+    if weak:
+        return f"Git suggests that {weak} of the {n} {areas} {rest}"
+    return f"Git suggests that each of the {n} {areas} has 2 or more key authors on the team."
 
 
 def subtitle(layer: AreaLayer) -> str:
@@ -107,11 +112,15 @@ def _measured(board: tuple[AreaReport, ...], verdict: Verdict) -> list[AreaRepor
 
 def summary(layer: AreaLayer) -> str:
     """What the command prints after the file's path (report-design.md, 2)."""
+    areas = count(len(layer.areas), "area")
+    if not any(r.status is Status.CONFIRMED for r in layer.areas):
+        suggested = sum(1 for r in layer.areas if r.status is Status.SUGGESTED)
+        return f"{areas}, {suggested} suggested as must not fail"
     board = layer.dashboard
     holding = sum(
         1 for r in board if r.continuity.measured and r.continuity.verdict is Verdict.HOLDS
     )
-    return f"{count(len(layer.areas), 'area')}, {len(board)} must not fail, {holding} of them hold"
+    return f"{areas}, {len(board)} must not fail, {holding} of them hold"
 
 
 def declaration_warnings(layer: AreaLayer) -> tuple[str, ...]:

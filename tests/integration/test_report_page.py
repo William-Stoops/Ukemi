@@ -68,7 +68,8 @@ def test_the_page_holds_no_forbidden_pattern_and_no_identity(repo, tmp_path):
     out = tmp_path / "report.html"
     result = CliRunner().invoke(app, ["report", str(repo), "--out", str(out)])
     assert result.exit_code == 0, result.output
-    assert re.search(r"wrote .*: \d+ areas?, \d+ must not fail, \d+ of them hold", result.output)
+    # Nothing is confirmed in critical_paths: the command calls suggestions suggestions.
+    assert re.search(r"wrote .*: \d+ areas?, \d+ suggested as must not fail\n", result.output)
     assert f"\n  {PAIR}\n" in result.output  # for the person who runs it, never on the page
     page = out.read_text(encoding="utf-8")
     assert page.startswith("<!DOCTYPE html>")

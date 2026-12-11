@@ -1,6 +1,5 @@
-{% set r = f.area %}
 <section class="view file" id="module-{{ f.slug }}" data-name="{{ f.name }}">
-<nav class="crumbs" aria-label="Breadcrumb"><a href="#overview">Overview</a><a href="#area-{{ r.area.slug }}">{{ r.area.name }}</a><span aria-current="page">{{ f.name }}</span></nav>
+<nav class="crumbs" aria-label="Breadcrumb">{% for label, view in f.crumbs %}{% if view %}<a href="#{{ view }}">{{ label }}</a>{% else %}<span aria-current="page">{{ label }}</span>{% endif %}{% endfor %}</nav>
 <h1>{{ f.title }}</h1>
 {% if f.subtitle %}<p class="lead">{{ f.subtitle }}</p>{% endif %}
 <div class="pair">
@@ -30,7 +29,7 @@
 </div>
 <section>
 <h2>What depends on it</h2>
-<p>These files import {{ f.name }}.</p>
+{% if f.importers_line %}<p>{{ f.importers_line }}</p>{% endif %}
 <div class="deps">
 {% for side in (f.importers, none, f.imports) %}
 {% if side is none %}

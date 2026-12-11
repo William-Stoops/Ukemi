@@ -152,12 +152,14 @@ class FilePage:
     slug: str
     name: str
     area: AreaReport
+    crumbs: tuple[tuple[str, str | None], ...]
     title: str
     subtitle: str | None
     chart: MonthChart
     bars: tuple[file_view.Bar, ...]
     lines_note: str | None
     why: tuple[tuple[str, str], ...]
+    importers_line: str | None
     importers: file_view.Neighbours
     centre: file_view.Centre
     imports: file_view.Neighbours
@@ -270,12 +272,14 @@ def _file(a: Assessment, report: AreaReport, layer: AreaLayer) -> FilePage:
         slug=tables.module_slug(a.path),
         name=name,
         area=report,
+        crumbs=file_view.crumbs(report.area, name, a.path),
         title=file_view.title(a, name),
         subtitle=file_view.subtitle(a, facts),
         chart=month_chart(bars),
         bars=bars,
         lines_note=file_view.lines_note(a, facts),
         why=file_view.why(a, facts),
+        importers_line=file_view.importers_line(facts, name),
         importers=importers,
         centre=centre,
         imports=imports,

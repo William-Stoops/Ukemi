@@ -104,6 +104,11 @@ def test_next_steps_and_why_it_must_not_fail():
         "It touches the outside": "It calls Trading venues (FIX) and Database (quickfix, psycopg).",
         "It handles requests": "An entry point is in it (HTTP routes).",
     }
+    sixth = replace(routing(), status=Status.NONE)  # two signals, past the 5 suggestions
+    assert view.why(sixth) == (
+        "Where it sits",
+        (("Where it sits", "23 files outside order routing import it."),),
+    )
     loose = replace(area("Reporting", status=Status.NONE), signals=frozenset())
     assert view.next_steps(loose)[-1] == (
         "Drill",

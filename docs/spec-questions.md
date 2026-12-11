@@ -811,6 +811,19 @@ The report is a file that `ukemi report` computes locally, so:
      - the area view's title ends `Git counts more than 3 key authors on the team.`;
      - "How this report is made" names the exact count.
 
+**Noted, not changed (product owner, 11 December 2026).**
+
+6. **S4 fires almost everywhere on a command-line repository.**
+   - **The observation.** On Ukemi, `cli.py` is an entry point and imports nearly every area,
+     so "A file with an entry point imports it" holds for most of them. Of the 5 areas Ukemi
+     suggests, several rest partly on that signal; a sixth, Application, has two signals too
+     and is left out only by the cap of 5.
+   - **Why it matters.** S4 is meant to find the code a request goes through. On a
+     command-line tool, the one entry point reaches everything, so the signal separates
+     nothing.
+   - **For now.** Nothing changes. The signal is to be recalibrated on a real web service
+     repository, where routes are many and each reaches part of the code.
+
 ## Q-37: A drill on chosen paths
 
 **Ambiguity.** The report's actions name areas: "run a drill on order routing". `ukemi drill

@@ -72,7 +72,7 @@ class FileRow:
 
 def header(repo: str, team_size: int, now: datetime) -> str:
     """The right side of the header (3)."""
-    return f"{repo}, team of {team_size}. {long_date(now)}."
+    return f"{repo}, team of {team_size}, {long_date(now)}."
 
 
 def table_title(layer: AreaLayer) -> str:

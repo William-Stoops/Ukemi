@@ -213,6 +213,10 @@ def quoted(globs: tuple[str, ...]) -> str:
 def why(report: AreaReport) -> tuple[str, tuple[tuple[str, str], ...]]:
     """The right column's heading and its blocks (5.3)."""
     name, figures = report.area.in_sentence, report.figures
+    if report.status is Status.NONE:  # whatever its signals: it may be past the 5 suggestions
+        return "Where it sits", (
+            ("Where it sits", f"{figures.dependents} files outside {name} import it."),
+        )
     blocks = []
     if Signal.MANY_DEPENDENTS in report.signals:
         blocks.append(
@@ -237,13 +241,7 @@ def why(report: AreaReport) -> tuple[str, tuple[tuple[str, str], ...]]:
         blocks.append(("It handles requests", text))
     if blocks:
         return "Why it must not fail", tuple(blocks)
-    if report.status is Status.CONFIRMED:
-        return "Why it must not fail", (
-            ("Marked in .ukemi.yml", "You listed it in critical_paths."),
-        )
-    return "Where it sits", (
-        ("Where it sits", f"{figures.dependents} files outside {name} import it."),
-    )
+    return "Why it must not fail", (("Marked in .ukemi.yml", "You listed it in critical_paths."),)
 
 
 def files(
