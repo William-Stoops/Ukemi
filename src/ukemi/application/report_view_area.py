@@ -196,6 +196,11 @@ def within(area: Area, path: str) -> str:
     return path.rsplit("/", 1)[-1]
 
 
+def entry_kinds(kinds: frozenset[EntryKind]) -> str:
+    """The kinds of entry point in a sentence, HTTP routes first."""
+    return both([label for kind, label in KINDS.items() if kind in kinds])
+
+
 def quoted(globs: tuple[str, ...]) -> str:
     """`{glob}` in a sentence: each glob quoted, separated by commas."""
     return ", ".join(f'"{glob}"' for glob in globs)
@@ -221,7 +226,7 @@ def why(report: AreaReport) -> tuple[str, tuple[tuple[str, str], ...]]:
         blocks.append(("It touches the outside", f"It calls {labels} ({libraries})."))
     if Signal.REQUESTS in report.signals:
         text = (
-            f"An entry point is in it ({both([KINDS[k] for k in sorted(report.entry_kinds)])})."
+            f"An entry point is in it ({entry_kinds(report.entry_kinds)})."
             if report.entry_kinds
             else "A file with an entry point imports it."
         )

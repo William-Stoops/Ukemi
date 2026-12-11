@@ -16,6 +16,10 @@ All notable changes to this project are documented here. The format follows
   changed since the last hand that knows it, six months of lines changed, its authors, changes
   and drills without a count of passes, what imports it and what it imports. Each estimate now
   counts every author of a module, on the team or not.
+- The architecture view's texts (report-design.md, section 6): its title, what the map leaves
+  out, each box's lines and accessible label, the outside services with their libraries, the
+  hidden list of links, and `What Ukemi found` with the lines that confirm or dismiss a
+  suggested area.
 
 - What the report knows of each file (knowledge-model.md, 12.11): the share agents wrote in
   a year, its last change by a person and whether that person is on the team, who imports it

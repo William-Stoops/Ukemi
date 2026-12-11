@@ -386,9 +386,9 @@ Mockup 02.
 
 | Case | Title |
 |---|---|
-| A confirmed area, one of them measured `nobody` | `{n} areas must not fail. {A} is one of them, and nobody has proven they can work on it.` (the largest in lines) |
+| A confirmed area, one of them measured `nobody` | `{n} areas must not fail. {A} is one of them, and nobody has proven they can work on it.` (the largest in lines); `{A} must not fail, and nobody has proven they can work on it.` when `n = 1` |
 | At least one confirmed area | `{n} areas must not fail.` (`1 area must not fail.`), then ` Ukemi suggests {s} more.` when there are any |
-| Only suggested areas | `Ukemi suggests that {s} areas must not fail. Confirm them below.` |
+| Only suggested areas | `Ukemi suggests that {s} areas must not fail. Confirm them below.` (`1 area`, `Confirm it below.`) |
 | None | `Ukemi found no area that must not fail.` |
 
 **Subtitle:** `Ukemi reads your imports, your history and the libraries each area calls. A thick
@@ -399,7 +399,8 @@ border marks an area that must not fail.`
 It sits under a 2 px INK rule.
 - **Heading:** `How your areas depend on each other`.
 - **Note on the right,** in 13 px SUB: `Left out: {shared}, used by most areas.` and/or `{k}
-  areas that no must-not-fail area touches are left out.`; nothing when nothing is left out.
+  areas that no must-not-fail area touches are left out.` (`1 area that no must-not-fail area
+  touches is left out.`); nothing when nothing is left out.
 
 **The drawing.**
 - **One `<svg>`,** with the `viewBox` computed as in 12.10.
@@ -411,7 +412,8 @@ It sits under a 2 px INK rule.
   - a 6 px bottom edge in the colour of the area's state.
   - Inside: a Harvey ball of 16, the name in 15 px 700 (a link to the view), `display_path` in
     13 px SUB, and one line in 13 px INK: `{State label}, {proven} proven` when the area is
-    measured, `{State label}, estimated` otherwise.
+    measured, `{State label}, measured` when only its state is, `{State label}, estimated`
+    otherwise.
 - **Entry area neither confirmed nor suggested:** the same box with a 1 px border, and
   `{kinds}` as a third line.
 - **Category box:** PANEL background, a 1 px dashed LINE border, the label in 15 px 700 INK, and
@@ -423,7 +425,8 @@ It sits under a 2 px INK rule.
 - **Accessibility:**
   - each area box is a link with `aria-label="{Area}: {state}, {verdict}"`, plus `, must not
     fail` when it must not;
-  - under the map, a hidden list of the links (`Order routing imports Risk checks.`).
+  - under the map, a hidden list of the links (`Order routing imports Risk checks.`, `Order
+    routing calls Database.`).
 - **Under 720 px:** the map scrolls sideways in its frame, with the line `Scroll sideways to see
   the whole map.`; the table that follows carries the same information.
 - **Legend:**
@@ -447,8 +450,9 @@ ones:
 | `Proven people` | As in the overview. |
 | `Status` | `In critical_paths` in SUB; for a suggested area, a `<details>` whose summary is `Confirm or dismiss`. |
 
-**The fold of a suggested area** shows its `{glob}` lines in a code block with a `Copy` button.
-The button needs JavaScript; without it, the lines stay selectable. With one line:
+**The fold of a suggested area** shows its `{glob}` lines in a code block with a `Copy` button,
+between the two sentences. The button needs JavaScript; without it, the lines stay selectable.
+With one line:
 
 ```
 To confirm, add this line under critical_paths in .ukemi.yml:
