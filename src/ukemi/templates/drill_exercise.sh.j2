@@ -199,9 +199,15 @@ hand_in() {
         say "You have not started yet: run \"sh $NAME\" first."
         exit 1
     fi
-    # The sources only: caches and build metadata never belong to an answer.
-    set -- {% for source in sources %}{{ source | sh_quote }} {% endfor %}':(exclude)*__pycache__*' ':(exclude)*.pyc' ':(exclude)*.egg-info*' ':(exclude).venv'
-    git -C "$DIR" add --all -- "$@"
+    # The sources only: caches and build metadata never belong to an answer. The project's
+    # .venv is ignored in the clone's own exclude file, not named below: git warns about an
+    # ignored path named on its command line, and a participant would read it as an error.
+    ignore="$DIR/.git/info/exclude"
+    if ! grep -qx '/.venv/' "$ignore" 2>/dev/null; then
+        mkdir -p "$DIR/.git/info" && echo '/.venv/' >>"$ignore"
+    fi
+    set -- {% for source in sources %}{{ source | sh_quote }} {% endfor %}':(exclude)*__pycache__*' ':(exclude)*.pyc' ':(exclude)*.egg-info*'
+    git -C "$DIR" -c advice.addIgnoredFile=false add --all -- "$@"
     left_out=$(git -C "$DIR" diff --name-only "$BASE" -- . {% for source in sources %}{{ (":(exclude)" ~ source) | sh_quote }} {% endfor %})
     if [ -n "$left_out" ]; then
         say "These files are not sent; only $SOURCES is judged:"
