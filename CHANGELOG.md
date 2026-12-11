@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Two signals of code that must not fail (knowledge-model.md, 12.6 and 12.7): fixes and
+  reverts, read from commit subjects over 90 days, renames followed; and entry points read
+  from each module's syntax tree, never run: HTTP routes, workers, and command lines,
+  including the targets of `[project.scripts]`.
+
 - Whether an area would hold if one person were missing (knowledge-model.md, 12.3 to
   12.5): its key authors on the team, counted exactly up to 3 and "more than 3" beyond;
   the people tried and proven on it over a sharp 90-day window; the six verdicts and their
