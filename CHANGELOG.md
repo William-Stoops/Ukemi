@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The squarified treemap of the report's map (Bruls, Huizing and van Wijk, 2000), as a pure
+  function: rectangles inside their bounds, without overlap, with areas proportional to the
+  modules' lines.
+
 - The knowledge model of `ukemi report` (knowledge-model.md, sections 3 to 8), as pure domain
   code: the degree of authorship on human changes with renames followed, a retention that
   halves every 45 days and more slowly with repeated changes, the bus factor among the current
