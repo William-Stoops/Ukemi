@@ -10,16 +10,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from ukemi.application.report_view_map import area_boxes, category_boxes
-from ukemi.domain.archmap_layout import BOX_HEIGHT, BOX_WIDTH, COLUMN_GAP, layout
+from ukemi.domain.archmap_layout import BOX_HEIGHT, BOX_WIDTH, layout
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from ukemi.application.report_areas import AreaLayer
     from ukemi.application.report_view_map import AreaBox, CategoryBox
-    from ukemi.domain.archmap_layout import Box
+    from ukemi.domain.archmap_layout import Layout
 
-MARGIN: Final = COLUMN_GAP / 2
 NAME_CHARACTERS: Final = 17  # what fits beside the ball at 15 px, weight 700
 LINE_CHARACTERS: Final = 24  # at 13 px
 ELLIPSIS: Final = "\N{HORIZONTAL ELLIPSIS}"
@@ -112,36 +109,36 @@ def map_drawing(layer: AreaLayer) -> MapDrawing | None:
         Line(" ".join(f"{x:g},{y:g}" for x, y in edge.points), edge.dark) for edge in placed.edges
     )
     return MapDrawing(
-        -MARGIN,
-        placed.width + 2 * MARGIN,
+        0.0,
+        placed.width,
         placed.height,
         BOX_WIDTH,
         BOX_HEIGHT,
-        _bands(layer, placed.boxes, entry),
+        _bands(layer, placed, entry),
         areas,
         categories,
         edges,
     )
 
 
-def _bands(layer: AreaLayer, boxes: Mapping[str, Box], entry: frozenset[str]) -> tuple[Band, ...]:
+def _bands(layer: AreaLayer, placed: Layout, entry: frozenset[str]) -> tuple[Band, ...]:
     """`Entry points` when column 0 holds entry areas, `Inside your code`, then `Outside`."""
-    graph = layer.map
+    graph, boxes, spans = layer.map, placed.boxes, placed.spans
     area_columns = sorted({boxes[key].column for key in graph.areas})
     entry_band = any(boxes[key].column == 0 and key in entry for key in graph.areas)
     inner = [c for c in area_columns if c > 0 or not entry_band]
     bands = []
     if entry_band:
-        bands.append(_band(0, 0, "Entry points", shaded=True))
+        bands.append(_band(spans[0], spans[0], "Entry points", shaded=True))
     if inner:
-        bands.append(_band(inner[0], inner[-1], "Inside your code", shaded=False))
+        bands.append(_band(spans[inner[0]], spans[inner[-1]], "Inside your code", shaded=False))
     if graph.categories:
-        last = boxes[graph.categories[0]].column
+        last = spans[boxes[graph.categories[0]].column]
         bands.append(_band(last, last, "Outside", shaded=True))
     return tuple(bands)
 
 
-def _band(first: int, last: int, title: str, *, shaded: bool) -> Band:
-    step = BOX_WIDTH + COLUMN_GAP
-    width = (last - first) * step + BOX_WIDTH + 2 * MARGIN
-    return Band(first * step - MARGIN, width, title, shaded)
+def _band(
+    first: tuple[float, float], last: tuple[float, float], title: str, *, shaded: bool
+) -> Band:
+    return Band(first[0], last[1] - first[0], title, shaded)

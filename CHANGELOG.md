@@ -389,6 +389,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The report's architecture map gives each edge its own lane between columns and its own
+  ports, and carries long edges along channels between rows: no edge crosses a box, and two
+  edges toward different targets never share a segment, held by a property test.
 - `ukemi report` on a repository without `.ukemi.yml` took `.` as its only source, so in a
   `src/` layout `src/pkg/a.py` was named `src.pkg.a` and no import resolved: on the Ukemi
   repository the import graph had 0 links instead of 322. The report now finds the sources

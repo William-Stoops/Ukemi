@@ -502,16 +502,22 @@ The layout is a pure, deterministic function in `domain/archmap.py`:
     band titles;
   - an entry area linked to several neighbours may stretch in height over its neighbours'
     span.
-- **Edges** are orthogonal.
-  - An edge leaves the middle of the source's right side, runs horizontally to the middle of
-    the gap between columns, then vertically, then horizontally to the target's left side.
-  - Within a column, it runs vertically, from the bottom side to the top side.
-  - An edge that goes back to the left runs below the boxes, along the bottom of the map.
+- **Edges** are orthogonal, and each runs on its own.
+  - An edge leaves its source's right side and enters its target's left side, each at a port
+    of its own: outgoing ports spread over the upper half of a box, incoming ones over the
+    lower half, in the order of the other end's row.
+  - To the next column, it runs horizontally into the gap, down or up a lane of its own, then
+    horizontally into the target. A gap widens, 8 units a lane, to hold all its lanes.
+  - Any other edge (further right, within a column, or back to the left) goes down a lane of
+    the gap after its source to a channel between two rows, along a track of its own, then up
+    or down a lane of the gap before its target. A channel between rows holds 5 tracks; the
+    channel under the last row holds any number.
   - It ends with an arrowhead.
 
 Properties, checked with Hypothesis:
 - no box overlaps another, and all fit in the `viewBox`;
 - every edge leaves a box's side and ends on a box's side;
+- no edge crosses a box, and two edges toward different targets never share a segment;
 - every drawn edge stands for a real import;
 - the same input gives the same output.
 
