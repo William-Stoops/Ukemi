@@ -584,8 +584,9 @@ part of the interface, and nothing more about where it lives.
   tools". `bench/rubric.md` keeps the wording of 9.4 for R5 until this is decided.
 - `bench/rubric.md`, the human version of the rubric, gains R7, so that P6 can still be compared
   with human reviewers (H1).
-- The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions were
-  compared with v1 on three generations on boltons only, which is not the gate.
+- The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions have
+  not been compared with v1 either: no AI key is available where the code was written, and the
+  comparison on three generations on boltons is left to the product owner.
 
 **Proposed change (9.3, 9.4 and 9.5).** In 9.3, P4 returns "a ticket in Markdown that states
 the need, the expected behaviour and the public interface the hidden tests call (names,
