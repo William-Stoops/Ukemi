@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -95,11 +96,19 @@ class ServedModels:
 
 @dataclass
 class FakeHistory:
-    """``History`` that returns the commits it was given, oldest first, whatever the ref."""
+    """``History`` over given commits (oldest first) and given trees, keyed by ref or sha."""
 
     commits_given: tuple[AuthoredCommit, ...] = ()
+    trees: dict[str, dict[str, str]] = field(default_factory=dict)
     calls: list[tuple[Path, str]] = field(default_factory=list)
 
     def commits(self, repo: Path, ref: str = "HEAD") -> tuple[AuthoredCommit, ...]:
         self.calls.append((repo, ref))
         return self.commits_given
+
+    def files(self, repo: Path, ref: str = "HEAD") -> tuple[str, ...]:
+        return tuple(sorted(self.trees.get(ref, {})))
+
+    def texts(self, repo: Path, ref: str, paths: Collection[str]) -> dict[str, str]:
+        tree = self.trees.get(ref, {})
+        return {path: tree[path] for path in paths if path in tree}

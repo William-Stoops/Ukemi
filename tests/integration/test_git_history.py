@@ -87,3 +87,18 @@ def test_a_repository_without_notes_and_a_suspicious_revision(repo, tmp_path):
     assert all(c.agent_lines is None for c in GitHistory().commits(bare))
     with pytest.raises(VcsError, match="suspicious"):
         GitHistory().commits(repo, "--output=/tmp/x")
+
+
+def test_files_and_texts_read_a_tree_without_checking_it_out(repo):
+    history = GitHistory()
+    assert history.files(repo) == (".mailmap", "src/b.py", "src/c.py", "src/core.py")
+    (repo / "src/c.py").write_text("changed on disk only\n")
+    texts = history.texts(repo, "HEAD", ["src/c.py", "src/gone.py", "src/b.py"])
+    assert texts == {"src/b.py": "B = 2\n", "src/c.py": "C = 1\nD = 2\nE = 3\n"}
+    first = history.commits(repo)[0].sha
+    assert history.files(repo, first) == ("src/a.py", "src/b.py")
+    assert history.texts(repo, first, ["src/b.py"]) == {"src/b.py": "B = 1\n"}
+    git(repo, "mv", "src/b.py", "src/b b.py")
+    git(repo, "commit", "-qm", "space")
+    assert history.texts(repo, "HEAD", ["src/b b.py"]) == {"src/b b.py": "B = 2\n"}
+    assert history.texts(repo, "HEAD", []) == {}

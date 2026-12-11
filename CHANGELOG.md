@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The assembly of `ukemi report`: the modules of a repository (as `ukemi analyze` picks them,
+  or without a configuration every Python file but tests, scripts and docs), the model run
+  today with importance (critical paths, fan-in, churn) and on the same day of each of the
+  eleven months before for the curve of well-known code, and the attempts each drill
+  contributes (change requests judged, without an assistant). The `History` port reads a tree
+  and its files at any commit in one `cat-file --batch`.
+
 - The squarified treemap of the report's map (Bruls, Huizing and van Wijk, 2000), as a pure
   function: rectangles inside their bounds, without overlap, with areas proportional to the
   modules' lines.

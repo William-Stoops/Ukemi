@@ -13,6 +13,7 @@ from ukemi.domain.authorship import (
     FileChange,
     agent_lines_of_note,
     change_author,
+    unknown_co_authors,
 )
 
 AGENTS = ("Claude", "Copilot", "Cursor", "Codex", "Devin")
@@ -85,3 +86,16 @@ def test_a_note_decides_line_by_line(agent_lines, added, deleted, author):
 )
 def test_without_a_note_trailers_and_authors_decide_for_the_whole_commit(written, author):
     assert change_author(written, change(), AGENTS) is author
+
+
+def test_trailers_that_name_no_known_agent_are_listed_once_each():
+    commits = [
+        commit(co_authors=("Claude <noreply@anthropic.com>", "Bob <bob@example.com>")),
+        commit(co_authors=("Windsurf <bot@windsurf.com>", "Bob <bob@example.com>")),
+        commit(name="Cursor Agent", email="cursoragent@cursor.com"),
+    ]
+    assert unknown_co_authors(commits, AGENTS) == (
+        "Bob <bob@example.com>",
+        "Windsurf <bot@windsurf.com>",
+    )
+    assert unknown_co_authors(commits, (*AGENTS, "windsurf")) == ("Bob <bob@example.com>",)

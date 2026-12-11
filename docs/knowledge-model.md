@@ -21,8 +21,8 @@ report is computed, and the page shows counts (section 9).
 | Input | Definition |
 |---|---|
 | Report date `T` | The time the command runs, in UTC. Every age below is `T` minus a date, in days (fractional). |
-| Module | A file tracked by git, ending in `.py`, under the `sources` of `.ukemi.yml`. Without a configuration: every tracked `.py` file except those under a directory named `test`, `tests`, `doc`, `docs` or `examples`, and except `setup.py`, `conftest.py` and `__init__.py` files that hold no statement. |
-| Lines of a module | Its non-blank lines at `HEAD`. |
+| Module | A file tracked by git, ending in `.py`, under the `sources` of `.ukemi.yml`, neither a test nor excluded, as `ukemi analyze` picks them. Without a configuration: every tracked `.py` file except tests (under `test/` or `tests/`, or named like a pytest file), files under `doc/`, `docs/`, `examples/`, `misc/`, `scripts/`, `tools/`, `bench/` or `benchmarks/` at the root, `setup.py`, and small `__init__.py` files. |
+| Lines of a module | Its lines of code at `HEAD`, as `ukemi analyze` counts them (no blank line, no comment). |
 | History | `git log HEAD --no-merges --use-mailmap --find-renames --numstat`, with the notes `refs/notes/ai` when they exist. A rename is not a creation: the file keeps its history and its creator. |
 | Identity | The author's e-mail after `.mailmap`, lower-cased. Two e-mails of one person are merged only by `.mailmap` or by the team file. |
 | Team | The people listed in `--team` (section 1.1). Without it: every human author with at least one human change in the 365 days before `T`. |
