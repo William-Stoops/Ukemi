@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The report's area layer: `BuildReport` now assigns the modules to areas and, for each,
+  gives its figures, fixes, continuity, entry points, outside services, signals and status,
+  the riskiest first, with the architecture map's graph. Entry points include the targets of
+  `[project.scripts]` in the repository's `pyproject.toml`.
+
 - The layout of the architecture map (knowledge-model.md, 12.10): entry areas in the first
   column, each other area as far right as its longest chain of imports, at most 3 inner
   columns, a cycle in one column, outside services last; rows by the barycentre of the
