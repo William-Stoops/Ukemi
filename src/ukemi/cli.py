@@ -30,6 +30,7 @@ from ukemi import __version__, _logging
 from ukemi.adapters.age_crypto import AgeCrypto
 from ukemi.adapters.docker_sandbox import DockerSandbox
 from ukemi.adapters.git_cli import GitCli
+from ukemi.adapters.git_history import GitHistory
 from ukemi.adapters.gitleaks import GitleaksScanner
 from ukemi.adapters.host_tools import LocalHostTools
 from ukemi.adapters.jsonl_store import JsonlStore
@@ -66,6 +67,9 @@ from ukemi.application.local_cycle import (
 )
 from ukemi.application.publish import DRILL_SLOT_MINUTES, ExercisePage, PublishExercise
 from ukemi.application.record import RecordResult
+from ukemi.application.report import BuildReport, ReportRequest, ReportSettings, drill_attempts
+from ukemi.application.report_page import render_page
+from ukemi.application.report_view import percent
 from ukemi.application.run_report import RunReportBuilder
 from ukemi.application.start import LOGIN, StartAttempt
 from ukemi.application.validate import ValidateCandidate
@@ -81,6 +85,7 @@ from ukemi.domain.errors import (
     UkemiError,
 )
 from ukemi.domain.models import Difficulty, ExerciseType, VerdictOutcome
+from ukemi.domain.team import parse_team
 from ukemi.ports.host import ToolStatus
 
 if TYPE_CHECKING:
@@ -91,6 +96,7 @@ if TYPE_CHECKING:
     from ukemi.application.local_cycle import TryResult
     from ukemi.contracts.exercise import ExerciseFile
     from ukemi.contracts.records import ResultRecord
+    from ukemi.domain.measurement import Attempt
     from ukemi.ports.llm import Llm
     from ukemi.ports.sandbox import Sandbox
 
@@ -1273,6 +1279,67 @@ def _print_drill_verdict(record: ResultRecord, max_attempts: int) -> None:
         f"{record.outcome}{f' ({record.reason})' if record.reason else ''}, hidden tests "
         f"{record.hidden_passed}/{record.hidden_total}, regressions {record.regressions}"
     )
+
+
+@app.command()
+def report(
+    repo: RepoArg = Path(),
+    *,
+    out: Annotated[Path, typer.Option(help="The HTML file to write.")] = Path("report.html"),
+    drills: Annotated[
+        list[Path] | None,
+        typer.Option(help="A drill directory made by `ukemi drill new`; repeat for several."),
+    ] = None,
+    team: Annotated[
+        Path | None,
+        typer.Option(
+            help="The team: one person per line, the e-mails and names they commit under."
+        ),
+    ] = None,
+    config: ConfigOpt = None,
+) -> None:
+    """Write one HTML page: which modules the current team still knows (knowledge-model.md).
+
+    Estimated from git history, measured by drills when given; the page shows counts only.
+    """
+    with _errors_to_exit_codes(), _work_root(keep=False) as work:
+        root = repo.resolve()
+        members = parse_team(team.read_text(encoding="utf-8")) if team is not None else None
+        attempts = tuple(a for directory in drills or () for a in _drill_attempts(directory, work))
+        request = ReportRequest(
+            root, root.name, _report_settings(root, config), members, attempts, SystemClock().now()
+        )
+        built = BuildReport(GitHistory()).execute(request)
+        out.write_text(render_page(built, __version__), encoding="utf-8")
+        known = percent(built.share)
+        typer.echo(
+            f"wrote {out}: {len(built.assessments)} modules, {known}% of the code well known"
+        )
+        if built.unknown_co_authors:
+            # Named here for the person who runs the command, never on the page.
+            typer.echo(
+                "Co-authored-by trailers that name no known agent; their commits count as "
+                "their authors' own (add an agent to known_agents in .ukemi.yml):"
+            )
+            for value in built.unknown_co_authors:
+                typer.echo(f"  {value}")
+
+
+def _report_settings(repo: Path, config: Path | None) -> ReportSettings:
+    """The configuration's settings, or the defaults for a repository without one."""
+    if config is None and not (repo / CONFIG_FILE_NAME).exists():
+        return ReportSettings()
+    return ReportSettings.from_config(_config_for(repo, config))
+
+
+def _drill_attempts(directory: Path, work: Path) -> tuple[Attempt, ...]:
+    """The attempts one drill directory contributes to the measurement."""
+    drill, saved = _open_drill(directory, work, unsafe=False)
+    exercise = drill.exercise(saved.exercise_id)
+    timelines = drill.timelines(
+        exercise.id, bytes.fromhex(saved.salt), exclude={saved.self_test_login}
+    )
+    return drill_attempts(exercise, timelines)
 
 
 def main() -> None:

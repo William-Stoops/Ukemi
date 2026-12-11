@@ -8,6 +8,18 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `ukemi report REPO [--drills DIR ...] [--team FILE] --out report.html`: one HTML page, in
+  English, that says which modules the current team still knows (docs/report-design.md). A
+  title that gives the conclusion; a squarified treemap of the modules with an ordinal ink
+  ramp, hatched where only git speaks and bordered where the path is critical, with tooltips
+  and keyboard navigation; the five modules to look at first with their reasons; the drills
+  by module; the share of well-known code month by month; every module in a folded table.
+  The file makes no network request: its Content Security Policy pins its only style and
+  script by hash, and the font, Atkinson Hyperlegible Next (OFL), is embedded. A test holds
+  the page to the design's list of what it must never contain, and checks that no author or
+  drill login appears in it. `Co-authored-by` trailers that name no known agent are counted
+  on the page and listed by the command, so that `known_agents` can be completed.
+
 - The assembly of `ukemi report`: the modules of a repository (as `ukemi analyze` picks them,
   or without a configuration every Python file but tests, scripts and docs), the model run
   today with importance (critical paths, fan-in, churn) and on the same day of each of the
