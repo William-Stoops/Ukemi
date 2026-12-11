@@ -108,6 +108,13 @@ def test_p4_to_p7_render_and_have_the_spec_settings():
     )
     assert "R6 no leak" in p6.system
     assert "R7 no hint" in p6.system
+    # Drills run without an assistant (hypothesis A): R5 sizes the work done by hand.
+    words = " ".join(p6.system.split())
+    assert (
+        "R5 size: is it doable in about 30 minutes by a Python developer who knows this code "
+        "base, without any AI tool, while still requiring an understanding of the module?"
+    ) in words
+    assert "using AI tools" not in words
     p7 = render("P7", context="c", nonce=NONCE, ticket="# Ticket body", sources=["src"])
     assert p7.user == "# Ticket body"
     assert "hidden" not in p7.user.lower()

@@ -38,7 +38,9 @@ cost by more than 20% (spec 9.5).
   (a fresh context).
 - v2 (2026-12-11): adds R7 no hint, scored before the verdict: 1 when the ticket names the file,
   module or internal code to change, or describes the approach, which C10 then rejects (Q-34).
-  Output model `ReviewV2`; v1 keeps `Review`. Not validated on the golden set either.
+  R5 sizes the exercise for a developer who knows the code base, without any AI tool, as the
+  drills run (hypothesis A); it said "using AI tools". Output model `ReviewV2`; v1 keeps
+  `Review`. Not validated on the golden set either.
 
 ## P7 blind_solve
 

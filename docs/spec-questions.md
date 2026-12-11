@@ -578,6 +578,9 @@ part of the interface, and nothing more about where it lives.
   or internal code to change or describes the approach, 2 when it only narrows down the area or
   the approach, 3 when it gives the need and the public interface only. The rule of 9.4 is
   unchanged (every criterion at least 2), so a ticket scored 1 is rejected (check C10).
+- P6 v2 also sizes R5 for a Python developer who knows the code base, "without any AI tool",
+  because the drills run without an assistant (hypothesis A); 9.4 and P6 v1 say "using AI
+  tools". `bench/rubric.md` keeps the wording of 9.4 for R5 until this is decided.
 - `bench/rubric.md`, the human version of the rubric, gains R7, so that P6 can still be compared
   with human reviewers (H1).
 - The gate of 9.5 could not be applied: the golden set does not exist yet. The new versions were
@@ -588,6 +591,8 @@ the need, the expected behaviour and the public interface the hidden tests call 
 parameters, return values, exceptions; the import path of a public name the code does not define
 yet), acceptance criteria and constraints; it never names the module or internal code to change,
 nor the approach". In 9.4, add "R7 | No hint | Does the ticket leave the developer to find where
-and how to change the code? The public interface the tests call is not a hint." In 9.5, state
+and how to change the code? The public interface the tests call is not a hint.", and make R5
+"Is it doable in the target time by a Python developer who knows the code base, without any AI
+tool, while still requiring an understanding of the module?", in `bench/rubric.md` too. In 9.5, state
 that until the golden set exists, a new prompt version is compared with the previous one on at
 least three generations of a bench repository, read by a human.
