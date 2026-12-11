@@ -106,39 +106,55 @@ def test_agent_changes_are_nobody_s_and_count_against_everyone():
     )  # AC = 2, both agent changes, one of them her own commit
 
 
-def test_the_estimate_counts_team_authors_who_still_remember():
+def test_the_estimate_comes_from_the_team_s_authors():
     # 8 changes: carol created it (DOA 3.888), bob made 6 on 6 days (3.924), alice 1 (2.790).
     commits = [commit(400, "carol", create("m.py")), commit(20, "alice", edit("m.py"))]
     commits += [commit(days, "bob", edit("m.py")) for days in range(15, 9, -1)]
     history = module_histories(commits, ["m.py"], AGENTS, by_email)["m.py"]
     assert authors(history, PARAMS) == {"bob@x.io", "carol@x.io"}
-    fragile = estimate(history, {"alice@x.io", "bob@x.io"}, NOW, PARAMS)
-    assert (fragile.state, fragile.knowers, fragile.fading) == (State.FRAGILE, 1, 0)
-    assert fragile.last_team_change == day(10)
-    later = estimate(history, {"bob@x.io"}, NOW + timedelta(days=365), PARAMS)
-    assert (later.state, later.knowers, later.fading) == (State.BARELY_KNOWN, 0, 1)
-    for team in ({"alice@x.io"}, {"carol@x.io"}):  # not an author; an author who forgot
-        gone = estimate(history, team, NOW, PARAMS)
-        assert (gone.state, gone.knowers, gone.fading) == (State.NOBODY_KNOWS, 0, 0)
+    both = estimate(history, {"bob@x.io", "carol@x.io"}, NOW, PARAMS)
+    assert (both.state, both.knowers, both.remembering) == (State.FRAGILE, 2, 1)  # carol forgot
+    one = estimate(history, {"alice@x.io", "bob@x.io"}, NOW, PARAMS)
+    assert (one.state, one.knowers, one.last_team_change) == (State.FRAGILE, 1, day(10))
+    changed = estimate(history, {"alice@x.io"}, NOW, PARAMS)  # on the team, not an author
+    assert (changed.state, changed.knowers) == (State.BARELY_KNOWN, 0)
+    stranger = estimate(history, {"dan@x.io"}, NOW, PARAMS)
+    assert (stranger.state, stranger.knowers, stranger.last_team_change) == (
+        State.NOBODY_KNOWS,
+        0,
+        None,
+    )
 
 
-def test_two_people_who_remember_make_a_module_well_known():
-    # Alice created it and changed it once (DOA 4.274), bob changed it 3 times (3.432).
-    commits = [commit(30, "alice", create("m.py")), commit(5, "alice", edit("m.py"))]
-    commits += [commit(days, "bob", edit("m.py")) for days in (20, 15, 10)]
-    commits.sort(key=lambda c: c.authored_at)
+def test_an_author_on_the_team_keeps_a_module_fragile_however_long_ago():
+    # Only a drill can measure that nobody knows: git cannot tell that an author forgot it all.
+    commits = [commit(730, "alice", create("m.py")), commit(729, "alice", edit("m.py"))]
     history = module_histories(commits, ["m.py"], AGENTS, by_email)["m.py"]
-    known = estimate(history, {"alice@x.io", "bob@x.io"}, NOW, PARAMS)
-    assert (known.state, known.knowers) == (State.WELL_KNOWN, 2)
+    alone = estimate(history, {"alice@x.io"}, NOW, PARAMS)
+    assert (alone.state, alone.knowers, alone.remembering) == (State.FRAGILE, 1, 0)
+
+
+def test_forgetting_lowers_a_well_known_module_by_one_step_at_most():
+    commits = [commit(800, "alice", create("m.py")), commit(790, "alice", edit("m.py"))]
+    commits += [commit(days, "bob", edit("m.py")) for days in (780, 770, 760)]
+    history = module_histories(commits, ["m.py"], AGENTS, by_email)["m.py"]
+    team = {"alice@x.io", "bob@x.io"}
+    assert estimate(history, team, day(750), PARAMS).state is State.WELL_KNOWN  # 40 and 10 days
+    forgotten = estimate(history, team, NOW, PARAMS)
+    assert (forgotten.state, forgotten.knowers, forgotten.remembering) == (State.FRAGILE, 2, 0)
 
 
 @given(st.lists(st.tuples(st.integers(0, 400), st.sampled_from("abcd")), min_size=1, max_size=30))
-def test_the_bus_factor_never_exceeds_the_team_s_authors(changes):
+def test_the_bus_factor_counts_the_team_s_authors_and_never_hides_one(changes):
     commits = [commit(400, "a", create("m.py"))] + [commit(d, w, edit("m.py")) for d, w in changes]
     commits.sort(key=lambda c: c.authored_at)
     history = module_histories(commits, ["m.py"], AGENTS, by_email)["m.py"]
     team = {"a@x.io", "b@x.io"}
-    assert estimate(history, team, NOW, PARAMS).knowers <= len(authors(history, PARAMS) & team)
+    estimated = estimate(history, team, NOW, PARAMS)
+    assert estimated.knowers == len(authors(history, PARAMS) & team)
+    assert estimated.remembering <= estimated.knowers
+    if estimated.knowers:
+        assert estimated.state in {State.WELL_KNOWN, State.FRAGILE}
 
 
 def test_the_default_team_is_who_changed_code_in_the_last_year_by_hand():

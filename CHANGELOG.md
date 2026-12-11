@@ -11,7 +11,8 @@ All notable changes to this project are documented here. The format follows
 - The knowledge model of `ukemi report` (knowledge-model.md, sections 3 to 8), as pure domain
   code: the degree of authorship on human changes with renames followed, a retention that
   halves every 45 days and more slowly with repeated changes, the bus factor among the current
-  team and the estimated state; drill pass rates that fade the same way, shown from 3
+  team and the estimated state, which forgetting lowers by one step at most and never below
+  fragile while an author is on the team; drill pass rates that fade the same way, shown from 3
   participants, counting each person's best attempt in their latest exercise; importance,
   the measured state prevailing over the estimate, the five modules to look at first, the share
   of well-known code and the twelve monthly sample dates.

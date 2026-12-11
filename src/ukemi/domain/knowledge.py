@@ -44,7 +44,6 @@ class ModelParams:
     author_share: float = 0.75
     author_minimum: float = 3.293
     knows: float = 0.5
-    fading: float = 0.1
     churn_days: int = 90
     team_days: int = 365
     min_group: int = 3
@@ -76,8 +75,8 @@ class Estimate:
     """The estimated state of a module, with the counts the report may show."""
 
     state: State
-    knowers: int  # the bus factor
-    fading: int
+    knowers: int  # the bus factor: the module's authors who are on the team
+    remembering: int  # those of them whose retention is at least ``knows``
     last_team_change: datetime | None
 
 
@@ -204,20 +203,26 @@ def recent_people(
 def estimate(
     history: ModuleHistory, team: Collection[str], now: datetime, params: ModelParams
 ) -> Estimate:
-    """The estimated state of a module, from its authors on the team and what they retain."""
-    knowers = fading = 0
-    for who in authors(history, params).intersection(team):
-        kept = retention(history.people[who], now, params)
-        knowers += kept >= params.knows
-        fading += params.fading <= kept < params.knows
-    if knowers >= WELL_KNOWN_KNOWERS:
-        state = State.WELL_KNOWN
-    elif knowers == 1:
+    """The estimated state of a module (knowledge-model.md, 3.3).
+
+    The team's authors set the state; forgetting lowers it by one step at most, and never
+    while a single author remains: git cannot tell that an author has forgotten everything,
+    only a drill can measure that nobody knows.
+    """
+    team_authors = authors(history, params).intersection(team)
+    remembering = sum(
+        1 for who in team_authors if retention(history.people[who], now, params) >= params.knows
+    )
+    if len(team_authors) >= WELL_KNOWN_KNOWERS:
+        state = State.WELL_KNOWN if remembering >= WELL_KNOWN_KNOWERS else State.FRAGILE
+    elif team_authors:
         state = State.FRAGILE
+    elif any(who in team for who in history.people):
+        state = State.BARELY_KNOWN  # changed by the team, but written by none of it
     else:
-        state = State.BARELY_KNOWN if fading else State.NOBODY_KNOWS
+        state = State.NOBODY_KNOWS
     team_changes = [c.last for who, c in history.people.items() if who in team]
-    return Estimate(state, knowers, fading, max(team_changes, default=None))
+    return Estimate(state, len(team_authors), remembering, max(team_changes, default=None))
 
 
 def churn(history: ModuleHistory, now: datetime, params: ModelParams) -> int:

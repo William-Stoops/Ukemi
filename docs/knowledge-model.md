@@ -61,12 +61,13 @@ change is human or agent, decided in this order:
 **Known agents** are the `known_agents` of `.ukemi.yml`, which the analysis already uses
 (by default Claude, Copilot, Cursor, Codex and Devin): a trailer or an author names one when
 the name appears, case-insensitively, in the trailer's value or in the author's name and
-e-mail (`Claude <noreply@anthropic.com>` names Claude). The list is to check against each
-vendor's current commit format (Q-35).
+e-mail (`Claude <noreply@anthropic.com>` names Claude). The list stays configurable, and the
+command names, in its own output and never in the page, the `Co-authored-by` identities that
+match no known agent and therefore count as people, so that a missing agent can be added.
 
-**Agent Trace.** The Agent Trace format (records in `.agent-trace/`) is not read yet: its
-specification could not be read from the primary source while this page was written. It is
-added once the specification is checked (Q-35).
+**Agent Trace.** Agent Trace v0.1.0 does not fix where traces are stored: they are read only
+where they are found, never searched for. The reader is added once the record's fields are
+checked against the specification.
 
 An agent change is nobody's knowledge, not even the knowledge of the person who committed it: it
 counts only as a change by someone else (section 3.1, `AC`).
@@ -118,27 +119,33 @@ R(d, f, T) = 2 ^ ( −(T − t_last) / h )        h = H · (1 + ln n)
 | 5 | 117 days | 0.84 | 0.59 | 0.35 |
 | 10 | 149 days | 0.87 | 0.66 | 0.43 |
 
-The form follows Krüger et al. (ICSE 2018): an exponential forgetting curve fits developers who
-edited a file once, and repeated edits on different days go with higher familiarity. The
-half-life of 45 days and the logarithm, which gives each further day of changes a smaller gain,
-are Ukemi's parameters, not values from the paper (section 10): drills are there to calibrate
-them.
+The half-life comes from Krüger et al. (ICSE 2018): their fit of Ebbinghaus' curve,
+`R = e^(−t/S)`, has a memory strength `S` of 65 days, that is a half-life `S · ln 2` of 45 days.
+The curve holds only when edits are ignored; repeated edits, and the share of a file's code a
+developer wrote, keep familiarity up. The logarithm, which gives each further day of changes a
+smaller gain, is Ukemi's way of taking repetition into account; ownership is taken into account
+by the degree of authorship itself (3.1). Drills are there to calibrate both.
 
 ### 3.3 Who knows a module, by estimate
 
-A team member `d` **knows** `f` when `d` is an author of `f` and `R(d, f, T) ≥ 0.5`, and is
-**fading** on `f` when `d` is an author and `0.1 ≤ R(d, f, T) < 0.5`.
+The **bus factor** of `f` is the number of team members who are authors of `f`. For a module of
+one file, this is the truck factor of Avelino et al. restricted to the current team: removing
+every one of them leaves the file without an author. An author on the team **remembers** `f`
+when `R(d, f, T) ≥ 0.5`, within one half-life of their last change for a single change.
 
-The **bus factor** of `f` is the number of team members who know it. For a module of one file,
-this is the truck factor of Avelino et al. restricted to the current team and to those who still
-remember: removing every one of them leaves the file without an author.
+The team's authors set the state; forgetting lowers it by one step at most, and never below
+fragile while an author is on the team. Git cannot tell that an author has forgotten everything:
+only drills can measure that nobody knows a module that someone on the team wrote.
 
 | Estimated state | Condition |
 |---|---|
-| well known | bus factor ≥ 2 |
-| fragile | bus factor = 1 |
-| barely known | bus factor = 0, and at least one team member fading on `f` |
-| nobody knows | otherwise |
+| well known | 2 or more team authors, at least 2 of whom remember |
+| fragile | 2 or more team authors, fewer than 2 of whom remember; or 1 team author, however long ago |
+| barely known | no team author, but people on the team changed it |
+| nobody knows | no team author, and nobody on the team changed it |
+
+A module written by a current team member and unchanged for two years is therefore fragile, not
+nobody knows.
 
 ## 4. The measurement from drills
 
@@ -234,10 +241,10 @@ where lines are counted in the tree of the last commit before `T_k`.
 
 | Parameter | Value | Status |
 |---|---|---|
-| `DOA` coefficients and author thresholds | as in 3.1 | From Avelino et al. 2016 and their Linux kernel study (2017). The structure, the intercept 3.293, the definitions of `FA`, `DL`, `AC` and the normalised threshold 0.75 are confirmed by several sources; the coefficients 1.098, 0.164, 0.321 and the absolute threshold 3.293 are to check against the paper's own text (Q-35). |
-| Half-life `H` | 45 days | Ukemi's parameter, attributed to Krüger et al. 2018 by the product owner. Not checked against the paper's figures, which could not be read here; the paper's own measure is self-reported familiarity from 60 developers (Q-35). |
-| Repetition `1 + ln n` | | Ukemi's choice, consistent with the paper's finding that repeated edits on different days go with higher familiarity. |
-| Knows / fading | `R ≥ 0.5` / `R ≥ 0.1` | Ukemi's thresholds: within one half-life; under 0.1 after about 150 days for a single change. |
+| `DOA` coefficients and author thresholds | as in 3.1 | Confirmed in Avelino et al., ICPC 2016 by the product owner: 3.293, 1.098 for `FA`, 0.164 for `DL`, 0.321 on `ln(1 + AC)`; normalised above 0.75 and absolute at least 3.293. Signs: `+DL`, `−ln(1 + AC)`, as the model reads (own deliveries add, others' changes dilute). |
+| Half-life `H` | 45 days | Krüger et al., ICSE 2018: memory strength of 65 days, a half-life of 45; measured by self-reported familiarity of 60 developers, and valid when edits are ignored. |
+| Repetition `1 + ln n` | | Ukemi's choice, consistent with the paper's finding that repeated edits keep familiarity up. |
+| Remembers | `R ≥ 0.5` | Ukemi's threshold: within one half-life. It only separates well known from fragile (3.3). |
 | Measured thresholds | 0.75 / 0.5 | Ukemi's thresholds. |
 | Minimum group | 3 | `privacy.min_group_size` (spec 6.4). |
 | Churn window, default team window | 90 days, 365 days | Ukemi's choices. |
