@@ -93,8 +93,11 @@ class GenerateInjectedBug:
         iso_year: int,
         iso_week: int,
         report: RunReportBuilder,
+        nonce: str,
     ) -> ExerciseBundle:
         """Screen mutants of the chosen module, then validate survivors in the sandbox.
+
+        ``nonce``, drawn at random for this generation, makes its exercise id unique.
 
         Raises:
             GenerationFailedError: No module was drawn, or no mutant survived screening and
@@ -103,7 +106,7 @@ class GenerateInjectedBug:
         chosen = analysis.chosen
         if chosen is None:
             raise GenerationFailedError("select", "no eligible module")
-        exercise_id = selection.exercise_id(analysis.seed, chosen.path, iso_year, iso_week)
+        exercise_id = selection.exercise_id(analysis.seed, chosen.path, iso_year, iso_week, nonce)
         mutants, screened = self._screen(analysis, config, chosen, report)
         if not mutants:
             raise GenerationFailedError("mutate", _no_mutant_reason(chosen.path, screened))

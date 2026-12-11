@@ -132,7 +132,12 @@ def derived_seed(seed: str, purpose: str) -> int:
     return seed_int(f"{seed}|{purpose}")
 
 
-def exercise_id(seed: str, module_path: str, iso_year: int, iso_week: int) -> str:
-    """Return ``<ISO year>-W<ISO week>-<first 4 hex of sha256(seed + module path)>``."""
-    digest = hashlib.sha256((seed + module_path).encode()).hexdigest()
+def exercise_id(seed: str, module_path: str, iso_year: int, iso_week: int, nonce: str) -> str:
+    """Return ``<ISO year>-W<ISO week>-<first 4 hex of sha256(seed + module path + nonce)>``.
+
+    ``nonce`` is drawn at random for each generation (Q-33): the seed and the module alone
+    gave two exercises of one repository, week and draw the same id, and an answer to the
+    first could then be judged against the second.
+    """
+    digest = hashlib.sha256((seed + module_path + nonce).encode()).hexdigest()
     return f"{iso_year}-W{iso_week:02d}-{digest[:4]}"

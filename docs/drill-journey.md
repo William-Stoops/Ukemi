@@ -250,6 +250,7 @@ followed, when it was not the last attempt, by "Tu recevras le verdict. S'il n'e
 l'exercice est terminé pour toi."
 
 The answer file holds `fix.patch` (the sources only), and `answer.json`: the exercise, the
+commit of the file received (a drill judges only answers from the files it sent), the
 login, when the clock started (read from the reflog of `refs/ukemi/start`), when the answer was written, whether
 it is the last attempt or an abandonment, and the survey.
 

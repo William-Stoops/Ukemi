@@ -7,8 +7,10 @@ bundle itself (``templates/drill_exercise.sh.j2``, version 2). Either way it hol
 ``answer.json``: which exercise and participant it is for, when the bundle was cloned (read
 from git's reflog) and when the answer was written. Version 2 adds whether it is the last
 attempt or an abandonment, and with either the end survey (spec 15.2, step 5, and the question
-on assistants of the pre-registration). Ukemi judges that file as it is, so reading it is a
-boundary: exactly two members, bounded sizes, a strict model.
+on assistants of the pre-registration). Version 3 adds ``base``, the commit the file sent
+carried, so that an answer cannot be judged by a drill that did not send it (Q-33). Ukemi
+judges that file as it is, so reading it is a boundary: exactly two members, bounded sizes, a
+strict model.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ PATCH_FILE: Final = "fix.patch"
 # Declared sizes are what zipfile lets a member decompress to, so these bound a zip bomb too.
 _LIMITS: Final = {ANSWER_JSON: 8 * 1024, PATCH_FILE: 5 * 1024 * 1024}
 COMMENT_CHARS: Final = 1_000
+_NAMES_ITS_COMMIT: Final = 3  # the first version of answer.json with ``base``
 
 
 def script_name(login: str) -> str:
@@ -62,8 +65,9 @@ class _AnswerJson(BaseModel):
     # The login pattern looks ahead, which pydantic's default regex engine does not support.
     model_config = ConfigDict(extra="forbid", frozen=True, regex_engine="python-re")
 
-    version: Literal[1, 2]
+    version: Literal[1, 2, 3]
     exercise_id: str = Field(min_length=1, max_length=64)
+    base: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}([0-9a-f]{24})?$")
     login: str = Field(pattern=LOGIN.pattern)
     opened_at: AwareDatetime
     submitted_at: AwareDatetime
@@ -88,7 +92,8 @@ class Answer:
     """What a participant handed in: the patch and the times their own clock gave.
 
     ``last`` and ``abandoned`` come with the survey: the participant stops there, which is when
-    the pre-registration counts the exercise as finished.
+    the pre-registration counts the exercise as finished. ``base`` is the commit of the file
+    they were sent, when their script names it.
     """
 
     exercise_id: str
@@ -99,6 +104,7 @@ class Answer:
     last: bool = False
     abandoned: bool = False
     survey: Survey | None = None
+    base: str | None = None
 
 
 def read_answer(data: bytes) -> Answer:
@@ -129,10 +135,7 @@ def read_answer(data: bytes) -> Answer:
         raise ConfigError(f"answer.json is invalid: {err.error_count()} errors") from err
     except UnicodeDecodeError as err:
         raise ConfigError("fix.patch is not UTF-8 text") from err
-    if (meta.last or meta.abandoned) != (meta.survey is not None):
-        raise ConfigError("answer.json: a survey comes with the last attempt, and only then")
-    if meta.abandoned != (not patch.strip()):
-        raise ConfigError("answer.json: only an abandonment comes without a patch")
+    _check_consistent(meta, patch)
     survey = None
     if meta.survey is not None:
         fields = meta.survey.model_dump()
@@ -146,4 +149,14 @@ def read_answer(data: bytes) -> Answer:
         last=meta.last or meta.abandoned,
         abandoned=meta.abandoned,
         survey=survey,
+        base=meta.base,
     )
+
+
+def _check_consistent(meta: _AnswerJson, patch: str) -> None:
+    if (meta.version == _NAMES_ITS_COMMIT) != (meta.base is not None):
+        raise ConfigError("answer.json: version 3, and only it, names the commit it was sent")
+    if (meta.last or meta.abandoned) != (meta.survey is not None):
+        raise ConfigError("answer.json: a survey comes with the last attempt, and only then")
+    if meta.abandoned != (not patch.strip()):
+        raise ConfigError("answer.json: only an abandonment comes without a patch")

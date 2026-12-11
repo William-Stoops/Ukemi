@@ -255,8 +255,9 @@ hand_in() {
         exit 1
     fi
     submitted=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-    answer=$(printf '{"version": 2, "exercise_id": "%s", "login": "%s", "opened_at": "%s", "submitted_at": "%s", "last": %s, "abandoned": %s, "survey": %s}\n' \
-        "$EXERCISE" "$LOGIN" "$opened" "$submitted" "$LAST" "$ABANDONED" "$SURVEY" |
+    given=$(git -C "$DIR" rev-parse "$BASE")
+    answer=$(printf '{"version": 3, "exercise_id": "%s", "base": "%s", "login": "%s", "opened_at": "%s", "submitted_at": "%s", "last": %s, "abandoned": %s, "survey": %s}\n' \
+        "$EXERCISE" "$given" "$LOGIN" "$opened" "$submitted" "$LAST" "$ABANDONED" "$SURVEY" |
         git -C "$DIR" hash-object -w --stdin)
     tree=$(printf '100644 blob %s\tanswer.json\n100644 blob %s\tfix.patch\n' "$answer" "$patch" |
         git -C "$DIR" mktree)

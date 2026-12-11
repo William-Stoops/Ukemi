@@ -13,6 +13,7 @@ from tests.integration.test_judge import CONFIG
 from ukemi.application.drill import embed_payload
 from ukemi.application.drill_answer import read_answer
 from ukemi.application.publish import ExercisePage
+from ukemi.domain.errors import ConfigError
 from ukemi.domain.models import VerdictOutcome
 
 pytestmark = pytest.mark.git
@@ -186,6 +187,27 @@ def test_without_an_answer_the_clock_does_not_start(drill, received):
     assert not (home / "exercice/EXERCISE.md").exists()
     early = run(["sh"], home, "rendre")
     assert "Tu n'as pas encore commencé" in early.stdout
+
+
+@slow
+def test_an_answer_is_judged_only_by_the_drill_that_sent_its_file(drill, received, tmp_path):
+    # Two drills whose exercises share an id, as two generations of one draw did before Q-33.
+    use_case, keys, _ = drill
+    (tmp_path / "other").mkdir()
+    installs = CONFIG.model_copy(update={"install": "python -c pass"})
+    other, other_keys, other_clock = make_drill(tmp_path / "other", installs, ExercisePage.PILOT)
+    other_clock.value = datetime.now(UTC)
+    other.exercise_script(EXERCISE, "carol", tmp_path / "other" / "envoyer")
+    home = received("carol")
+    run(["sh"], home, answers="o\n")
+    write_code(home, 2)
+    run(["sh"], home, "rendre", answers="n\n")
+    answer = answer_of(home)
+    assert answer.exercise_id == EXERCISE
+    with pytest.raises(ConfigError, match="a file this drill did not send carol"):
+        other.hand_in(EXERCISE, answer, other_keys.secret, SALT, "a" * 64)
+    assert other.judged_answers(EXERCISE) == frozenset()
+    assert use_case.hand_in(EXERCISE, answer, keys.secret, SALT, "a" * 64).judged
 
 
 @slow
