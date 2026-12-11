@@ -59,6 +59,7 @@ from ukemi.application.generate_change import (
 from ukemi.application.init import detect, provider_value
 from ukemi.application.init import render as render_config
 from ukemi.application.judge import EvaluateSubmission
+from ukemi.application.layout import detect_sources
 from ukemi.application.local_cycle import (
     ExerciseGenerator,
     LocalCycleUseCases,
@@ -1306,9 +1307,10 @@ def report(
         root = repo.resolve()
         members = parse_team(team.read_text(encoding="utf-8")) if team is not None else None
         attempts = tuple(a for directory in drills or () for a in _drill_attempts(directory, work))
-        request = ReportRequest(
-            root, root.name, _report_settings(root, config), members, attempts, SystemClock().now()
-        )
+        settings, taken = _report_settings(root, config)
+        if taken is not None:
+            typer.echo(taken)
+        request = ReportRequest(root, root.name, settings, members, attempts, SystemClock().now())
         built = BuildReport(GitHistory()).execute(request)
         out.write_text(render_page(built, __version__), encoding="utf-8")
         known = percent(built.share)
@@ -1325,11 +1327,20 @@ def report(
                 typer.echo(f"  {value}")
 
 
-def _report_settings(repo: Path, config: Path | None) -> ReportSettings:
-    """The configuration's settings, or the defaults for a repository without one."""
-    if config is None and not (repo / CONFIG_FILE_NAME).exists():
-        return ReportSettings()
-    return ReportSettings.from_config(_config_for(repo, config))
+def _report_settings(repo: Path, config: Path | None) -> tuple[ReportSettings, str | None]:
+    """The configuration's settings; without one, the layout `ukemi init` would find.
+
+    The second value says, for a repository without configuration, which sources were taken.
+    """
+    if config is not None or (repo / CONFIG_FILE_NAME).exists():
+        return ReportSettings.from_config(_config_for(repo, config)), None
+    try:
+        found = detect_sources(repo)
+    except ConfigError:
+        return ReportSettings(), f"sources: . (no layout found, no {CONFIG_FILE_NAME})"
+    sources = (found.value,) if isinstance(found.value, str) else found.value
+    line = f"sources: {', '.join(sources)} ({found.source}, no {CONFIG_FILE_NAME})"
+    return ReportSettings(sources=sources), line
 
 
 def _drill_attempts(directory: Path, work: Path) -> tuple[Attempt, ...]:

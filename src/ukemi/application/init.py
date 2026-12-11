@@ -15,16 +15,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
 from ukemi.ai_catalog import catalog
+from ukemi.application.layout import Found, detect_sources
 from ukemi.config import SUPPORTED_PYTHON
 from ukemi.domain.errors import ConfigError
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Directories at the root that hold no product code.
-_NOT_SOURCES: Final = frozenset(
-    {"tests", "test", "docs", "doc", "examples", "scripts", "benchmarks", "bench", "build", "dist"}
-)
 _TEST_EXTRAS: Final = ("test", "tests", "testing", "dev")
 _REQUIREMENTS: Final = (
     "requirements-test.txt",
@@ -35,14 +32,6 @@ _REQUIREMENTS: Final = (
 _PLAIN: Final = re.compile(r"[A-Za-z_/-][A-Za-z0-9_./-]*")
 _YAML_WORDS: Final = frozenset({"true", "false", "yes", "no", "on", "off", "null", "y", "n"})
 _CLAUSE: Final = re.compile(r"^\s*(~=|==|!=|<=|>=|<|>)\s*(\d+)(?:\.(\d+|\*))?(?:\.(\d+|\*))?\s*$")
-
-
-@dataclass(frozen=True, slots=True)
-class Found:
-    """One detected value and where it came from."""
-
-    value: str | tuple[str, ...]
-    source: str
 
 
 @dataclass(frozen=True, slots=True)
@@ -64,7 +53,7 @@ def detect(repo: Path, running_python: str) -> Detected:
     project = _pyproject(repo)
     return Detected(
         python=_python(repo, project, running_python),
-        sources=_sources(repo),
+        sources=detect_sources(repo),
         tests=_tests(repo),
         install=_install(repo, project),
     )
@@ -182,23 +171,6 @@ def _clause(  # noqa: PLR0911 (one branch per operator)
     if op == "!=":  # only a whole minor, 3.11.*, rules a minor out
         return have != target or patch != "*"
     return have == target if patch is not None else have >= target and have[0] == major  # ~=
-
-
-def _sources(repo: Path) -> Found:
-    src = repo / "src"
-    if src.is_dir() and any(src.rglob("*.py")):
-        return Found(("src",), "the src layout")
-    packages = sorted(
-        path.name
-        for path in repo.iterdir()
-        if path.is_dir()
-        and not path.name.startswith(".")
-        and path.name not in _NOT_SOURCES
-        and (path / "__init__.py").is_file()
-    )
-    if not packages:
-        raise ConfigError("no src/ and no package at the root: set sources yourself")
-    return Found(tuple(packages), "the packages at the root")
 
 
 def _tests(repo: Path) -> Found:
