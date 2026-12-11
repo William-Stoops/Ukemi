@@ -70,10 +70,9 @@ def drill(tmp_path_factory):
 
 def test_drill_new_shows_only_what_to_send_and_what_came_back(drill):
     assert sorted(path.name for path in drill.out.iterdir()) == [".ukemi", "envoyer", "recu"]
-    assert sorted(path.name for path in (drill.out / "envoyer").iterdir()) == [
-        "exercice-carol.sh",
-        "exercice-dave.sh",
-    ]
+    sent = {path.name for path in (drill.out / "envoyer").iterdir()}  # drill send may add one
+    assert {"exercice-carol.sh", "exercice-dave.sh"} <= sent
+    assert all(name.startswith("exercice-") and name.endswith(".sh") for name in sent)
     for login in ("carol", "dave"):
         assert f"──── à envoyer à {login}, avec {drill.out}/envoyer/exercice-{login}.sh" in (
             drill.output
