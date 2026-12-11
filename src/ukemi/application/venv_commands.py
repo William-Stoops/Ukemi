@@ -1,6 +1,6 @@
 """The project's commands as a drill participant runs them, in the env the exercise script made.
 
-``exercice-<login>.sh`` installs the project in ``exercice/.venv`` before the clock starts, so
+``exercise-<login>.sh`` installs the project in ``exercise/.venv`` before the clock starts, so
 that the visible tests run at once; these turn the configuration's commands into the ones
 that use that env.
 """

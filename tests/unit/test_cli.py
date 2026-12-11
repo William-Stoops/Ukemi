@@ -244,7 +244,7 @@ def test_declared_times_need_each_other_and_a_time_zone():
 
 
 def test_an_answer_file_comes_alone(tmp_path):
-    answer = tmp_path / "carol-reponse.zip"
+    answer = tmp_path / "carol-answer.zip"
     answer.write_bytes(b"")
     args = ["drill", "submit", str(tmp_path), "--answer", str(answer), "--login", "carol"]
     result = runner.invoke(app, args)

@@ -182,7 +182,7 @@ export UKEMI_SANDBOX_BUILD_NETWORK=host UKEMI_SANDBOX_CA_BUNDLE=/path/to/ca-bund
 ### Run a drill: several participants, judged later
 
 A drill takes two commands, and each participant gets one file. The whole journey, with the
-exact text participants see (in French for the pilot), is in
+exact text participants see, is in
 [docs/drill-journey.md](docs/drill-journey.md).
 
 ```bash
@@ -190,15 +190,15 @@ ukemi drill new . --for alice,bob --out drill-1
 ```
 
 This generates one exercise, checks it against its own reference change, and writes
-`drill-1/envoyer/exercice-alice.sh` and `exercice-bob.sh`, each with a message to send with it.
+`drill-1/send/exercise-alice.sh` and `exercise-bob.sh`, each with a message to send with it.
 The file carries the exercise as a git bundle and needs sh, git and Python: the participant
-runs `sh exercice-alice.sh` when ready, which states the rule (45 minutes, no assistant), clones
-the exercise into `exercice/` and installs the project there before the clock starts, then
-asks "Prêt ?"; the yes starts the clock, shows the ticket and opens their editor; then
-`sh exercice-alice.sh rendre`, which asks whether it is the last attempt, asks the end survey
-when it is, and writes `alice-reponse.zip`, the one file they send back.
+runs `sh exercise-alice.sh` when ready, which states the rule (45 minutes, no assistant), clones
+the exercise into `exercise/` and installs the project there before the clock starts, then
+asks "Ready?"; the yes starts the clock, shows the ticket and opens their editor; then
+`sh exercise-alice.sh submit`, which asks whether it is the last attempt, asks the end survey
+when it is, and writes `alice-answer.zip`, the one file they send back.
 
-Save each answer received in `drill-1/recu/`, under any name, then:
+Save each answer received in `drill-1/received/`, under any name, then:
 
 ```bash
 ukemi drill judge drill-1
@@ -270,21 +270,21 @@ ukemi drill start drill-1 --login carol --bundle carol.bundle
 `carol.bundle` holds carol's branch and nothing else: no other participant's answer, the same
 commits and files as a clone from the forge. Next to it, `carol.md` tells her to clone it only
 when she is ready to start, since the clone starts her slot, and holds no part of the ticket;
-`carol-rendu.sh` hands in her answer. Send her the three files.
+`carol-submit.sh` hands in her answer. Send her the three files.
 
 When she is done she runs the script, which needs nothing but sh and git:
 
 ```bash
-sh carol-rendu.sh solve
+sh carol-submit.sh solve
 ```
 
 It stages her changes, writes the patch of the sources alone against the branch she was given
 (caches, build metadata and test edits are left out, and she is told), reads when she cloned
-the bundle from git's reflog, notes the time, and writes all of it to `carol-reponse.zip`. She
+the bundle from git's reflog, notes the time, and writes all of it to `carol-answer.zip`. She
 sends that one file, and it is judged as it is:
 
 ```bash
-ukemi drill submit drill-1 --answer carol-reponse.zip
+ukemi drill submit drill-1 --answer carol-answer.zip
 ```
 
 The forge's times are not hers: `drill start` ran before she cloned, and `drill submit` runs
@@ -300,9 +300,9 @@ works, with the times she gives: `--login carol --patch carol.patch --opened-at 
 | `ukemi init [REPO]` | Checks Docker, gitleaks and Python, writes a first `.ukemi.yml`; asks only the AI provider |
 | `ukemi analyze [REPO]` | Profiles the modules, draws the module of the week, writes `analysis.json` |
 | `ukemi try [REPO]` | Runs the whole cycle locally, without GitHub: an injected bug, or with `--type change_request` an AI-generated change request |
-| `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`envoyer/exercice-<login>.sh`); `--difficulty` draws again until that difficulty, up to `--max-draws` |
+| `ukemi drill new REPO --for A,B` | Generates one exercise and the file to send each participant (`send/exercise-<login>.sh`); `--difficulty` draws again until that difficulty, up to `--max-draws` |
 | `ukemi drill send OUT --for A` | Makes a participant's file now, for an exercise generated in advance; `--difficulty` refuses another difficulty |
-| `ukemi drill judge OUT` | Judges every answer in `OUT/recu` not judged yet, in hand-in order, with a message for each participant |
+| `ukemi drill judge OUT` | Judges every answer in `OUT/received` not judged yet, in hand-in order, with a message for each participant |
 | `ukemi drill start OUT --login L [--bundle F]` | Opens the exercise kept by `ukemi try --drill` for a participant, on the forge or as a git bundle |
 | `ukemi drill submit OUT --answer F` or `--login L --patch P` | Judges a participant's answer as their next attempt |
 | `ukemi drill status OUT` | When each participant opened the exercise and each submission was judged |

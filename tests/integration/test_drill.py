@@ -146,7 +146,7 @@ def test_the_exercise_page_explains_the_local_drill_without_assistant(drill, tmp
     assert "Switch off every AI assistant" in page
     assert "f should return 2" in page  # the ticket
     assert f"git diff origin/answer/{EXERCISE}/<your-login> > fix.patch" in page
-    assert "sh <your-login>-rendu.sh solve" in page  # from a bundle
+    assert "sh <your-login>-submit.sh solve" in page  # from a bundle
     assert "ukemi drill submit <drill> --login <your-login> --patch fix.patch" in page
     assert "/start" not in page
     assert "pull request" not in page
@@ -274,8 +274,8 @@ def test_the_script_hands_in_the_sources_and_both_times_in_one_zip(drill, tmp_pa
     use_case, keys, clock = drill
     clock.value = datetime.now(UTC)  # the script reads real clocks: git's reflog and date
     issued = use_case.bundle(EXERCISE, "carol", tmp_path / "carol.bundle")
-    assert issued.script == tmp_path / "carol-rendu.sh"
-    assert "sh carol-rendu.sh solve" in issued.instructions.read_text()
+    assert issued.script == tmp_path / "carol-submit.sh"
+    assert "sh carol-submit.sh solve" in issued.instructions.read_text()
     solve = clone(issued.path, tmp_path / "solve", f"answer/{EXERCISE}/carol")
     nothing = hand_in(issued.script, tmp_path)
     assert (nothing.returncode, "nothing to hand in") == (1, nothing.stderr.split(":")[0])
@@ -288,7 +288,7 @@ def test_the_script_hands_in_the_sources_and_both_times_in_one_zip(drill, tmp_pa
     assert done.returncode == 0, done.stderr
     assert "tests/test_mod.py" in done.stderr  # left out, and the participant is told
 
-    answer = read_answer((tmp_path / "carol-reponse.zip").read_bytes())
+    answer = read_answer((tmp_path / "carol-answer.zip").read_bytes())
     assert (answer.exercise_id, answer.login) == (EXERCISE, "carol")
     assert "+++ b/src/pkg/mod.py" in answer.patch
     assert "__pycache__" not in answer.patch

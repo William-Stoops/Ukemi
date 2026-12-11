@@ -40,7 +40,7 @@ class ExercisePage(StrEnum):
 
     GITHUB = "exercise.md.j2"  # /start on the issue, then a pull request (spec 7.4, M2)
     DRILL = "exercise_drill.md.j2"  # `ukemi drill`, on the local forge, without assistant
-    PILOT = "exercise_pilot.md.j2"  # `ukemi drill new`: one script per participant, in French
+    PILOT = "exercise_pilot.md.j2"  # `ukemi drill new`: one script per participant
 
 
 @dataclass(frozen=True, slots=True)

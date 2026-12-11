@@ -205,6 +205,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Everything a drill participant sees is in English, as the rest of Ukemi (ADR-012): the
+  script, its questions and the end survey, the exercise page, the invitation and the verdict
+  messages. Files and command are renamed: `exercise-<login>.sh`, `sh exercise-<login>.sh
+  submit` (was `rendre`), `<login>-answer.zip`, the folders `send/` and `received/`, the
+  clone `exercise/`, and `<login>-submit.sh` in the former bundle journey. Questions take `y`
+  or `n`, and `g` gives up at the last-attempt question.
 - The repair call sends the rejected answer back as the model's own turn, followed by the
   problems, so the model corrects it instead of drawing a new one (Q-29).
 - Spec sections 1.5 (market) and 1.6 (business model) revised on 9 December 2026: hiring,
