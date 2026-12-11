@@ -19,7 +19,7 @@ from ukemi.prompts.schema import (
     HiddenTests,
     ProposedChanges,
     ReferenceEdits,
-    Review,
+    ReviewV2,
     Ticket,
 )
 
@@ -40,9 +40,9 @@ PROMPTS: Final[dict[str, PromptSpec]] = {
     "P1": PromptSpec("P1", "propose_changes", 1, ProposedChanges, 0.7, 8_000),
     "P2": PromptSpec("P2", "write_hidden_tests", 1, HiddenTests, 0.2, 16_000),
     "P3": PromptSpec("P3", "write_reference", 1, ReferenceEdits, 0.2, 16_000),
-    "P4": PromptSpec("P4", "write_ticket", 1, Ticket, 0.2, 4_000),
+    "P4": PromptSpec("P4", "write_ticket", 2, Ticket, 0.2, 4_000),
     "P5": PromptSpec("P5", "write_debrief", 1, Debrief, 0.2, 4_000),
-    "P6": PromptSpec("P6", "review_exercise", 1, Review, 0.0, 4_000),
+    "P6": PromptSpec("P6", "review_exercise", 2, ReviewV2, 0.0, 4_000),
     "P7": PromptSpec("P7", "blind_solve", 1, ReferenceEdits, 0.2, 16_000),
 }
 

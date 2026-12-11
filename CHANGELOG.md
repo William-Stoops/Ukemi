@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The review rubric gains R7, no hint (P6 v2): a ticket that names the file, module or internal
+  code to change, or describes the approach, scores 1 and is rejected (Q-34).
+
 - `ukemi drill new --difficulty easy|medium|hard` keeps only an exercise of that difficulty.
   Change-request generation tries first the ideas whose estimated size fits (P1's wording is
   unchanged, so no golden-set run is needed), rejects a reference change of another size before
@@ -205,6 +208,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
+- Tickets state the need, not where or how (P4 v2). They read as a colleague or a product
+  manager would write them and give the public interface the hidden tests call (names,
+  parameters, defaults, return values, exceptions), never the module or internal function to
+  change, nor the approach, so that an exercise tests knowledge of the code again (Q-34).
 - Everything a drill participant sees is in English, as the rest of Ukemi (ADR-012): the
   script, its questions and the end survey, the exercise page, the invitation and the verdict
   messages. Files and command are renamed: `exercise-<login>.sh`, `sh exercise-<login>.sh

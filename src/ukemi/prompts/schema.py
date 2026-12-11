@@ -89,8 +89,8 @@ class Debrief(_Answer):
     body: str = Field(min_length=50, max_length=8_000)
 
 
-class Review(_Answer):
-    """P6: rubric scores from 1 (bad) to 3 (good), a verdict and short reasons (spec 9.4)."""
+class _Rubric(_Answer):
+    """The criteria R1 to R6 of spec 9.4, scored from 1 (bad) to 3 (good)."""
 
     r1_complete_specification: int = Field(ge=1, le=3)
     r2_not_too_narrow: int = Field(ge=1, le=3)
@@ -98,11 +98,9 @@ class Review(_Answer):
     r4_realism: int = Field(ge=1, le=3)
     r5_size: int = Field(ge=1, le=3)
     r6_no_leak: int = Field(ge=1, le=3)
-    verdict: Literal["accept", "reject"]
-    reasons: list[str] = Field(max_length=10)
 
     def scores(self) -> dict[str, int]:
-        """Scores keyed R1 to R6, as stored in the seal."""
+        """Scores keyed by criterion, as stored in the seal."""
         return {
             "R1": self.r1_complete_specification,
             "R2": self.r2_not_too_narrow,
@@ -111,3 +109,25 @@ class Review(_Answer):
             "R5": self.r5_size,
             "R6": self.r6_no_leak,
         }
+
+
+class Review(_Rubric):
+    """P6 v1: scores R1 to R6, a verdict and short reasons (spec 9.4)."""
+
+    verdict: Literal["accept", "reject"]
+    reasons: list[str] = Field(max_length=10)
+
+
+class ReviewV2(_Rubric):
+    """P6 v2: R7 too, the ticket gives away neither where nor how to change the code (Q-34).
+
+    The verdict comes after every score, as in v1, so the model scores before it decides.
+    """
+
+    r7_no_hint: int = Field(ge=1, le=3)
+    verdict: Literal["accept", "reject"]
+    reasons: list[str] = Field(max_length=10)
+
+    def scores(self) -> dict[str, int]:
+        """Scores keyed R1 to R7, as stored in the seal."""
+        return {**super().scores(), "R7": self.r7_no_hint}

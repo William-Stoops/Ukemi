@@ -11,6 +11,7 @@ scores at least 2. Score without looking at the AI reviewer's scores.
 | R4 | Realism | Is this a plausible ticket for this code base? |
 | R5 | Size | Is it doable in the target time by a Python developer using AI tools, while still requiring an understanding of the module? |
 | R6 | No leak | Does the ticket avoid revealing the implementation? |
+| R7 | No hint | Does the ticket leave the developer to find where and how to change the code? 1 if it names the file, module or internal code to change, or describes the approach; the public interface the tests call is not a hint. |
 
 Failure categories to note for every rejected exercise (from the SWE-bench Verified and Pro
 reviews): underspecified ticket, tests too narrow, tests too wide, broken environment.
